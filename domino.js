@@ -1,4 +1,4 @@
-/* Jogos entre amigos: Dominó, Damas, Uno (online, por código de sala) e Paciência (solo). */
+/* Jogos entre amigos: Dominó, Damas, Xadrez, Uno (online, por código de sala) e Paciência (solo). */
 (function () {
   if (window.__dominoBR && window.__dominoBR.v >= 3) { window.__dominoBR.show(); return; }
   var PREFIX = 'dmnbr-v1-';
@@ -6,11 +6,12 @@
 
   var GAMES = {
     domino: { name: 'Dominó', icon: '🁫', min: 2, max: 4, desc: '2 a 4 jogadores online' },
-    damas: { name: 'Damas', icon: '⛂', min: 2, max: 2, desc: '2 jogadores — online ou no mesmo computador' },
+    damas: { name: 'Damas', icon: '⛂', min: 2, max: 2, local: true, desc: '2 jogadores — online ou no mesmo computador' },
+    xadrez: { name: 'Xadrez', icon: '♞', min: 2, max: 2, local: true, desc: '2 jogadores — online ou no mesmo computador' },
     uno: { name: 'Uno', icon: '🃏', min: 2, max: 6, desc: '2 a 6 jogadores online' },
     paciencia: { name: 'Paciência', icon: '♠', solo: true, desc: '1 jogador' }
   };
-  var ORDER = ['domino', 'damas', 'uno', 'paciencia'];
+  var ORDER = ['domino', 'damas', 'xadrez', 'uno', 'paciencia'];
 
   var CSS = ':host{all:initial}*{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}' +
     '.wrap{position:absolute;inset:0;background:radial-gradient(circle at 50% 30%,#1f6b45,#0d3a25);color:#f3f1e8;display:flex;flex-direction:column;overflow:hidden;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.18)}' +
@@ -57,6 +58,11 @@
     '.pc.w{background:#f7f2e8;color:#b0852c}.pc.b{background:#2a2a2a;color:#f2c14e}' +
     '.sq.mv .pc{cursor:pointer;box-shadow:inset 0 -3px 0 rgba(0,0,0,.3),0 0 0 3px rgba(242,193,78,.75)}' +
     '.sq.sel .pc{box-shadow:0 0 0 4px #f2c14e}' +
+    '.sq.ck{box-shadow:inset 0 0 0 999px rgba(229,57,53,.55)}.sq.xs{box-shadow:inset 0 0 0 999px rgba(242,193,78,.55)}' +
+    '.xp{font-size:calc(var(--bs) / 10.5);line-height:1;user-select:none;position:relative;z-index:1}.sq.mv .xp{cursor:pointer}' +
+    '.xp.w{color:#fff;text-shadow:0 0 2px #000,0 0 1px #000,0 1px 2px #000}.xp.b{color:#161616;text-shadow:0 0 2px rgba(255,255,255,.7)}' +
+    '.lb{position:absolute;font-style:normal;font-size:calc(var(--bs) / 42);opacity:.75;color:#3b2a1a;line-height:1}.lr{left:2px;top:2px}.lf{right:2px;bottom:2px}' +
+    '.xpb{width:60px;height:60px;padding:0;background:#8d5b32}.xpb .xp{font-size:40px}' +
     '.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px;border:1px solid #777}' +
     /* paciência */
     '.sol{width:calc(var(--cw) * 7 + 36px)}.srow,.tab{display:flex;gap:6px}.tab{margin-top:12px;align-items:flex-start}' +
@@ -107,8 +113,8 @@
   } catch (e) {}
   if (!GAMES[savedGame]) savedGame = 'domino';
   var S = { game: savedGame, screen: 'menu', err: '', msg: '', code: '', name: saved, jc: '', isHost: false, local: false,
-    ready: !!window.Peer, peer: null, conn: null, players: [], names: [], view: null, sel: null, dsel: null, uwild: null, ps: null };
-  var G = null, D = null, U = null, P = null;
+    ready: !!window.Peer, peer: null, conn: null, players: [], names: [], view: null, sel: null, dsel: null, uwild: null, ps: null, xsel: null, xpromo: null };
+  var G = null, D = null, U = null, P = null, X = null;
 
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
   function clean(s) { return String(s || '').replace(/[<>&"']/g, '').trim().slice(0, 14) || 'Jogador'; }
@@ -413,6 +419,164 @@
   }
 
   /* =====================================================================
+     XADREZ (roque, en passant, promoção, xeque-mate, afogamento,
+     50 lances, repetição tripla, material insuficiente)
+     ===================================================================== */
+  var XG = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
+  var XN = { K: 'R', Q: 'D', R: 'T', B: 'B', N: 'C', P: '' };
+  var KN = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
+  var KG = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
+  var ROOKD = [[-1, 0], [1, 0], [0, -1], [0, 1]], BISD = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+  function xInit() {
+    var back = 'RNBQKBNR', b = [];
+    for (var i = 0; i < 64; i++) { var r = i >> 3, c = i & 7; b.push(r === 0 ? 'b' + back[c] : r === 1 ? 'bP' : r === 6 ? 'wP' : r === 7 ? 'w' + back[c] : ''); }
+    return b;
+  }
+  function xSq(s) { return 'abcdefgh'[s & 7] + (8 - (s >> 3)); }
+  function xAtt(b, s, by) {
+    var r = s >> 3, c = s & 7, i, rr, cc, pr = by === 'w' ? r + 1 : r - 1;
+    for (i = -1; i <= 1; i += 2) { cc = c + i; if (inb(pr, cc) && b[pr * 8 + cc] === by + 'P') return true; }
+    for (i = 0; i < 8; i++) { rr = r + KN[i][0]; cc = c + KN[i][1]; if (inb(rr, cc) && b[rr * 8 + cc] === by + 'N') return true; }
+    for (i = 0; i < 8; i++) { rr = r + KG[i][0]; cc = c + KG[i][1]; if (inb(rr, cc) && b[rr * 8 + cc] === by + 'K') return true; }
+    function ray(dirs, set) {
+      for (var k = 0; k < 4; k++) {
+        var d = dirs[k], y = r + d[0], x = c + d[1];
+        while (inb(y, x)) { var q = b[y * 8 + x]; if (q) { if (q[0] === by && set.indexOf(q[1]) >= 0) return true; break; } y += d[0]; x += d[1]; }
+      }
+      return false;
+    }
+    return ray(ROOKD, 'RQ') || ray(BISD, 'BQ');
+  }
+  function xPseudo(st, col) {
+    var b = st.b, out = [], opp = col === 'w' ? 'b' : 'w', fw = col === 'w' ? -1 : 1, start = col === 'w' ? 6 : 1, last = col === 'w' ? 0 : 7;
+    function add(f, t) {
+      if (b[f][1] === 'P' && (t >> 3) === last) ['Q', 'R', 'B', 'N'].forEach(function (p) { out.push({ f: f, t: t, pr: p }); });
+      else out.push({ f: f, t: t });
+    }
+    for (var s = 0; s < 64; s++) {
+      var p = b[s]; if (!p || p[0] !== col) continue;
+      var r = s >> 3, c = s & 7, k = p[1];
+      if (k === 'P') {
+        var r1 = r + fw;
+        if (!b[r1 * 8 + c]) { add(s, r1 * 8 + c); var r2 = r + 2 * fw; if (r === start && !b[r2 * 8 + c]) out.push({ f: s, t: r2 * 8 + c }); }
+        [-1, 1].forEach(function (dc) {
+          var cc = c + dc; if (!inb(r1, cc)) return;
+          var t = r1 * 8 + cc;
+          if (b[t] && b[t][0] === opp) add(s, t); else if (st.ep === t) out.push({ f: s, t: t, ep: 1 });
+        });
+      } else if (k === 'N' || k === 'K') {
+        (k === 'N' ? KN : KG).forEach(function (d) {
+          var rr = r + d[0], cc = c + d[1]; if (!inb(rr, cc)) return;
+          var t = rr * 8 + cc; if (!b[t] || b[t][0] === opp) out.push({ f: s, t: t });
+        });
+      } else {
+        (k === 'R' ? ROOKD : k === 'B' ? BISD : ROOKD.concat(BISD)).forEach(function (d) {
+          var rr = r + d[0], cc = c + d[1];
+          while (inb(rr, cc)) { var t = rr * 8 + cc; if (b[t]) { if (b[t][0] === opp) out.push({ f: s, t: t }); break; } out.push({ f: s, t: t }); rr += d[0]; cc += d[1]; }
+        });
+      }
+    }
+    var kr = col === 'w' ? 7 : 0, ks = kr * 8 + 4;
+    if (b[ks] === col + 'K' && !xAtt(b, ks, opp)) {
+      if (st.cs[col + 'K'] && b[ks + 3] === col + 'R' && !b[ks + 1] && !b[ks + 2] && !xAtt(b, ks + 1, opp) && !xAtt(b, ks + 2, opp)) out.push({ f: ks, t: ks + 2, cs: 'K' });
+      if (st.cs[col + 'Q'] && b[ks - 4] === col + 'R' && !b[ks - 1] && !b[ks - 2] && !b[ks - 3] && !xAtt(b, ks - 1, opp) && !xAtt(b, ks - 2, opp)) out.push({ f: ks, t: ks - 2, cs: 'Q' });
+    }
+    return out;
+  }
+  function xApply(st, m) {
+    var b = st.b.slice(), p = b[m.f], col = p[0], cap = b[m.t];
+    b[m.t] = m.pr ? col + m.pr : p; b[m.f] = '';
+    if (m.ep) { b[(m.f >> 3) * 8 + (m.t & 7)] = ''; cap = 'P'; }
+    if (m.cs) { var rr = (m.f >> 3) * 8; if (m.cs === 'K') { b[rr + 5] = b[rr + 7]; b[rr + 7] = ''; } else { b[rr + 3] = b[rr]; b[rr] = ''; } }
+    var cs = { wK: st.cs.wK, wQ: st.cs.wQ, bK: st.cs.bK, bQ: st.cs.bQ };
+    if (p[1] === 'K') { cs[col + 'K'] = false; cs[col + 'Q'] = false; }
+    [[63, 'wK'], [56, 'wQ'], [7, 'bK'], [0, 'bQ']].forEach(function (x) { if (m.f === x[0] || m.t === x[0]) cs[x[1]] = false; });
+    return { b: b, cs: cs, ep: (p[1] === 'P' && Math.abs(m.t - m.f) === 16) ? (m.f + m.t) / 2 : null, cap: !!cap, pawn: p[1] === 'P' };
+  }
+  function xLegal(st, col) {
+    var opp = col === 'w' ? 'b' : 'w';
+    return xPseudo(st, col).filter(function (m) { var n = xApply(st, m); return !xAtt(n.b, n.b.indexOf(col + 'K'), opp); });
+  }
+  function xKey() { return X.b.join(',') + X.turn + JSON.stringify(X.cs) + X.ep; }
+  function xNoMaterial(b) {
+    var rest = b.filter(function (p) { return p && p[1] !== 'K'; });
+    return !rest.length || (rest.length === 1 && (rest[0][1] === 'B' || rest[0][1] === 'N'));
+  }
+  function xTurnIdx() { return X.turn === 'w' ? X.white : 1 - X.white; }
+  function xNew() {
+    var wi = X ? 1 - X.white : 0;
+    X = { b: xInit(), cs: { wK: true, wQ: true, bK: true, bQ: true }, ep: null, turn: 'w', white: wi, half: 0, reps: {},
+      last: null, over: null, check: false, log: 'Brancas começam' };
+    X.reps[xKey()] = 1;
+    broadcast();
+  }
+  function xAct(i, d) {
+    if (!X) return;
+    var nm = pnames();
+    if (d.t === 'resign' && !X.over) {
+      var loser = S.local ? xTurnIdx() : i;
+      X.over = { winner: 1 - loser, why: 'desistiu' }; X.log = nm[loser] + ' desistiu';
+      broadcast(); return;
+    }
+    if (d.t !== 'move' || X.over || xTurnIdx() !== i) return;
+    var m = null, col = X.turn, opp = col === 'w' ? 'b' : 'w';
+    xLegal(X, col).forEach(function (x) { if (!m && x.f === d.f && x.t === d.to && (!x.pr || x.pr === (d.pr || 'Q'))) m = x; });
+    if (!m) return;
+    var piece = X.b[m.f][1], n = xApply(X, m);
+    X.b = n.b; X.cs = n.cs; X.ep = n.ep; X.half = (n.cap || n.pawn) ? 0 : X.half + 1;
+    X.last = [m.f, m.t]; X.turn = opp;
+    var next = xLegal(X, opp);
+    X.check = xAtt(X.b, X.b.indexOf(opp + 'K'), col);
+    var san = m.cs ? (m.cs === 'K' ? 'O-O' : 'O-O-O') : XN[piece] + (n.cap ? (piece === 'P' ? xSq(m.f)[0] : '') + 'x' : '') + xSq(m.t) + (m.pr ? '=' + XN[m.pr] : '');
+    san += X.check ? (next.length ? '+' : '#') : '';
+    X.log = nm[i] + ' jogou ' + san;
+    var key = xKey(); X.reps[key] = (X.reps[key] || 0) + 1;
+    if (!next.length) X.over = X.check ? { winner: i, why: 'mate' } : { winner: null, why: 'afogamento' };
+    else if (X.half >= 100) X.over = { winner: null, why: '50 lances sem captura nem movimento de peão' };
+    else if (X.reps[key] >= 3) X.over = { winner: null, why: 'repetição tripla da posição' };
+    else if (xNoMaterial(X.b)) X.over = { winner: null, why: 'material insuficiente' };
+    broadcast();
+  }
+  function xView(i) {
+    var ti = xTurnIdx(), my = !X.over && ti === i;
+    return { t: 'state', game: 'xadrez', you: i, my: my, names: pnames(), white: X.white, b: X.b, turn: X.turn,
+      moves: my ? xLegal(X, X.turn) : [], last: X.last, over: X.over, log: X.log, check: X.check, local: S.local };
+  }
+  function xH() {
+    var v = S.view, flip = !v.local && v.you !== v.white, ti = v.turn === 'w' ? v.white : 1 - v.white;
+    var starts = {}, targets = {};
+    v.moves.forEach(function (m) { starts[m.f] = 1; if (m.f === S.xsel) targets[m.t] = 1; });
+    var last = {}; (v.last || []).forEach(function (s) { last[s] = 1; });
+    var kchk = v.check ? v.b.indexOf(v.turn + 'K') : -1;
+    var h = '<div class="pls">' + [0, 1].map(function (i) {
+      var w = i === v.white;
+      return '<div class="pl' + (i === ti && !v.over ? ' on' : '') + '"><span><span class="dot" style="background:' + (w ? '#f7f2e8' : '#2a2a2a') + '"></span>' +
+        esc(v.names[i]) + (!v.local && i === v.you ? ' (você)' : '') + '</span><small>' + (w ? 'Brancas' : 'Pretas') + '</small></div>';
+    }).join('') + '</div><div class="db">';
+    for (var R = 0; R < 8; R++) for (var C = 0; C < 8; C++) {
+      var r = flip ? 7 - R : R, c = flip ? 7 - C : C, s = r * 8 + c, p = v.b[s];
+      var cls = 'sq ' + ((r + c) % 2 ? 'dk' : 'lt') + (last[s] ? ' lm' : '') + (starts[s] ? ' mv' : '') + (S.xsel === s ? ' xs' : '') + (targets[s] ? ' tg' : '') + (s === kchk ? ' ck' : '');
+      h += '<div class="' + cls + '" data-a="xq" data-s="' + s + '">' +
+        (C === 0 ? '<i class="lb lr">' + (8 - r) + '</i>' : '') + (R === 7 ? '<i class="lb lf">' + 'abcdefgh'[c] + '</i>' : '') +
+        (p ? '<span class="xp ' + p[0] + '">' + XG[p[1]] + '︎</span>' : '') + '</div>';
+    }
+    h += '</div><div class="st">' + esc(v.log) + ' · ' + (v.over ? 'Fim de jogo' : v.my ? '<b>' + (v.local ? 'Vez de ' + esc(v.names[ti]) : 'Sua vez!') + '</b>' + (v.check ? ' — você está em xeque!' : '') : 'Vez de ' + esc(v.names[ti]) + (v.check ? ' (em xeque)' : '')) + '</div>';
+    if (!v.over) h += '<button data-a="resign">Desistir</button>';
+    if (S.xpromo) {
+      var mc = v.turn;
+      h += '<div class="ov"><div class="card"><h2>Promover para</h2><div class="row">' + ['Q', 'R', 'B', 'N'].map(function (k) {
+        return '<button data-a="xpr" data-p="' + k + '" class="xpb"><span class="xp ' + mc + '">' + XG[k] + '︎</span></button>';
+      }).join('') + '</div><button data-a="xcancel">Cancelar</button></div></div>';
+    }
+    if (v.over) {
+      var o = v.over, t = o.winner == null ? 'Empate — ' + o.why
+        : esc(v.names[o.winner]) + ' venceu' + (o.why === 'mate' ? ' por xeque-mate!' : ' — o adversário desistiu');
+      h += '<div class="ov"><div class="card"><h2>' + t + '</h2><p class="mut">Na revanche as cores se invertem.</p>' + nextBtn('Revanche') + '</div></div>';
+    }
+    return h;
+  }
+
+  /* =====================================================================
      UNO
      ===================================================================== */
   var UCOL = ['r', 'y', 'g', 'b'], UCN = { r: 'vermelho', y: 'amarelo', g: 'verde', b: 'azul' };
@@ -659,25 +823,28 @@
   /* =====================================================================
      SALA / REDE (genérico)
      ===================================================================== */
-  function inGame() { return !!(S.game === 'domino' ? G : S.game === 'damas' ? D : U); }
+  function inGame() { return !!({ domino: G, damas: D, uno: U, xadrez: X })[S.game]; }
+  function localTurn() { return S.game === 'xadrez' ? xTurnIdx() : dmTurnIdx(); }
   function act(i, d) {
     if (S.game === 'domino') domAct(i, d);
     else if (S.game === 'damas') dmAct(i, d);
     else if (S.game === 'uno') unoAct(i, d);
+    else if (S.game === 'xadrez') xAct(i, d);
   }
-  function viewFor(i) { return S.game === 'domino' ? domView(i) : S.game === 'damas' ? dmView(i) : unoView(i); }
+  function viewFor(i) { return S.game === 'domino' ? domView(i) : S.game === 'damas' ? dmView(i) : S.game === 'xadrez' ? xView(i) : unoView(i); }
   function startGame(fresh) {
-    if (fresh) { G = null; D = null; U = null; }
+    if (fresh) { G = null; D = null; U = null; X = null; }
     if (S.game === 'domino') domNew(fresh);
     else if (S.game === 'damas') dmNew();
     else if (S.game === 'uno') unoNew(fresh);
+    else if (S.game === 'xadrez') xNew();
   }
   function broadcast() {
     S.players.forEach(function (p, i) {
       if (i === 0 || !p.conn) return;
       try { p.conn.send(viewFor(i)); } catch (e) {}
     });
-    S.view = viewFor(S.local ? dmTurnIdx() : 0); S.screen = 'game'; S.sel = null; S.dsel = null; S.uwild = null; render();
+    S.view = viewFor(S.local ? localTurn() : 0); S.screen = 'game'; S.sel = null; S.dsel = null; S.uwild = null; S.xsel = null; S.xpromo = null; render();
   }
   function broadcastLobby() {
     S.names = pnames();
@@ -729,7 +896,7 @@
     var i = idxOf(c); if (i < 0 || !S.peer) return;
     var name = S.players[i].name;
     S.players.splice(i, 1);
-    if (inGame()) { G = null; D = null; U = null; S.err = name + ' saiu. A partida foi encerrada.'; }
+    if (inGame()) { G = null; D = null; U = null; X = null; S.err = name + ' saiu. A partida foi encerrada.'; }
     broadcastLobby();
   }
   function joinRoom(code) {
@@ -751,15 +918,15 @@
   function clientRecv(d) {
     if (!d || typeof d !== 'object') return;
     if (d.t === 'lobby') { setGame(d.game || 'domino'); S.names = d.names; S.screen = 'lobby'; S.view = null; render(); }
-    else if (d.t === 'state') { setGame(d.game || 'domino'); S.view = d; S.screen = 'game'; S.sel = null; S.dsel = null; S.uwild = null; render(); }
+    else if (d.t === 'state') { setGame(d.game || 'domino'); S.view = d; S.screen = 'game'; S.sel = null; S.dsel = null; S.uwild = null; S.xsel = null; S.xpromo = null; render(); }
     else if (d.t === 'err') fail(d.m);
   }
   function send(d) {
-    if (S.isHost) act(S.local ? dmTurnIdx() : 0, d);
+    if (S.isHost) act(S.local ? localTurn() : 0, d);
     else if (S.conn) try { S.conn.send(d); } catch (e) {}
   }
   function cleanup() {
-    var p = S.peer; S.peer = null; S.conn = null; G = null; D = null; U = null; S.view = null; S.players = []; S.names = [];
+    var p = S.peer; S.peer = null; S.conn = null; G = null; D = null; U = null; X = null; S.view = null; S.players = []; S.names = [];
     S.code = ''; S.sel = null; S.dsel = null; S.uwild = null; S.local = false; S.isHost = false;
     if (p) try { p.destroy(); } catch (e) {}
   }
@@ -775,7 +942,7 @@
       '<div class="or">ou entre na sala de um amigo</div>' +
       '<div class="row"><input id="cd" maxlength="5" placeholder="CÓDIGO" style="text-transform:uppercase;letter-spacing:3px" value="' + esc(S.jc) + '">' +
       '<button data-a="join"' + dis + '>Entrar</button></div>' +
-      (S.game === 'damas' ? '<div class="or">ou</div><button data-a="local">Jogar a dois neste computador</button>' : '') +
+      (g.local ? '<div class="or">ou</div><button data-a="local">Jogar a dois neste computador</button>' : '') +
       (S.ready ? '' : '<p class="mut">Carregando conexão…</p>') +
       (S.err ? '<p class="err">' + esc(S.err) + '</p>' : '') + '</div>';
   }
@@ -802,7 +969,7 @@
     else if (S.screen === 'menu') h = menuH();
     else if (S.screen === 'wait') h = '<div class="card"><p>' + esc(S.msg) + '</p></div>';
     else if (S.screen === 'lobby') h = lobbyH();
-    else h = S.game === 'domino' ? domH() : S.game === 'damas' ? dmH() : unoH();
+    else h = S.game === 'domino' ? domH() : S.game === 'damas' ? dmH() : S.game === 'xadrez' ? xH() : unoH();
     mainEl.innerHTML = h;
     mainEl.scrollTop = sc;
   }
@@ -858,7 +1025,7 @@
     else if (a === 'local') {
       cleanup(); S.isHost = true; S.local = true;
       S.players = [{ name: 'Jogador 1' }, { name: 'Jogador 2' }];
-      dmNew();
+      if (S.game === 'xadrez') xNew(); else dmNew();
     }
     else if (a === 'copy') {
       var txt = 'Bora jogar ' + GAMES[S.game].name + '! Abra o favorito dos jogos e entre na sala com o código: ' + S.code;
@@ -884,6 +1051,16 @@
       S.dsel = v.moves.some(function (m) { return m.path[0] === s; }) && S.dsel !== s ? s : null;
       render();
     }
+    /* xadrez */
+    else if (a === 'xq' && v && v.my) {
+      var xs = +el.getAttribute('data-s'), xm = v.moves.filter(function (m) { return m.f === S.xsel && m.t === xs; });
+      if (xm.length > 1) { S.xpromo = { f: S.xsel, t: xs }; render(); return; }
+      if (xm.length) { send({ t: 'move', f: S.xsel, to: xs }); S.xsel = null; return; }
+      S.xsel = v.moves.some(function (m) { return m.f === xs; }) && S.xsel !== xs ? xs : null;
+      render();
+    }
+    else if (a === 'xpr' && S.xpromo) { var pm = S.xpromo; S.xpromo = null; S.xsel = null; send({ t: 'move', f: pm.f, to: pm.t, pr: el.getAttribute('data-p') }); }
+    else if (a === 'xcancel') { S.xpromo = null; render(); }
     else if (a === 'resign') { if (confirm('Desistir da partida?')) send({ t: 'resign' }); }
     /* uno */
     else if (a === 'udraw' && v && v.my && !v.drew) send({ t: 'draw' });
