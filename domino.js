@@ -37,7 +37,7 @@
   var hostEl = document.createElement('div');
   var GEO = null;
   try { GEO = JSON.parse(localStorage.getItem('dominoBR.geo') || 'null'); } catch (e) {}
-  if (!GEO) GEO = { w: Math.min(760, innerWidth - 20), h: Math.min(600, innerHeight - 20) };
+  if (!GEO) GEO = { w: Math.min(500, innerWidth - 20), h: Math.min(460, innerHeight - 20) };
   if (GEO.x == null) { GEO.x = Math.max(10, innerWidth - GEO.w - 20); GEO.y = 20; }
   var MINI = false;
   hostEl.style.cssText = 'position:fixed;z-index:2147483647;margin:0;padding:0;border:0;';
@@ -49,8 +49,8 @@
   /* ---------- janela flutuante ---------- */
   var wrapEl = root.querySelector('.wrap'), topEl = root.querySelector('.top');
   function place() {
-    var w = MINI ? 290 : Math.max(340, Math.min(GEO.w, innerWidth));
-    var h = MINI ? 42 : Math.max(300, Math.min(GEO.h, innerHeight));
+    var w = MINI ? 290 : Math.max(320, Math.min(GEO.w, innerWidth));
+    var h = MINI ? 42 : Math.max(280, Math.min(GEO.h, innerHeight));
     GEO.x = Math.max(0, Math.min(GEO.x, innerWidth - Math.min(w, innerWidth)));
     GEO.y = Math.max(0, Math.min(GEO.y, innerHeight - h));
     hostEl.style.left = GEO.x + 'px'; hostEl.style.top = GEO.y + 'px';
@@ -73,7 +73,7 @@
   }
   drag(topEl, function (g, dx, dy) { GEO.x = g.x + dx; GEO.y = g.y + dy; });
   drag(root.querySelector('.rz'), function (g, dx, dy) {
-    GEO.w = Math.max(340, Math.min(g.w + dx, innerWidth - GEO.x)); GEO.h = Math.max(300, Math.min(g.h + dy, innerHeight - GEO.y));
+    GEO.w = Math.max(320, Math.min(g.w + dx, innerWidth - GEO.x)); GEO.h = Math.max(280, Math.min(g.h + dy, innerHeight - GEO.y));
   });
   topEl.addEventListener('dblclick', function (e) { if (!e.target.closest('button')) { MINI = !MINI; place(); } });
   window.addEventListener('resize', place);
@@ -320,7 +320,7 @@
       return '<div class="pl' + (i === v.turn && !v.over ? ' on' : '') + '">' + esc(n) + (i === v.you ? ' (você)' : '') +
         '<small>' + v.counts[i] + ' pedras · ' + v.scores[i] + ' pts</small></div>';
     }).join('') + '</div>';
-    h += '<div class="board">' + (b.length ? b.map(function (t) { return tile(t[0], t[1], t[0] === t[1], 26); }).join('')
+    h += '<div class="board">' + (b.length ? b.map(function (t) { return tile(t[0], t[1], t[0] === t[1], 22); }).join('')
       : '<span class="mut">Mesa vazia — ' + (my ? 'jogue qualquer pedra' : 'aguardando a primeira pedra') + '</span>') + '</div>';
     h += '<div class="st">' + esc(v.log) + ' · ' + (my ? '<b>Sua vez!</b>' : v.over ? 'Fim da rodada' : 'Vez de ' + esc(v.names[v.turn])) +
       (v.stock ? ' · Monte: ' + v.stock : '') + (b.length ? ' · Pontas: ' + b[0][0] + ' e ' + b[b.length - 1][1] : '') + '</div>';
@@ -331,7 +331,7 @@
     if (my && !hasMove(b, v.hand) && v.stock > 0) h += '<button data-a="draw" class="pri">Comprar pedra</button>';
     h += '<div class="hand">' + v.hand.map(function (t, k) {
       var ok = my && sidesFor(b, t).length;
-      return '<span data-a="tile" data-k="' + k + '" class="ht' + (ok ? ' ok' : '') + (S.sel === k ? ' sel' : '') + '">' + tile(t[0], t[1], true, 32) + '</span>';
+      return '<span data-a="tile" data-k="' + k + '" class="ht' + (ok ? ' ok' : '') + (S.sel === k ? ' sel' : '') + '">' + tile(t[0], t[1], true, 28) + '</span>';
     }).join('') + '</div>';
     if (v.over) {
       var o = v.over, w = o.winner, title;

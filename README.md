@@ -7,7 +7,7 @@ Dominó multiplayer (2 a 4 jogadores) que roda como bookmarklet, com sala por c�
 Crie um favorito e cole isto no campo de URL:
 
 ```
-javascript:(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/ToinDoJegue/domino@main/domino.min.js';s.onerror=function(){alert('Dominó: esta página bloqueou o jogo. Abra uma aba about:blank e clique no favorito de novo.')};(document.head||document.documentElement).appendChild(s)})()
+javascript:(function(){var d=document,L=function(v){var s=d.createElement('script');s.src='https://cdn.jsdelivr.net/gh/ToinDoJegue/domino@'+v+'/domino.min.js';s.onerror=function(){alert('Dominó: esta página bloqueou o jogo. Abra uma aba about:blank e clique no favorito de novo.')};(d.head||d.documentElement).appendChild(s)};fetch('https://api.github.com/repos/ToinDoJegue/domino/commits/main').then(function(r){return r.json()}).then(function(j){L(j.sha||'main')},function(){L('main')})})()
 ```
 
 Ou abra o `index.html` e arraste o botão para a barra de favoritos.
@@ -18,4 +18,4 @@ Ou abra o `index.html` e arraste o botão para a barra de favoritos.
 2. Um jogador clica em **Criar sala** e manda o código de 5 letras.
 3. Os outros clicam no favorito, digitam o código e entram.
 
-O favorito só carrega o `domino.js` deste repositório via jsDelivr, então qualquer alteração aqui chega pra todo mundo (o jsDelivr pode levar até 12h para atualizar o cache do `@main`).
+O favorito só carrega o `domino.js` deste repositório via jsDelivr, então qualquer alteração aqui chega pra todo mundo (o favorito sempre pega o último commit da `main`).
