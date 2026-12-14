@@ -10,6 +10,8 @@ Bookmarklet que abre uma janela flutuante (mover, redimensionar, minimizar) com 
 | Uno | 2 a 6 | online, código de sala |
 | Paciência (Klondike) | 1 | sozinho, com desfazer |
 
+Dá para **jogar contra a máquina** (Dominó, Damas, Xadrez e Uno, em 3 níveis) ou usar máquinas para preencher vagas numa sala online.
+
 A conexão online é direta entre os navegadores (PeerJS/WebRTC); quem cria a sala hospeda a partida.
 
 ## Instalar

@@ -105,22 +105,23 @@
       return '<button class="gi" data-a="go" data-g="' + g + '" title="' + GAMES[g].name + ' — ' + GAMES[g].desc + '"><i>' + GAMES[g].icon + '</i><span>' + GAMES[g].name + '</span></button>';
     }).join('') + '</nav><div class="main"></div></div><div class="rz" title="Redimensionar"></div></div>';
 
-  var saved = '', savedGame = 'domino', sideOpen = true;
+  var saved = '', savedGame = 'domino', sideOpen = true, savedLevel = 'medio';
   try {
     saved = localStorage.getItem('dominoBR.name') || '';
     savedGame = localStorage.getItem('dominoBR.game') || 'domino';
     sideOpen = localStorage.getItem('dominoBR.side') !== '0';
+    savedLevel = localStorage.getItem('dominoBR.level') || 'medio';
   } catch (e) {}
   if (!GAMES[savedGame]) savedGame = 'domino';
   var S = { game: savedGame, screen: 'menu', err: '', msg: '', code: '', name: saved, jc: '', isHost: false, local: false,
-    ready: !!window.Peer, peer: null, conn: null, players: [], names: [], view: null, sel: null, dsel: null, uwild: null, ps: null, xsel: null, xpromo: null };
+    ready: !!window.Peer, peer: null, conn: null, players: [], names: [], view: null, sel: null, dsel: null, uwild: null, ps: null, xsel: null, xpromo: null, offline: false, botT: null, level: savedLevel };
   var G = null, D = null, U = null, P = null, X = null;
 
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
   function clean(s) { return String(s || '').replace(/[<>&"']/g, '').trim().slice(0, 14) || 'Jogador'; }
   function store(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), x = a[i]; a[i] = a[j]; a[j] = x; } return a; }
-  function pnames() { return S.players.map(function (p) { return p.name; }); }
+  function pnames() { return S.players.map(function (p) { return p.bot ? p.name + ' 🤖' : p.name; }); }
 
   /* ---------- janela flutuante ---------- */
   var wrapEl = root.querySelector('.wrap'), topEl = root.querySelector('.top'), mainEl = root.querySelector('.main'), sideEl = root.querySelector('.side');
@@ -692,6 +693,184 @@
   }
 
   /* =====================================================================
+     MÁQUINA (bots) — rodam no computador de quem hospeda a sala
+     ===================================================================== */
+  var LEVELS = { facil: 'Fácil', medio: 'Médio', dificil: 'Difícil' };
+  function botName() {
+    var n = S.players.filter(function (p) { return p.bot; }).length;
+    return n ? 'Máquina ' + (n + 1) : 'Máquina';
+  }
+  function curTurn() {
+    if (!inGame()) return null;
+    if (S.game === 'domino') return G.over ? null : G.turn;
+    if (S.game === 'damas') return D.over ? null : dmTurnIdx();
+    if (S.game === 'xadrez') return X.over ? null : xTurnIdx();
+    if (S.game === 'uno') return U.over ? null : U.turn;
+    return null;
+  }
+  function botSchedule() {
+    clearTimeout(S.botT); S.botT = null;
+    if (!S.isHost) return;
+    var t = curTurn();
+    if (t != null && S.players[t] && S.players[t].bot) S.botT = setTimeout(botTick, 600 + Math.random() * 500);
+  }
+  function botTick() {
+    S.botT = null;
+    var t = curTurn(); if (t == null || !S.players[t] || !S.players[t].bot) return;
+    var L = S.level, a = null;
+    try {
+      if (S.game === 'domino') a = botDomino(t, L);
+      else if (S.game === 'damas') { var dm = botDamas(L); if (dm) a = { t: 'move', path: dm.path }; }
+      else if (S.game === 'xadrez') { var xm = botChess(L); if (xm) a = { t: 'move', f: xm.f, to: xm.t, pr: xm.pr }; }
+      else if (S.game === 'uno') a = botUno(t, L);
+    } catch (e) { a = null; }
+    if (a) act(t, a);
+  }
+  function pickBest(list, score, noise) {
+    var best = null, bs = -Infinity;
+    list.forEach(function (x) { var s = score(x) + Math.random() * (noise || 0.01); if (s > bs) { bs = s; best = x; } });
+    return best;
+  }
+
+  /* dominó: descarta pedras pesadas e carroças, mantém pontas que tem na mão */
+  function botDomino(t, L) {
+    var h = G.hands[t], b = G.board, opts = [];
+    h.forEach(function (tl) { sidesFor(b, tl).forEach(function (sd) { opts.push({ tile: tl, side: sd }); }); });
+    if (!opts.length) return G.stock.length ? { t: 'draw' } : null;
+    if (L === 'facil') { var r = opts[Math.floor(Math.random() * opts.length)]; return { t: 'play', tile: r.tile, side: r.side }; }
+    var o = pickBest(opts, function (x) {
+      var tl = x.tile, end;
+      if (!b.length) end = [tl[0], tl[1]];
+      else { var e = x.side === 'L' ? b[0][0] : b[b.length - 1][1]; end = [tl[0] === e ? tl[1] : tl[0]]; }
+      var keep = 0;
+      h.forEach(function (o2) { if (o2 !== tl && end.some(function (v) { return o2[0] === v || o2[1] === v; })) keep++; });
+      return tl[0] + tl[1] + (tl[0] === tl[1] ? 6 : 0) + keep * (L === 'dificil' ? 4 : 2);
+    });
+    return { t: 'play', tile: o.tile, side: o.side };
+  }
+
+  /* damas: busca minimax com poda alfa-beta */
+  function dmEval(b, col) {
+    var s = 0;
+    for (var i = 0; i < 64; i++) {
+      var p = b[i]; if (!p) continue;
+      var c = p.toLowerCase(), r = i >> 3, v = p !== c ? 320 : 100 + (c === 'w' ? 7 - r : r) * 4 + ((i & 7) > 1 && (i & 7) < 6 ? 3 : 0);
+      s += c === col ? v : -v;
+    }
+    return s;
+  }
+  function dmSearch(b, col, depth, alpha, beta) {
+    var ms = dmMoves(b, col), opp = col === 'w' ? 'b' : 'w';
+    if (!ms.length) return -100000 - depth;
+    if (depth <= 0) return dmEval(b, col);
+    for (var i = 0; i < ms.length; i++) {
+      var bb = b.slice(); dmApply(bb, ms[i]);
+      var sc = -dmSearch(bb, opp, depth - 1, -beta, -alpha);
+      if (sc >= beta) return sc;
+      if (sc > alpha) alpha = sc;
+    }
+    return alpha;
+  }
+  function botDamas(L) {
+    var col = D.turn, opp = col === 'w' ? 'b' : 'w', ms = dmMoves(D.b, col);
+    if (!ms.length) return null;
+    if (ms.length === 1) return ms[0];
+    var depth = L === 'facil' ? 1 : L === 'medio' ? 3 : 6, noise = L === 'facil' ? 120 : 4;
+    return pickBest(ms, function (m) { var bb = D.b.slice(); dmApply(bb, m); return -dmSearch(bb, opp, depth - 1, -Infinity, Infinity); }, noise);
+  }
+
+  /* xadrez: negamax alfa-beta + busca de capturas (quiescência) */
+  var XV = { P: 100, N: 320, B: 330, R: 500, Q: 900, K: 0 };
+  function xEval(st) {
+    var s = 0, b = st.b;
+    for (var i = 0; i < 64; i++) {
+      var p = b[i]; if (!p) continue;
+      var k = p[1], r = i >> 3, c = i & 7, adv = p[0] === 'w' ? 7 - r : r;
+      var center = 7 - Math.abs(3.5 - r) * 2 - Math.abs(3.5 - c) * 2;
+      var v = XV[k] + (k === 'N' || k === 'B' ? center * 4 : k === 'P' ? adv * 8 + (c > 1 && c < 6 ? adv * 2 : 0) : k === 'K' ? (adv === 0 ? 15 : -adv * 8) : k === 'Q' ? center : 0);
+      s += p[0] === st.turn ? v : -v;
+    }
+    return s;
+  }
+  function xOrder(st, ms) {
+    return ms.map(function (m) { var v = st.b[m.t]; m.o = (v ? XV[v[1]] * 10 - XV[st.b[m.f][1]] : 0) + (m.pr ? XV[m.pr] : 0) + (m.ep ? 900 : 0); return m; })
+      .sort(function (a, b) { return b.o - a.o; });
+  }
+  function xChild(st, m) { var n = xApply(st, m); return { b: n.b, cs: n.cs, ep: n.ep, turn: st.turn === 'w' ? 'b' : 'w' }; }
+  function xQ(st, alpha, beta, qd) {
+    var stand = xEval(st);
+    if (stand >= beta) return stand;
+    if (stand > alpha) alpha = stand;
+    if (qd >= 4) return alpha;
+    var ms = xOrder(st, xLegal(st, st.turn).filter(function (m) { return st.b[m.t] || m.ep || m.pr === 'Q'; }));
+    for (var i = 0; i < ms.length; i++) {
+      var sc = -xQ(xChild(st, ms[i]), -beta, -alpha, qd + 1);
+      if (sc >= beta) return sc;
+      if (sc > alpha) alpha = sc;
+    }
+    return alpha;
+  }
+  function xSearch(st, depth, alpha, beta, ply) {
+    var ms = xLegal(st, st.turn);
+    if (!ms.length) return xAtt(st.b, st.b.indexOf(st.turn + 'K'), st.turn === 'w' ? 'b' : 'w') ? -99999 + ply : 0;
+    if (depth <= 0) return xQ(st, alpha, beta, 0);
+    ms = xOrder(st, ms);
+    for (var i = 0; i < ms.length; i++) {
+      var sc = -xSearch(xChild(st, ms[i]), depth - 1, -beta, -alpha, ply + 1);
+      if (sc >= beta) return sc;
+      if (sc > alpha) alpha = sc;
+    }
+    return alpha;
+  }
+  function botChess(L) {
+    var st = { b: X.b, cs: X.cs, ep: X.ep, turn: X.turn }, ms = xOrder(st, xLegal(st, st.turn));
+    if (!ms.length) return null;
+    var depth = L === 'facil' ? 1 : L === 'medio' ? 2 : 3, noise = L === 'facil' ? 180 : 6;
+    var alpha = -Infinity, best = null, bs = -Infinity;
+    ms.forEach(function (m) {
+      var sc = -xSearch(xChild(st, m), depth - 1, -Infinity, -alpha + noise, 1) + Math.random() * noise;
+      if (sc > bs) { bs = sc; best = m; }
+      if (sc - noise > alpha) alpha = sc - noise;
+    });
+    return best;
+  }
+
+  /* uno: segura coringas, ataca quem está perto de bater */
+  function botUno(t, L) {
+    var h = U.hands[t], top = U.pile[U.pile.length - 1], n = S.players.length;
+    var nx = ((t + U.dir) % n + n) % n, danger = U.hands[nx].length <= 2;
+    function colorFor() {
+      var cnt = { r: 0, y: 0, g: 0, b: 0 };
+      h.forEach(function (c) { if (c.c !== 'w') cnt[c.c]++; });
+      var best = UCOL[Math.floor(Math.random() * 4)];
+      UCOL.forEach(function (c) { if (cnt[c] > cnt[best]) best = c; });
+      return best;
+    }
+    function play(c) { return { t: 'play', id: c.id, color: c.c === 'w' ? colorFor() : undefined }; }
+    if (U.drew) {
+      var dc = null; h.forEach(function (c) { if (c.id === U.drawnId) dc = c; });
+      if (dc && unoOk(dc, top, U.color)) {
+        if (h.length === 2 && !U.uno[t]) return { t: 'uno' };
+        return play(dc);
+      }
+      return { t: 'pass' };
+    }
+    var ok = h.filter(function (c) { return unoOk(c, top, U.color); });
+    if (!ok.length) return { t: 'draw' };
+    if (h.length === 2 && !U.uno[t] && (L !== 'facil' || Math.random() < 0.7)) return { t: 'uno' };
+    if (L === 'facil') return play(ok[Math.floor(Math.random() * ok.length)]);
+    var cnt = { r: 0, y: 0, g: 0, b: 0, w: 0 };
+    h.forEach(function (c) { cnt[c.c]++; });
+    return play(pickBest(ok, function (c) {
+      var s = c.c === 'w' ? -30 : cnt[c.c] * 3 + (/^\d$/.test(c.v) ? +c.v : 12);
+      if (c.v === 'W4') s -= 15;
+      if (danger && (c.v === 'D2' || c.v === 'W4' || c.v === 'S' || (c.v === 'R' && n === 2))) s += 80;
+      if (h.length <= 2 && c.c === 'w') s += 40;
+      return s;
+    }));
+  }
+
+  /* =====================================================================
      PACIÊNCIA (Klondike, vira 1)
      ===================================================================== */
   var SUITS = ['♠', '♥', '♦', '♣'], RANKS = ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
@@ -845,6 +1024,7 @@
       try { p.conn.send(viewFor(i)); } catch (e) {}
     });
     S.view = viewFor(S.local ? localTurn() : 0); S.screen = 'game'; S.sel = null; S.dsel = null; S.uwild = null; S.xsel = null; S.xpromo = null; render();
+    botSchedule();
   }
   function broadcastLobby() {
     S.names = pnames();
@@ -927,11 +1107,12 @@
   }
   function cleanup() {
     var p = S.peer; S.peer = null; S.conn = null; G = null; D = null; U = null; X = null; S.view = null; S.players = []; S.names = [];
-    S.code = ''; S.sel = null; S.dsel = null; S.uwild = null; S.local = false; S.isHost = false;
+    S.code = ''; S.sel = null; S.dsel = null; S.uwild = null; S.local = false; S.isHost = false; S.offline = false;
+    clearTimeout(S.botT); S.botT = null;
     if (p) try { p.destroy(); } catch (e) {}
   }
   function fail(m) { cleanup(); S.screen = 'menu'; S.err = m; render(); }
-  function inRoom() { return !!(S.peer || S.local); }
+  function inRoom() { return !!(S.peer || S.local || S.offline); }
 
   /* ---------- telas ---------- */
   function menuH() {
@@ -942,16 +1123,23 @@
       '<div class="or">ou entre na sala de um amigo</div>' +
       '<div class="row"><input id="cd" maxlength="5" placeholder="CÓDIGO" style="text-transform:uppercase;letter-spacing:3px" value="' + esc(S.jc) + '">' +
       '<button data-a="join"' + dis + '>Entrar</button></div>' +
-      (g.local ? '<div class="or">ou</div><button data-a="local">Jogar a dois neste computador</button>' : '') +
+      '<div class="or">ou</div><button data-a="vsbot">🤖 Jogar contra a máquina</button>' +
+      (g.local ? '<button data-a="local">Jogar a dois neste computador</button>' : '') +
       (S.ready ? '' : '<p class="mut">Carregando conexão…</p>') +
       (S.err ? '<p class="err">' + esc(S.err) + '</p>' : '') + '</div>';
   }
   function lobbyH() {
-    var n = S.names.length, g = GAMES[S.game];
-    return '<div class="card"><div class="mut" style="text-align:center">Sala de ' + g.name + ' — código</div><div class="big">' + esc(S.code) + '</div>' +
-      '<button data-a="copy">Copiar convite</button>' +
-      '<h3>Jogadores (' + n + '/' + g.max + ')</h3><ul>' + S.names.map(function (x, i) { return '<li>' + esc(x) + (i === 0 ? ' 👑' : '') + '</li>'; }).join('') + '</ul>' +
-      (S.isHost ? (n >= g.min ? '<button data-a="start" class="pri">Começar partida</button>' : '<p class="mut">Mande o código pros amigos. Precisa de pelo menos ' + g.min + ' jogadores.</p>')
+    var n = S.names.length, g = GAMES[S.game], hasBot = S.isHost && S.players.some(function (p) { return p.bot; });
+    return '<div class="card">' + (S.offline ? '<h2>' + g.icon + ' ' + g.name + ' contra a máquina</h2>'
+      : '<div class="mut" style="text-align:center">Sala de ' + g.name + ' — código</div><div class="big">' + esc(S.code) + '</div><button data-a="copy">Copiar convite</button>') +
+      '<h3>Jogadores (' + n + '/' + g.max + ')</h3><ul>' + S.names.map(function (x, i) {
+        return '<li>' + esc(x) + (i === 0 ? ' 👑' : '') + (S.isHost && S.players[i] && S.players[i].bot ? ' <button data-a="rmbot" data-i="' + i + '" style="padding:1px 8px;font-size:12px" title="Remover">✕</button>' : '') + '</li>';
+      }).join('') + '</ul>' +
+      (S.isHost && n < g.max ? '<button data-a="addbot">🤖 Adicionar máquina</button>' : '') +
+      (hasBot ? '<div class="mut">Nível da máquina</div><div class="row">' + Object.keys(LEVELS).map(function (k) {
+        return '<button data-a="lvl" data-l="' + k + '"' + (S.level === k ? ' class="pri"' : '') + '>' + LEVELS[k] + '</button>';
+      }).join('') + '</div>' : '') +
+      (S.isHost ? (n >= g.min ? '<button data-a="start" class="pri">Começar partida</button>' : '<p class="mut">' + (S.offline ? 'Adicione pelo menos uma máquina.' : 'Mande o código pros amigos ou adicione máquinas. Precisa de pelo menos ' + g.min + ' jogadores.') + '</p>')
         : '<p class="mut">Aguardando o anfitrião começar…</p>') +
       (S.err ? '<p class="err">' + esc(S.err) + '</p>' : '') + '</div>';
   }
@@ -1032,6 +1220,17 @@
       var fb = function () { window.prompt('Copie o convite:', txt); };
       try { navigator.clipboard.writeText(txt).then(function () { el.textContent = 'Convite copiado!'; }, fb); } catch (x) { fb(); }
     }
+    else if (a === 'vsbot') {
+      cleanup(); saveName(); S.isHost = true; S.offline = true; S.err = '';
+      S.players = [{ name: S.name }, { name: 'Máquina', bot: true }];
+      broadcastLobby();
+    }
+    else if (a === 'addbot' && S.isHost && !inGame() && S.players.length < GAMES[S.game].max) { S.players.push({ name: botName(), bot: true }); broadcastLobby(); }
+    else if (a === 'rmbot' && S.isHost && !inGame()) {
+      var bi = +el.getAttribute('data-i');
+      if (S.players[bi] && S.players[bi].bot) { S.players.splice(bi, 1); var bk = 0; S.players.forEach(function (p) { if (p.bot) { bk++; p.name = bk === 1 ? 'Máquina' : 'Máquina ' + bk; } }); broadcastLobby(); }
+    }
+    else if (a === 'lvl') { S.level = el.getAttribute('data-l'); store('dominoBR.level', S.level); render(); }
     else if (a === 'start' && S.isHost && S.players.length >= GAMES[S.game].min) { S.err = ''; startGame(true); }
     else if (a === 'next' && S.isHost) startGame(false);
     /* dominó */
