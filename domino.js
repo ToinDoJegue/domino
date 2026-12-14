@@ -29,7 +29,7 @@
     'button{font:inherit;font-size:14px;padding:9px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;cursor:pointer}' +
     'button:hover{background:rgba(255,255,255,.22)}button:disabled{opacity:.4;cursor:default}' +
     'button.pri{background:#f2c14e;color:#2a2000;border-color:#f2c14e;font-weight:600}' +
-    '.main{flex:1;display:flex;flex-direction:column;align-items:center;padding:14px;gap:12px;overflow:auto;min-width:0;min-height:0}' +
+    '.main{flex:1;display:flex;flex-direction:column;align-items:center;padding:14px;gap:12px;overflow:auto;min-width:0;min-height:0;scrollbar-gutter:stable}' +
     '.card{background:rgba(0,0,0,.28);border-radius:14px;padding:20px;width:min(420px,100%);display:flex;flex-direction:column;gap:10px}' +
     'h2{margin:0 0 4px;font-size:21px}h3{margin:8px 0 0;font-size:15px}' +
     'input{font:inherit;font-size:16px;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.95);color:#111;width:100%}' +
@@ -157,7 +157,8 @@
   window.addEventListener('resize', place);
   var CW = 0;
   function sizeVars() {
-    var w = mainEl.clientWidth, h = mainEl.clientHeight;
+    /* usa o tamanho externo e desconta sempre a barra de rolagem: assim ela aparecer/sumir não muda o tamanho das cartas (evita tremer) */
+    var w = mainEl.offsetWidth - 18, h = mainEl.offsetHeight - 18;
     var cw = Math.max(34, Math.min(84, Math.floor((w - 28 - 36) / 7)));
     mainEl.style.setProperty('--bs', Math.max(200, Math.min(w - 28, h - 140)) + 'px');
     mainEl.style.setProperty('--cw', cw + 'px');
