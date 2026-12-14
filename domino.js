@@ -100,7 +100,7 @@
   root.innerHTML = '<style>' + CSS + '</style><div class="wrap"><div class="top">' +
     '<button data-a="side" class="sb" title="Menu de jogos">☰</button><b class="ttl"></b><span class="code"></span>' +
     '<span class="yt" style="display:none">Sua vez!</span><span style="flex:1"></span>' +
-    '<button data-a="leave" class="lv" style="display:none">Sair</button><button data-a="min" class="mn" title="Minimizar">–</button><button data-a="x" title="Fechar">✕</button></div>' +
+    '<button data-a="leave" class="lv" style="display:none">Sair</button><button data-a="snd" class="snd" title="Som">🔊</button><button data-a="min" class="mn" title="Minimizar">–</button><button data-a="x" title="Fechar">✕</button></div>' +
     '<div class="body"><nav class="side">' + ORDER.map(function (g) {
       return '<button class="gi" data-a="go" data-g="' + g + '" title="' + GAMES[g].name + ' — ' + GAMES[g].desc + '"><i>' + GAMES[g].icon + '</i><span>' + GAMES[g].name + '</span></button>';
     }).join('') + '</nav><div class="main"></div></div><div class="rz" title="Redimensionar"></div></div>';
@@ -164,6 +164,159 @@
   if (window.ResizeObserver) new ResizeObserver(sizeVars).observe(mainEl);
 
   /* =====================================================================
+     SONS (sintetizados com Web Audio, sem arquivos) e ANIMAÇÕES
+     ===================================================================== */
+  var AC = null, NB = null, MUTE = false;
+  try { MUTE = localStorage.getItem('dominoBR.mute') === '1'; } catch (e) {}
+  function ac() {
+    if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } }
+    if (AC.state === 'suspended') try { AC.resume(); } catch (e) {}
+    return AC;
+  }
+  function noiseBuf(a) {
+    if (!NB) { NB = a.createBuffer(1, a.sampleRate * 0.6, a.sampleRate); var d = NB.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    return NB;
+  }
+  function env(a, g, t, vol, att, dur) {
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + att);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  }
+  /* batida: ruído filtrado + corpo grave (madeira, cerâmica, mesa) */
+  function knock(dt, freq, dur, vol, q, body) {
+    var a = ac(); if (!a || MUTE) return;
+    var t = a.currentTime + (dt || 0) + 0.01;
+    var src = a.createBufferSource(), bp = a.createBiquadFilter(), g = a.createGain();
+    src.buffer = noiseBuf(a); bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = q || 3;
+    env(a, g, t, vol, 0.002, dur);
+    src.connect(bp); bp.connect(g); g.connect(a.destination); src.start(t, Math.random() * 0.3); src.stop(t + dur + 0.05);
+    if (body) {
+      var o = a.createOscillator(), g2 = a.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(body, t); o.frequency.exponentialRampToValueAtTime(body * 0.7, t + dur);
+      env(a, g2, t, vol * 0.7, 0.002, dur * 0.9);
+      o.connect(g2); g2.connect(a.destination); o.start(t); o.stop(t + dur + 0.05);
+    }
+  }
+  /* deslizar de carta: ruído com filtro varrendo */
+  function swish(dt, dur, vol, f1, f2) {
+    var a = ac(); if (!a || MUTE) return;
+    var t = a.currentTime + (dt || 0) + 0.01;
+    var src = a.createBufferSource(), bp = a.createBiquadFilter(), g = a.createGain();
+    src.buffer = noiseBuf(a); bp.type = 'bandpass'; bp.Q.value = 1.2;
+    bp.frequency.setValueAtTime(f1, t); bp.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    env(a, g, t, vol, dur * 0.25, dur);
+    src.connect(bp); bp.connect(g); g.connect(a.destination); src.start(t, Math.random() * 0.3); src.stop(t + dur + 0.05);
+  }
+  function tone(dt, f, dur, vol, type, f2) {
+    var a = ac(); if (!a || MUTE) return;
+    var t = a.currentTime + (dt || 0) + 0.01, o = a.createOscillator(), g = a.createGain();
+    o.type = type || 'sine'; o.frequency.setValueAtTime(f, t);
+    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    env(a, g, t, vol, 0.01, dur);
+    o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + 0.05);
+  }
+  var SFX = {
+    wood: function (dt) { knock(dt, 1100, 0.09, 0.7, 2.5, 190); knock((dt || 0) + 0.004, 2600, 0.03, 0.25, 6); },
+    woodCap: function (dt) { SFX.wood(dt); knock((dt || 0) + 0.09, 1500, 0.07, 0.55, 3, 240); },
+    tile: function (dt) { knock(dt, 2800, 0.05, 0.8, 5, 420); knock((dt || 0) + 0.035, 3600, 0.03, 0.35, 7); },
+    clatter: function () { for (var i = 0; i < 7; i++) knock(i * 0.05 + Math.random() * 0.03, 2400 + Math.random() * 1500, 0.04, 0.35, 5, 380); },
+    card: function (dt) { swish(dt, 0.12, 0.8, 3500, 1400); knock((dt || 0) + 0.1, 3200, 0.025, 0.25, 6); },
+    draw: function (dt) { swish(dt, 0.16, 0.6, 1200, 3200); },
+    shuffle: function () { for (var i = 0; i < 6; i++) swish(i * 0.07, 0.09, 0.3, 4000, 1800); },
+    flip: function () { swish(0, 0.07, 0.4, 2500, 4500); },
+    ping: function () { tone(0, 1175, 0.18, 0.07, 'sine'); tone(0.09, 1568, 0.22, 0.06, 'sine'); },
+    check: function () { tone(0.08, 880, 0.12, 0.09, 'triangle'); tone(0.2, 880, 0.18, 0.08, 'triangle'); },
+    uno: function () { tone(0, 660, 0.12, 0.12, 'square'); tone(0.12, 990, 0.2, 0.12, 'square'); },
+    penalty: function () { tone(0.05, 300, 0.35, 0.12, 'sawtooth', 120); },
+    attack: function () { tone(0.08, 520, 0.25, 0.08, 'triangle', 260); },
+    reverse: function () { tone(0.06, 500, 0.1, 0.07, 'triangle', 800); tone(0.16, 800, 0.1, 0.07, 'triangle', 500); },
+    win: function () { [523, 659, 784, 1047].forEach(function (f, i) { tone(0.15 + i * 0.12, f, 0.35, 0.09, 'triangle'); }); },
+    lose: function () { [392, 330, 262].forEach(function (f, i) { tone(0.15 + i * 0.15, f, 0.35, 0.08, 'triangle'); }); },
+    draw2: function () { tone(0.15, 523, 0.3, 0.07, 'triangle'); tone(0.3, 523, 0.3, 0.07, 'triangle'); }
+  };
+  function sfx(k, dt) { try { if (SFX[k]) SFX[k](dt); } catch (e) {} }
+
+  var FX = null, FXSEQ = 0;
+  function fx(k, x) { FX = { n: ++FXSEQ, k: k, x: x || {} }; }
+  function overSound(v) {
+    var o = v.over; if (!o) return;
+    if (o.winner == null) sfx('draw2');
+    else if (v.local || o.winner === v.you) sfx('win'); else sfx('lose');
+  }
+  /* chamado quando chega um estado novo (anfitrião e convidados) */
+  function handleFx(v, prev) {
+    var f = v.fx;
+    if (!f || f.n <= (S.lastFx || 0)) return;
+    S.lastFx = f.n;
+    var x = f.x || {}, g = v.game;
+    if (f.k === 'start') sfx(g === 'uno' || g === 'domino' ? (g === 'uno' ? 'shuffle' : 'clatter') : 'wood');
+    else if (g === 'xadrez' && f.k === 'move') {
+      sfx(x.cap ? 'woodCap' : 'wood', 0.32);
+      if (x.rook) sfx('wood', 0.45);
+      if (v.check && !v.over) sfx('check', 0.3);
+    } else if (g === 'damas' && f.k === 'move') {
+      var steps = x.path.length - 1, per = 0.26;
+      sfx('wood', per * steps - 0.12);
+      (x.caps || []).forEach(function (c, i) { knock(per * (i + 1) - 0.12 + 0.05, 1500, 0.06, 0.45, 3, 240); });
+    } else if (g === 'domino') sfx(f.k === 'draw' ? 'draw' : 'tile');
+    else if (g === 'uno') {
+      if (f.k === 'play') {
+        sfx('card');
+        if (x.v === 'D2' || x.v === 'W4' || x.v === 'S') sfx('attack');
+        if (x.v === 'R') sfx('reverse');
+        if (x.penalty) sfx('penalty');
+      } else if (f.k === 'draw') sfx('draw');
+      else if (f.k === 'uno') sfx('uno');
+      else if (f.k === 'pass') swish(0, 0.08, 0.2, 2000, 1500);
+    }
+    if (f.k === 'resign' || (v.over && f.k !== 'start')) overSound(v);
+    else if (v.my && !v.local && !(prev && prev.my && prev.game === v.game) && f.k !== 'start') sfx('ping', 0.35);
+    else if (v.my && !v.local && f.k === 'start') sfx('ping', 0.3);
+    S.anim = f;
+  }
+  function runAnim() {
+    var f = S.anim; S.anim = null;
+    if (!f || !f.x || !document.body.animate || S.screen !== 'game') return;
+    var x = f.x, g = S.game;
+    function sqEl(s) { return mainEl.querySelector('[data-s="' + s + '"]'); }
+    function slide(path, sel, dur) {
+      var dest = sqEl(path[path.length - 1]); if (!dest) return;
+      var pc = dest.querySelector(sel); if (!pc) return;
+      var dr = dest.getBoundingClientRect();
+      var frames = path.map(function (s) { var e = sqEl(s), r = e ? e.getBoundingClientRect() : dr; return { transform: 'translate(' + (r.left - dr.left) + 'px,' + (r.top - dr.top) + 'px)' }; });
+      frames[frames.length - 1] = { transform: 'translate(0px,0px)' };
+      pc.style.zIndex = 5;
+      pc.animate(frames, { duration: dur, easing: 'ease-in-out' });
+    }
+    function ghost(s, cls, html, dur) {
+      var el = sqEl(s); if (!el) return;
+      var sp = document.createElement('span'); sp.className = cls; sp.innerHTML = html;
+      sp.style.position = 'absolute'; sp.style.zIndex = 0; el.appendChild(sp);
+      var an = sp.animate([{ opacity: 1 }, { opacity: 1, offset: 0.75 }, { opacity: 0, transform: 'scale(.6)' }], { duration: dur });
+      an.onfinish = function () { sp.remove(); };
+    }
+    if (g === 'xadrez' && f.k === 'move') {
+      var d1 = 380;
+      if (x.cap) ghost(x.cap.s, 'xp ' + x.cap.p[0], XG[x.cap.p[1]] + '︎', d1);
+      slide([x.f, x.t], '.xp', d1);
+      if (x.rook) slide(x.rook, '.xp', d1 + 80);
+    } else if (g === 'damas' && f.k === 'move') {
+      var d2 = 260 * (x.path.length - 1);
+      (x.caps || []).forEach(function (c, i) { ghost(c.s, 'pc ' + c.p.toLowerCase(), c.p !== c.p.toLowerCase() ? '♛' : '', 260 * (i + 1) + 60); });
+      slide(x.path, '.pc', d2);
+    } else if (g === 'domino' && f.k === 'play') {
+      var bd = mainEl.querySelector('.board'), t = bd && (x.side === 'L' ? bd.firstElementChild : bd.lastElementChild);
+      if (t) t.animate([{ transform: 'scale(1.7) translateY(-10px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 280, easing: 'ease-out' });
+    } else if (g === 'uno' && f.k === 'play') {
+      var top = mainEl.querySelectorAll('.utab .uc.lg')[1];
+      if (top) top.animate([{ transform: 'translateY(60px) rotate(-25deg) scale(1.25)', opacity: 0.2 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'ease-out' });
+    } else if (g === 'uno' && f.k === 'draw' && S.view && x.who === S.view.you) {
+      var cs = mainEl.querySelectorAll('.uh .uc'), lc = cs[cs.length - 1];
+      if (lc) lc.animate([{ transform: 'translateY(-60px) scale(.7)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'ease-out' });
+    }
+  }
+
+  /* =====================================================================
      DOMINÓ
      ===================================================================== */
   var PIPS = { 0: [], 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8] };
@@ -210,6 +363,7 @@
     G = { hands: hands, stock: tiles, board: [], turn: start, passes: 0, over: null, scores: scores,
       lastWinner: G && !fresh ? G.lastWinner : null, log: S.players[start].name + ' começa' };
     domSettle();
+    fx('start');
     broadcast();
   }
   function domSettle() {
@@ -251,19 +405,21 @@
       G.log = name + ' jogou ' + t[0] + '|' + t[1];
       if (!h.length) domFinish(i, 'bateu', G.hands.reduce(function (s, hh, x) { return x === i ? s : s + pips(hh); }, 0));
       else { G.turn = (G.turn + 1) % S.players.length; domSettle(); }
+      fx('play', { side: G.board.length === 1 ? 'R' : side });
       broadcast();
     } else if (d.t === 'draw') {
       if (hasMove(G.board, h) || !G.stock.length) return;
       h.push(G.stock.pop());
       G.log = name + ' comprou uma pedra';
       domSettle();
+      fx('draw', { who: i });
       broadcast();
     }
   }
   function domView(i) {
     return { t: 'state', game: 'domino', you: i, my: !G.over && G.turn === i, names: pnames(),
       counts: G.hands.map(function (h) { return h.length; }), scores: G.scores, board: G.board,
-      hand: G.hands[i], turn: G.turn, stock: G.stock.length, log: G.log, over: G.over };
+      hand: G.hands[i], turn: G.turn, stock: G.stock.length, log: G.log, over: G.over, fx: FX };
   }
   function domH() {
     var v = S.view, my = v.my, b = v.board;
@@ -360,6 +516,7 @@
   function dmNew() {
     var wi = D ? 1 - D.white : 0;
     D = { b: dmInit(), white: wi, turn: 'w', last: null, over: null, quiet: 0, log: 'Brancas começam' };
+    fx('start');
     broadcast();
   }
   function dmAct(i, d) {
@@ -368,14 +525,15 @@
     if (d.t === 'resign' && !D.over) {
       var loser = S.local ? dmTurnIdx() : i;
       D.over = { winner: 1 - loser, why: 'desistiu' }; D.log = nm[loser] + ' desistiu';
-      broadcast(); return;
+      fx('resign'); broadcast(); return;
     }
     if (d.t !== 'move' || D.over || dmTurnIdx() !== i) return;
     var key = JSON.stringify(d.path), m = null;
     dmMoves(D.b, D.turn).forEach(function (x) { if (!m && JSON.stringify(x.path) === key) m = x; });
     if (!m) return;
-    var piece = D.b[m.path[0]];
+    var piece = D.b[m.path[0]], capd = m.caps.map(function (c) { return { s: c, p: D.b[c] }; });
     dmApply(D.b, m);
+    fx('move', { path: m.path, caps: capd });
     D.quiet = (m.caps.length || piece === piece.toLowerCase()) ? 0 : D.quiet + 1;
     D.last = m.path;
     D.log = nm[i] + (m.caps.length ? ' capturou ' + m.caps.length + (m.caps.length > 1 ? ' peças' : ' peça') : ' moveu');
@@ -387,7 +545,7 @@
   function dmView(i) {
     var ti = dmTurnIdx(), my = !D.over && ti === i;
     return { t: 'state', game: 'damas', you: i, my: my, names: pnames(), white: D.white, b: D.b, turn: D.turn,
-      moves: my ? dmMoves(D.b, D.turn) : [], last: D.last, over: D.over, log: D.log, local: S.local };
+      moves: my ? dmMoves(D.b, D.turn) : [], last: D.last, over: D.over, log: D.log, local: S.local, fx: FX };
   }
   function dmH() {
     var v = S.view, flip = !v.local && v.you !== v.white, ti = v.turn === 'w' ? v.white : 1 - v.white;
@@ -509,6 +667,7 @@
     X = { b: xInit(), cs: { wK: true, wQ: true, bK: true, bQ: true }, ep: null, turn: 'w', white: wi, half: 0, reps: {},
       last: null, over: null, check: false, log: 'Brancas começam' };
     X.reps[xKey()] = 1;
+    fx('start');
     broadcast();
   }
   function xAct(i, d) {
@@ -517,13 +676,15 @@
     if (d.t === 'resign' && !X.over) {
       var loser = S.local ? xTurnIdx() : i;
       X.over = { winner: 1 - loser, why: 'desistiu' }; X.log = nm[loser] + ' desistiu';
-      broadcast(); return;
+      fx('resign'); broadcast(); return;
     }
     if (d.t !== 'move' || X.over || xTurnIdx() !== i) return;
     var m = null, col = X.turn, opp = col === 'w' ? 'b' : 'w';
     xLegal(X, col).forEach(function (x) { if (!m && x.f === d.f && x.t === d.to && (!x.pr || x.pr === (d.pr || 'Q'))) m = x; });
     if (!m) return;
-    var piece = X.b[m.f][1], n = xApply(X, m);
+    var piece = X.b[m.f][1], capS = m.ep ? (m.f >> 3) * 8 + (m.t & 7) : m.t, capP = X.b[capS], n = xApply(X, m);
+    var rk = m.cs ? (m.cs === 'K' ? [m.f + 3, m.f + 1] : [m.f - 4, m.f - 1]) : null;
+    fx('move', { f: m.f, t: m.t, cap: capP ? { s: capS, p: capP } : null, rook: rk });
     X.b = n.b; X.cs = n.cs; X.ep = n.ep; X.half = (n.cap || n.pawn) ? 0 : X.half + 1;
     X.last = [m.f, m.t]; X.turn = opp;
     var next = xLegal(X, opp);
@@ -541,7 +702,7 @@
   function xView(i) {
     var ti = xTurnIdx(), my = !X.over && ti === i;
     return { t: 'state', game: 'xadrez', you: i, my: my, names: pnames(), white: X.white, b: X.b, turn: X.turn,
-      moves: my ? xLegal(X, X.turn) : [], last: X.last, over: X.over, log: X.log, check: X.check, local: S.local };
+      moves: my ? xLegal(X, X.turn) : [], last: X.last, over: X.over, log: X.log, check: X.check, local: S.local, fx: FX };
   }
   function xH() {
     var v = S.view, flip = !v.local && v.you !== v.white, ti = v.turn === 'w' ? v.white : 1 - v.white;
@@ -609,6 +770,7 @@
     var start = (!fresh && U) ? (U.start + 1) % n : 0;
     U = { deck: deck, pile: [top], hands: hands, color: top.c, dir: 1, turn: start, start: start, drew: false, drawnId: null,
       uno: hands.map(function () { return false; }), over: null, scores: scores, log: S.players[start].name + ' começa' };
+    fx('start');
     broadcast();
   }
   function unoNext(k) {
@@ -620,16 +782,17 @@
   function unoAct(i, d) {
     if (!U || U.over || U.turn !== i) return;
     var h = U.hands[i], nm = S.players[i].name, n = S.players.length, top = U.pile[U.pile.length - 1];
-    if (d.t === 'uno') { if (h.length <= 2) { U.uno[i] = true; U.log = nm + ' gritou UNO!'; broadcast(); } return; }
+    if (d.t === 'uno') { if (h.length <= 2) { U.uno[i] = true; U.log = nm + ' gritou UNO!'; fx('uno'); broadcast(); } return; }
     if (d.t === 'draw') {
       if (U.drew) return;
       var c = unoDraw(); if (c) h.push(c);
       U.drew = true; U.drawnId = c ? c.id : null;
       U.log = nm + ' comprou uma carta';
       if (!c || !unoOk(c, top, U.color)) { U.log += ' e passou'; unoNext(1); }
+      fx('draw', { who: i });
       broadcast(); return;
     }
-    if (d.t === 'pass') { if (!U.drew) return; U.log = nm + ' passou'; unoNext(1); broadcast(); return; }
+    if (d.t === 'pass') { if (!U.drew) return; U.log = nm + ' passou'; unoNext(1); fx('pass'); broadcast(); return; }
     if (d.t !== 'play') return;
     var k = -1; h.forEach(function (c, x) { if (c.id === d.id) k = x; });
     if (k < 0) return;
@@ -644,9 +807,11 @@
     if (!h.length) {
       var pts = U.hands.reduce(function (s, hh, x) { return x === i ? s : s + unoPts(hh); }, 0);
       U.scores[i] += pts; U.over = { winner: i, pts: pts };
-      broadcast(); return;
+      fx('play', { v: card.v }); broadcast(); return;
     }
-    if (h.length === 1 && !U.uno[i]) { unoGive(i, 2); U.log += ' — esqueceu de gritar UNO! +2'; }
+    var pen = h.length === 1 && !U.uno[i];
+    if (pen) { unoGive(i, 2); U.log += ' — esqueceu de gritar UNO! +2'; }
+    fx('play', { v: card.v, penalty: pen });
     var step = 1, nx = function () { return ((i + U.dir) % n + n) % n; };
     if (card.v === 'S') step = 2;
     else if (card.v === 'R') { U.dir *= -1; if (n === 2) step = 2; }
@@ -659,7 +824,7 @@
     return { t: 'state', game: 'uno', you: i, my: !U.over && U.turn === i, names: pnames(),
       counts: U.hands.map(function (h) { return h.length; }), scores: U.scores, top: U.pile[U.pile.length - 1],
       color: U.color, dir: U.dir, turn: U.turn, hand: U.hands[i], drew: U.drew, drawnId: U.drawnId, deck: U.deck.length,
-      said: U.uno[i], log: U.log, over: U.over };
+      said: U.uno[i], log: U.log, over: U.over, fx: FX };
   }
   function ucard(c, cls, attrs) {
     var l = { S: '⊘', R: '⇄', D2: '+2', W: '★', W4: '+4' }[c.v] || c.v;
@@ -712,7 +877,7 @@
     clearTimeout(S.botT); S.botT = null;
     if (!S.isHost) return;
     var t = curTurn();
-    if (t != null && S.players[t] && S.players[t].bot) S.botT = setTimeout(botTick, 600 + Math.random() * 500);
+    if (t != null && S.players[t] && S.players[t].bot) S.botT = setTimeout(botTick, (S.game === 'xadrez' || S.game === 'damas' ? 1000 : 700) + Math.random() * 500);
   }
   function botTick() {
     S.botT = null;
@@ -920,10 +1085,10 @@
     if (dest.p === 't') {
       if (sel.p === 't' && sel.i === dest.i) return false;
       if (!canTab(cards[0], P.tab[dest.i])) return false;
-      snap(); removeSel(sel); P.tab[dest.i] = P.tab[dest.i].concat(cards);
+      snap(); removeSel(sel); P.tab[dest.i] = P.tab[dest.i].concat(cards); S.solS = S.solS || 'card';
     } else if (dest.p === 'f') {
       if (cards.length !== 1 || (sel.p === 'f' && sel.i === dest.i) || !canFound(cards[0], dest.i)) return false;
-      snap(); removeSel(sel); P.found[dest.i].push(cards[0]);
+      snap(); removeSel(sel); P.found[dest.i].push(cards[0]); S.solS = 'found';
     } else return false;
     P.moves++; return true;
   }
@@ -932,7 +1097,14 @@
     for (var j = 0; j < 4; j++) if (tryMove(sel, { p: 'f', i: j })) return true;
     return false;
   }
-  function solCheck() { P.won = P.found.every(function (f) { return f.length === 13; }); solSave(); render(); }
+  function solCheck() {
+    var was = P.won;
+    P.won = P.found.every(function (f) { return f.length === 13; });
+    if (P.won && !was) sfx('win');
+    else if (S.solS === 'found') { sfx('card'); tone(0.1, 1320, 0.12, 0.04, 'sine'); }
+    else if (S.solS) sfx(S.solS);
+    S.solS = null; solSave(); render();
+  }
   function solCanFinish() { return !P.won && !P.stock.length && !P.waste.length && P.tab.every(function (p) { return p.every(function (c) { return c.up; }); }); }
   function solFinish() {
     var go = true;
@@ -946,8 +1118,8 @@
     var a = el.getAttribute('data-a'), p = el.getAttribute('data-p'), i = +el.getAttribute('data-i'), k = +el.getAttribute('data-k');
     if (a === 'stock') {
       S.ps = null;
-      if (P.stock.length) { snap(); var c = P.stock.pop(); c.up = true; P.waste.push(c); P.moves++; }
-      else if (P.waste.length) { snap(); P.stock = P.waste.reverse().map(function (c) { c.up = false; return c; }); P.waste = []; P.moves++; }
+      if (P.stock.length) { snap(); var c = P.stock.pop(); c.up = true; P.waste.push(c); P.moves++; S.solS = 'flip'; }
+      else if (P.waste.length) { snap(); P.stock = P.waste.reverse().map(function (c) { c.up = false; return c; }); P.waste = []; P.moves++; S.solS = 'shuffle'; }
       return solCheck();
     }
     if (a === 'card') {
@@ -1023,7 +1195,7 @@
       if (i === 0 || !p.conn) return;
       try { p.conn.send(viewFor(i)); } catch (e) {}
     });
-    S.view = viewFor(S.local ? localTurn() : 0); S.screen = 'game'; S.sel = null; S.dsel = null; S.uwild = null; S.xsel = null; S.xpromo = null; render();
+    var pv = S.view; S.view = viewFor(S.local ? localTurn() : 0); handleFx(S.view, pv); S.screen = 'game'; S.sel = null; S.dsel = null; S.uwild = null; S.xsel = null; S.xpromo = null; render();
     botSchedule();
   }
   function broadcastLobby() {
@@ -1098,7 +1270,7 @@
   function clientRecv(d) {
     if (!d || typeof d !== 'object') return;
     if (d.t === 'lobby') { setGame(d.game || 'domino'); S.names = d.names; S.screen = 'lobby'; S.view = null; render(); }
-    else if (d.t === 'state') { setGame(d.game || 'domino'); S.view = d; S.screen = 'game'; S.sel = null; S.dsel = null; S.uwild = null; S.xsel = null; S.xpromo = null; render(); }
+    else if (d.t === 'state') { setGame(d.game || 'domino'); var pv = S.view; S.view = d; handleFx(d, pv); S.screen = 'game'; S.sel = null; S.dsel = null; S.uwild = null; S.xsel = null; S.xpromo = null; render(); }
     else if (d.t === 'err') fail(d.m);
   }
   function send(d) {
@@ -1108,7 +1280,7 @@
   function cleanup() {
     var p = S.peer; S.peer = null; S.conn = null; G = null; D = null; U = null; X = null; S.view = null; S.players = []; S.names = [];
     S.code = ''; S.sel = null; S.dsel = null; S.uwild = null; S.local = false; S.isHost = false; S.offline = false;
-    clearTimeout(S.botT); S.botT = null;
+    clearTimeout(S.botT); S.botT = null; S.lastFx = 0; S.anim = null;
     if (p) try { p.destroy(); } catch (e) {}
   }
   function fail(m) { cleanup(); S.screen = 'menu'; S.err = m; render(); }
@@ -1146,6 +1318,7 @@
   function render() {
     var g = GAMES[S.game];
     root.querySelector('.ttl').textContent = g.name;
+    var sb = root.querySelector('.snd'); sb.textContent = MUTE ? '🔇' : '🔊'; sb.title = MUTE ? 'Ativar som' : 'Silenciar';
     root.querySelector('.code').textContent = S.code && S.screen !== 'menu' ? 'Sala ' + S.code : '';
     var vv = S.view, myTurn = !g.solo && S.screen === 'game' && vv && vv.my && !S.local;
     root.querySelector('.yt').style.display = myTurn ? '' : 'none';
@@ -1160,6 +1333,7 @@
     else h = S.game === 'domino' ? domH() : S.game === 'damas' ? dmH() : S.game === 'xadrez' ? xH() : unoH();
     mainEl.innerHTML = h;
     mainEl.scrollTop = sc;
+    if (S.anim) runAnim();
   }
 
   /* ---------- eventos ---------- */
@@ -1189,6 +1363,8 @@
     var el = e.target.closest && e.target.closest('[data-a]'); if (!el) return;
     var a = el.getAttribute('data-a'), v = S.view;
     if (a === 'side') { sideOpen = !sideOpen; store('dominoBR.side', sideOpen ? '1' : '0'); render(); return; }
+    ac();
+    if (a === 'snd') { MUTE = !MUTE; store('dominoBR.mute', MUTE ? '1' : '0'); render(); if (!MUTE) sfx('ping'); return; }
     if (a === 'min') { MINI = !MINI; place(); return; }
     if (a === 'go') {
       var g = el.getAttribute('data-g'); if (g === S.game) return;
@@ -1202,8 +1378,8 @@
     }
     if (a === 'leave') { if (S.screen !== 'game' || confirm('Sair da sala?')) { cleanup(); S.screen = 'menu'; S.err = ''; render(); } return; }
     if (S.game === 'paciencia') {
-      if (a === 'sundo') { if (P.hist.length) { var hst = P.hist, o = JSON.parse(hst.pop()); P = o; P.hist = hst; P.won = false; S.ps = null; solCheck(); } }
-      else if (a === 'snew') { if (P.won || !P.moves || confirm('Começar um novo jogo?')) { solNew(); render(); } }
+      if (a === 'sundo') { if (P.hist.length) { var hst = P.hist, o = JSON.parse(hst.pop()); P = o; P.hist = hst; P.won = false; S.ps = null; S.solS = 'draw'; solCheck(); } }
+      else if (a === 'snew') { if (P.won || !P.moves || confirm('Começar um novo jogo?')) { solNew(); sfx('shuffle'); render(); } }
       else if (a === 'sfin') { solFinish(); solCheck(); }
       else solClick(el, false);
       return;
