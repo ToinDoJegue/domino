@@ -723,7 +723,8 @@
         (C === 0 ? '<i class="lb lr">' + (8 - r) + '</i>' : '') + (R === 7 ? '<i class="lb lf">' + 'abcdefgh'[c] + '</i>' : '') +
         (p ? '<span class="xp ' + p[0] + '">' + XG[p[1]] + '︎</span>' : '') + '</div>';
     }
-    h += '</div><div class="st">' + esc(v.log) + ' · ' + (v.over ? 'Fim de jogo' : v.my ? '<b>' + (v.local ? 'Vez de ' + esc(v.names[ti]) : 'Sua vez!') + '</b>' + (v.check ? ' — você está em xeque!' : '') : 'Vez de ' + esc(v.names[ti]) + (v.check ? ' (em xeque)' : '')) + '</div>';
+    h += '</div><div class="st">' + esc(v.log) + ' · ' + (v.over ? 'Fim de jogo' : v.my ? '<b>' + (v.local ? 'Vez de ' + esc(v.names[ti]) : 'Sua vez!') + '</b>' + (v.check ? ' — você está em xeque!' : '') : 'Vez de ' + esc(v.names[ti]) + (v.check ? ' (em xeque)' : '')) + '</div>' +
+      (S.xmsg && v.my ? '<div class="err" style="text-align:center;max-width:var(--bs)">' + esc(S.xmsg) + '</div>' : '');
     if (!v.over) h += '<button data-a="resign">Desistir</button>';
     if (S.xpromo) {
       var mc = v.turn;
@@ -1268,7 +1269,7 @@
       if (i === 0 || !p.conn) return;
       try { p.conn.send(viewFor(i)); } catch (e) {}
     });
-    var pv = S.view; S.view = viewFor(S.local ? localTurn() : 0); handleFx(S.view, pv); S.screen = 'game'; S.sel = null; S.dsel = null; S.uwild = null; S.xsel = null; S.xpromo = null; render();
+    var pv = S.view; S.view = viewFor(S.local ? localTurn() : 0); handleFx(S.view, pv); S.screen = 'game'; S.sel = null; S.dsel = null; S.uwild = null; S.xsel = null; S.xpromo = null; S.xmsg = ''; render();
     botSchedule();
   }
   function broadcastLobby() {
@@ -1504,8 +1505,20 @@
     else if (a === 'xq' && v && v.my) {
       var xs = +el.getAttribute('data-s'), xm = v.moves.filter(function (m) { return m.f === S.xsel && m.t === xs; });
       if (xm.length > 1) { S.xpromo = { f: S.xsel, t: xs }; render(); return; }
-      if (xm.length) { send({ t: 'move', f: S.xsel, to: xs }); S.xsel = null; return; }
-      S.xsel = v.moves.some(function (m) { return m.f === xs; }) && S.xsel !== xs ? xs : null;
+      if (xm.length) { send({ t: 'move', f: S.xsel, to: xs }); S.xsel = null; S.xmsg = ''; return; }
+      var mine = v.moves.some(function (m) { return m.f === xs; });
+      if (S.xsel != null && !mine && xs !== S.xsel) {
+        var from = S.xsel, pseudo = xPseudo({ b: v.b, cs: {}, ep: null }, v.turn).some(function (m) { return m.f === from && m.t === xs; });
+        S.xmsg = !pseudo ? '' : v.b[from][1] === 'K'
+          ? 'O rei não pode ir para essa casa: ela está protegida por uma peça adversária e o rei ficaria em xeque.'
+          : v.check ? 'Você está em xeque: esse lance não tira o rei do xeque.'
+          : 'Essa peça está cravada: movê-la deixaria seu rei em xeque.';
+        render();
+        var pe = mainEl.querySelector('[data-s="' + from + '"] .xp'); if (pe) shake([pe]); else sfx('nope');
+        return;
+      }
+      S.xmsg = '';
+      S.xsel = mine && S.xsel !== xs ? xs : null;
       render();
     }
     else if (a === 'xpr' && S.xpromo) { var pm = S.xpromo; S.xpromo = null; S.xsel = null; send({ t: 'move', f: pm.f, to: pm.t, pr: el.getAttribute('data-p') }); }
