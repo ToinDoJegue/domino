@@ -7,7 +7,7 @@ Dominó multiplayer (2 a 4 jogadores) que roda como bookmarklet, com sala por c�
 Crie um favorito e cole isto no campo de URL:
 
 ```
-javascript:(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/ToinDoJegue/domino@main/domino.min.js';(document.head||document.documentElement).appendChild(s)})()
+javascript:(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/ToinDoJegue/domino@main/domino.min.js';s.onerror=function(){alert('Dominó: esta página bloqueou o jogo. Abra uma aba about:blank e clique no favorito de novo.')};(document.head||document.documentElement).appendChild(s)})()
 ```
 
 Ou abra o `index.html` e arraste o botão para a barra de favoritos.
