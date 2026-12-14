@@ -74,7 +74,7 @@
     '.cd b{position:absolute;left:5%;top:3%;font-size:calc(var(--cw) * .27);line-height:1;letter-spacing:-1px}' +
     '.cd em{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:calc(var(--cw) * .5);font-style:normal;padding-top:22%}' +
     '.cd.bk{background:repeating-linear-gradient(45deg,#2a5ca8 0 4px,#3a6fc0 4px 8px);border:2px solid #fff}' +
-    '.cd.sel{outline:3px solid #f2c14e;outline-offset:-2px}' +
+    '.cd.sel{outline:3px solid #f2c14e;outline-offset:-2px}.sol .cd{touch-action:none}' +
     '.sbar{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin-top:12px;font-size:13px}.sbar button{padding:6px 10px;font-size:13px}' +
     /* uno */
     '.uc{width:46px;height:68px;border-radius:8px;border:3px solid #fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6);box-shadow:0 2px 4px rgba(0,0,0,.4);flex:none;user-select:none}' +
@@ -232,7 +232,8 @@
     reverse: function () { tone(0.06, 500, 0.1, 0.07, 'triangle', 800); tone(0.16, 800, 0.1, 0.07, 'triangle', 500); },
     win: function () { [523, 659, 784, 1047].forEach(function (f, i) { tone(0.15 + i * 0.12, f, 0.35, 0.09, 'triangle'); }); },
     lose: function () { [392, 330, 262].forEach(function (f, i) { tone(0.15 + i * 0.15, f, 0.35, 0.08, 'triangle'); }); },
-    draw2: function () { tone(0.15, 523, 0.3, 0.07, 'triangle'); tone(0.3, 523, 0.3, 0.07, 'triangle'); }
+    draw2: function () { tone(0.15, 523, 0.3, 0.07, 'triangle'); tone(0.3, 523, 0.3, 0.07, 'triangle'); },
+    nope: function () { tone(0.02, 233, 0.09, 0.07, 'triangle'); tone(0.12, 185, 0.14, 0.07, 'triangle'); }
   };
   function sfx(k, dt) { try { if (SFX[k]) SFX[k](dt); } catch (e) {} }
 
@@ -1134,7 +1135,10 @@
     }
     if (a === 'pile') {
       if (S.ps && tryMove(S.ps, { p: p, i: i })) { S.ps = null; return solCheck(); }
-      S.ps = null; return render();
+      var bad = S.ps && !(S.ps.p === p && S.ps.i === i) ? S.ps : null;
+      S.ps = null; render();
+      if (bad) shake(solCardsEls(bad));
+      return;
     }
   }
   function cardH(c, top, attrs, selected) {
@@ -1166,10 +1170,79 @@
       '<button data-a="sundo"' + (P.hist.length ? '' : ' disabled') + '>Desfazer</button>' +
       (solCanFinish() ? '<button data-a="sfin" class="pri">Finalizar</button>' : '') +
       '<button data-a="snew">Novo jogo</button></div>' +
-      '<p class="mut" style="text-align:center;margin-top:8px">Clique numa carta e depois no destino. Clique duas vezes para mandar à fundação.</p></div>';
+      '<p class="mut" style="text-align:center;margin-top:8px">Arraste as cartas (ou clique na carta e depois no destino). Duplo clique manda para a fundação.</p></div>';
     if (P.won) h += '<div class="ov"><div class="card"><h2>Você venceu! 🎉</h2><p>' + P.moves + ' movimentos.</p><button data-a="snew" class="pri">Novo jogo</button></div></div>';
     return h;
   }
+
+  /* ---------- paciência: arrastar e soltar ---------- */
+  var DRAG = null, NOCLICK = 0;
+  function solCardsEls(sel) {
+    if (sel.p === 't') return [].slice.call(mainEl.querySelectorAll('.cd[data-p="t"][data-i="' + sel.i + '"]')).filter(function (e) { return +e.getAttribute('data-k') >= sel.k; });
+    var e = mainEl.querySelector('.cd[data-p="' + sel.p + '"][data-i="' + sel.i + '"]');
+    return e ? [e] : [];
+  }
+  function shake(els) {
+    sfx('nope');
+    els.forEach(function (e) {
+      if (e && e.animate) e.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-7px)' }, { transform: 'translateX(7px)' },
+        { transform: 'translateX(-5px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(-2px)' }, { transform: 'translateX(0)' }], { duration: 380 });
+    });
+  }
+  function solDropTarget(x, y, layer) {
+    var hit = root.elementsFromPoint ? root.elementsFromPoint(x, y) : [], t = null;
+    for (var n = 0; n < hit.length && !t; n++) { var c = hit[n].closest && hit[n].closest('[data-p]'); if (c && mainEl.contains(c) && !layer.contains(c)) t = c; }
+    if (!t) {
+      [].slice.call(mainEl.querySelectorAll('.col[data-p],.slot[data-p]')).forEach(function (e) {
+        var r = e.getBoundingClientRect();
+        if (!t && x >= r.left - 8 && x <= r.right + 8 && y >= r.top - 8 && (e.classList.contains('col') || y <= r.bottom + 8)) t = e;
+      });
+    }
+    return t ? { p: t.getAttribute('data-p'), i: +t.getAttribute('data-i') } : null;
+  }
+  mainEl.addEventListener('pointerdown', function (e) {
+    if (S.game !== 'paciencia' || e.button !== 0 || P.won) return;
+    var el = e.target.closest && e.target.closest('.cd[data-a="card"]'); if (!el) return;
+    var sel = { p: el.getAttribute('data-p'), i: +el.getAttribute('data-i'), k: +el.getAttribute('data-k') };
+    if (!takeSel(sel).length) return;
+    DRAG = { sel: sel, sx: e.clientX, sy: e.clientY, on: false, id: e.pointerId };
+  });
+  mainEl.addEventListener('pointermove', function (e) {
+    if (!DRAG || e.pointerId !== DRAG.id) return;
+    var dx = e.clientX - DRAG.sx, dy = e.clientY - DRAG.sy;
+    if (!DRAG.on) {
+      if (Math.abs(dx) + Math.abs(dy) < 6) return;
+      var els = solCardsEls(DRAG.sel); if (!els.length) { DRAG = null; return; }
+      try { mainEl.setPointerCapture(e.pointerId); } catch (x) {}
+      var wr = wrapEl.getBoundingClientRect(), r0 = els[0].getBoundingClientRect(), t0 = parseFloat(els[0].style.top) || 0;
+      var layer = document.createElement('div');
+      layer.style.cssText = 'position:absolute;z-index:20;pointer-events:none;left:' + (r0.left - wr.left) + 'px;top:' + (r0.top - wr.top) + 'px;width:' + r0.width + 'px';
+      layer.style.setProperty('--cw', (CW || 60) + 'px');
+      els.forEach(function (c) {
+        var cl = c.cloneNode(true); cl.classList.remove('sel');
+        cl.style.top = ((parseFloat(c.style.top) || 0) - t0) + 'px'; cl.style.left = '0px';
+        cl.style.boxShadow = '0 8px 18px rgba(0,0,0,.45)';
+        layer.appendChild(cl); c.style.visibility = 'hidden';
+      });
+      wrapEl.appendChild(layer);
+      DRAG.on = true; DRAG.layer = layer; DRAG.els = els; DRAG.x0 = r0.left - wr.left; DRAG.y0 = r0.top - wr.top;
+      S.ps = null; sfx('flip');
+    }
+    DRAG.layer.style.transform = 'translate(' + dx + 'px,' + dy + 'px) rotate(' + Math.max(-4, Math.min(4, dx / 40)) + 'deg)';
+  });
+  function dragEnd(e) {
+    if (!DRAG || e.pointerId !== DRAG.id) return;
+    var d = DRAG; DRAG = null;
+    if (!d.on) return;
+    NOCLICK = Date.now() + 350;
+    var tgt = e.type === 'pointerup' ? solDropTarget(e.clientX, e.clientY, d.layer) : null;
+    if (tgt && tryMove(d.sel, tgt)) { d.layer.remove(); return solCheck(); }
+    var cur = d.layer.style.transform.replace(/rotate\([^)]*\)/, '');
+    var an = d.layer.animate([{ transform: cur }, { transform: 'translate(0px,0px)' }], { duration: 180, easing: 'ease-out' });
+    an.onfinish = function () { d.layer.remove(); d.els.forEach(function (c) { c.style.visibility = ''; }); shake(d.els); };
+  }
+  mainEl.addEventListener('pointerup', dragEnd);
+  mainEl.addEventListener('pointercancel', dragEnd);
 
   /* =====================================================================
      SALA / REDE (genérico)
@@ -1360,6 +1433,7 @@
     if (el && S.game === 'paciencia') solClick(el, true);
   });
   root.addEventListener('click', function (e) {
+    if (Date.now() < NOCLICK) return;
     var el = e.target.closest && e.target.closest('[data-a]'); if (!el) return;
     var a = el.getAttribute('data-a'), v = S.view;
     if (a === 'side') { sideOpen = !sideOpen; store('dominoBR.side', sideOpen ? '1' : '0'); render(); return; }
