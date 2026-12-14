@@ -74,6 +74,8 @@
     '.cd b{position:absolute;left:5%;top:3%;font-size:calc(var(--cw) * .27);line-height:1;letter-spacing:-1px}' +
     '.cd em{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:calc(var(--cw) * .5);font-style:normal;padding-top:22%}' +
     '.cd.bk{background:repeating-linear-gradient(45deg,#2a5ca8 0 4px,#3a6fc0 4px 8px);border:2px solid #fff}' +
+    '.cd.hint{outline:3px solid #4fc3f7;outline-offset:-2px;animation:hp .55s ease-in-out 6 alternate}@keyframes hp{to{outline-color:rgba(79,195,247,.15)}}' +
+    '.hintd{box-shadow:0 0 0 3px #4fc3f7,0 0 14px rgba(79,195,247,.8);border-radius:8px}' +
     '.cd.sel{outline:3px solid #f2c14e;outline-offset:-2px}.sol .cd{touch-action:none}' +
     '.sbar{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin-top:12px;font-size:13px}.sbar button{padding:6px 10px;font-size:13px}' +
     /* uno */
@@ -1105,7 +1107,9 @@
     if (P.won && !was) sfx('win');
     else if (S.solS === 'found') { sfx('card'); tone(0.1, 1320, 0.12, 0.04, 'sine'); }
     else if (S.solS) sfx(S.solS);
-    S.solS = null; solSave(); render();
+    S.solS = null; S.hint = null; solSave();
+    if (solStuck() && S.stuckSeen !== P.moves) sfx('lose', 0.2);
+    render();
   }
   function solCanFinish() { return !P.won && !P.stock.length && !P.waste.length && P.tab.every(function (p) { return p.every(function (c) { return c.up; }); }); }
   function solFinish() {
@@ -1167,13 +1171,72 @@
       var last = pile.length ? y - (pile[pile.length - 1].up ? Math.round(cw * 0.36) : Math.round(cw * 0.2)) : 0;
       h += '<div class="col" data-a="pile" data-p="t" data-i="' + i + '" style="height:' + (last + ch + 4) + 'px">' + (pile.length ? inner : '<div class="slot">K</div>') + '</div>';
     }
+    var stuck = solStuck();
     h += '</div><div class="sbar"><span>Movimentos: ' + P.moves + '</span>' +
       '<button data-a="sundo"' + (P.hist.length ? '' : ' disabled') + '>Desfazer</button>' +
+      (P.won ? '' : '<button data-a="shint">💡 Dica</button>') +
       (solCanFinish() ? '<button data-a="sfin" class="pri">Finalizar</button>' : '') +
       '<button data-a="snew">Novo jogo</button></div>' +
-      '<p class="mut" style="text-align:center;margin-top:8px">Arraste as cartas (ou clique na carta e depois no destino). Duplo clique manda para a fundação.</p></div>';
+      (S.hint ? '<p style="text-align:center;margin-top:8px;color:#8fd6ff;font-size:14px">' + esc(solHintText(S.hint)) + '</p>' :
+        stuck ? '<p class="err" style="text-align:center;margin-top:8px">Sem movimentos possíveis.</p>' :
+        '<p class="mut" style="text-align:center;margin-top:8px">Arraste as cartas (ou clique na carta e depois no destino). Duplo clique manda para a fundação.</p>') + '</div>';
+    if (stuck && S.stuckSeen !== P.moves) h += '<div class="ov"><div class="card"><h2>O jogo travou 😕</h2><p>Não há mais movimentos que ajudem: nenhuma carta pode ir para a fundação ou para as colunas, e nada do monte encaixa.</p>' +
+      '<div class="row"><button data-a="sundo"' + (P.hist.length ? '' : ' disabled') + '>Desfazer</button><button data-a="snew" class="pri">Novo jogo</button><button data-a="skeep">Ver a mesa</button></div></div></div>';
     if (P.won) h += '<div class="ov"><div class="card"><h2>Você venceu! 🎉</h2><p>' + P.moves + ' movimentos.</p><button data-a="snew" class="pri">Novo jogo</button></div></div>';
     return h;
+  }
+
+  /* ---------- paciência: dicas e jogo travado ---------- */
+  function cname(c) { return RANKS[c.r] + SUITS[c.s]; }
+  function canFoundAny(c) { for (var j = 0; j < 4; j++) if (canFound(c, j)) return j; return -1; }
+  function solHints() {
+    var out = [], i, j, k, f;
+    /* 1) cartas para a fundação */
+    if (P.waste.length && (f = canFoundAny(P.waste[P.waste.length - 1])) >= 0) out.push({ pr: 1, sel: { p: 'w', i: 0, k: 0 }, to: { p: 'f', i: f } });
+    for (i = 0; i < 7; i++) {
+      var pl = P.tab[i];
+      if (pl.length && (f = canFoundAny(pl[pl.length - 1])) >= 0) out.push({ pr: pl.length > 1 && !pl[pl.length - 2].up ? 0 : 1, sel: { p: 't', i: i, k: pl.length - 1 }, to: { p: 'f', i: f } });
+    }
+    /* 2) movimentos no tableau que revelam carta, liberam carta para a fundação ou esvaziam coluna */
+    for (i = 0; i < 7; i++) {
+      var p = P.tab[i], first = -1;
+      for (k = 0; k < p.length; k++) if (p[k].up) { first = k; break; }
+      if (first < 0) continue;
+      for (k = first; k < p.length; k++) {
+        var useful = k === first && k > 0 ? 2 : (k > first && canFoundAny(p[k - 1]) >= 0) ? 2 : (k === 0 ? 4 : 0);
+        if (!useful) continue;
+        for (j = 0; j < 7; j++) {
+          if (j === i || !canTab(p[k], P.tab[j])) continue;
+          if (k === 0 && !P.tab[j].length) continue;
+          out.push({ pr: useful, sel: { p: 't', i: i, k: k }, to: { p: 't', i: j } });
+        }
+      }
+    }
+    /* 3) carta do descarte para o tableau */
+    if (P.waste.length) for (j = 0; j < 7; j++) if (canTab(P.waste[P.waste.length - 1], P.tab[j])) out.push({ pr: 3, sel: { p: 'w', i: 0, k: 0 }, to: { p: 't', i: j } });
+    /* 4) virar o monte, se alguma carta do monte/descarte puder ser usada */
+    var deck = P.stock.concat(P.waste.slice(0, -1));
+    if (P.stock.length || P.waste.length > 1) {
+      var usable = deck.some(function (c) { return canFoundAny(c) >= 0 || P.tab.some(function (t) { return canTab(c, t); }); });
+      if (usable) out.push({ pr: 5, stock: true });
+    }
+    out.sort(function (a, b) { return a.pr - b.pr; });
+    return out;
+  }
+  function solStuck() { return !P.won && !solHints().length; }
+  function solMarkHint() {
+    var h = S.hint; if (!h) return;
+    if (h.stock) { var st = mainEl.querySelector('.slot[data-a="stock"]'); if (st) st.classList.add('hintd'); return; }
+    solCardsEls(h.sel).forEach(function (e) { e.classList.add('hint'); });
+    var d = h.to.p === 'f' ? mainEl.querySelector('.slot[data-p="f"][data-i="' + h.to.i + '"]') : mainEl.querySelector('.col[data-i="' + h.to.i + '"]');
+    if (d) d.classList.add('hintd');
+  }
+  function solHintText(h) {
+    if (!h) return '';
+    if (h.stock) return 'Dica: vire cartas do monte.';
+    var c = h.sel.p === 'w' ? P.waste[P.waste.length - 1] : P.tab[h.sel.i][h.sel.k];
+    var dest = h.to.p === 'f' ? 'a fundação' : P.tab[h.to.i].length ? 'cima do ' + cname(P.tab[h.to.i][P.tab[h.to.i].length - 1]) : 'a coluna vazia';
+    return 'Dica: mova o ' + cname(c) + ' para ' + dest + '.';
   }
 
   /* ---------- paciência: arrastar e soltar ---------- */
@@ -1407,6 +1470,7 @@
     else h = S.game === 'domino' ? domH() : S.game === 'damas' ? dmH() : S.game === 'xadrez' ? xH() : unoH();
     mainEl.innerHTML = h;
     mainEl.scrollTop = sc;
+    if (g.solo && S.hint) solMarkHint();
     if (S.anim) runAnim();
   }
 
@@ -1453,7 +1517,16 @@
     }
     if (a === 'leave') { if (S.screen !== 'game' || confirm('Sair da sala?')) { cleanup(); S.screen = 'menu'; S.err = ''; render(); } return; }
     if (S.game === 'paciencia') {
-      if (a === 'sundo') { if (P.hist.length) { var hst = P.hist, o = JSON.parse(hst.pop()); P = o; P.hist = hst; P.won = false; S.ps = null; S.solS = 'draw'; solCheck(); } }
+      if (a !== 'shint') S.hint = null;
+      if (a === 'shint') {
+        var hs = solHints();
+        if (!hs.length) { S.stuckSeen = -1; S.hint = null; sfx('lose'); render(); return; }
+        var cur = S.hint && JSON.stringify(S.hint), idx = 0;
+        hs.forEach(function (x, n) { if (cur && JSON.stringify(x) === cur) idx = n + 1; });
+        S.hint = hs[idx % hs.length]; S.ps = null; sfx('ping'); render();
+      }
+      else if (a === 'skeep') { S.stuckSeen = P.moves; render(); }
+      else if (a === 'sundo') { if (P.hist.length) { var hst = P.hist, o = JSON.parse(hst.pop()); P = o; P.hist = hst; P.won = false; S.ps = null; S.solS = 'draw'; solCheck(); } }
       else if (a === 'snew') { if (P.won || !P.moves || confirm('Começar um novo jogo?')) { solNew(); sfx('shuffle'); render(); } }
       else if (a === 'sfin') { solFinish(); solCheck(); }
       else solClick(el, false);
