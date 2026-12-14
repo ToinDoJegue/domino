@@ -4,13 +4,16 @@
   var PEERJS = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
 
   var CSS = ':host{all:initial}*{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}' +
-    '.wrap{position:fixed;inset:0;background:radial-gradient(circle at 50% 30%,#1f6b45,#0d3a25);color:#f3f1e8;display:flex;flex-direction:column;overflow:auto}' +
-    '.top{display:flex;align-items:center;gap:12px;padding:10px 16px;background:rgba(0,0,0,.25);font-size:15px}' +
+    '.wrap{position:absolute;inset:0;background:radial-gradient(circle at 50% 30%,#1f6b45,#0d3a25);color:#f3f1e8;display:flex;flex-direction:column;overflow:hidden;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.18)}' +
+    '.top{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 14px;background:rgba(0,0,0,.3);font-size:14px;cursor:move;user-select:none;touch-action:none;flex:none;white-space:nowrap}' +
+    '.top button{padding:5px 10px;font-size:13px}.top .code{overflow:hidden;text-overflow:ellipsis}.top .yt{background:#f2c14e;color:#2a2000;border-radius:6px;padding:2px 8px;font-weight:600;font-size:12px}' +
+    '.rz{position:absolute;right:0;bottom:0;width:18px;height:18px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 50%,rgba(255,255,255,.45) 50%,rgba(255,255,255,.45) 60%,transparent 60%,transparent 70%,rgba(255,255,255,.45) 70%,rgba(255,255,255,.45) 80%,transparent 80%);border-bottom-right-radius:12px}' +
+    '.mini .main,.mini .rz,.mini .lv{display:none}' +
     '.top b{font-size:17px}.top .code{flex:1;opacity:.85;letter-spacing:1px}' +
     'button{font:inherit;font-size:14px;padding:9px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;cursor:pointer}' +
     'button:hover{background:rgba(255,255,255,.22)}button:disabled{opacity:.4;cursor:default}' +
     'button.pri{background:#f2c14e;color:#2a2000;border-color:#f2c14e;font-weight:600}' +
-    '.main{flex:1;display:flex;flex-direction:column;align-items:center;padding:16px;gap:14px}' +
+    '.main{flex:1;display:flex;flex-direction:column;align-items:center;padding:14px;gap:12px;overflow:auto;min-height:0}' +
     '.card{background:rgba(0,0,0,.28);border-radius:14px;padding:22px;width:min(420px,100%);display:flex;flex-direction:column;gap:10px}' +
     'h2{margin:0 0 4px;font-size:22px}h3{margin:8px 0 0;font-size:15px}' +
     'input{font:inherit;font-size:16px;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.95);color:#111;width:100%}' +
@@ -27,16 +30,54 @@
     '.ht{display:inline-block;border-radius:6px;opacity:.55;transition:transform .12s}' +
     '.ht.ok{opacity:1;cursor:pointer}.ht.ok:hover{transform:translateY(-6px)}' +
     '.ht.sel{transform:translateY(-10px);box-shadow:0 0 0 3px #f2c14e}' +
-    '.ov{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}' +
+    '.ov{position:absolute;inset:0;top:41px;border-radius:0 0 12px 12px;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}' +
     '.rev{display:flex;flex-wrap:wrap;gap:3px;align-items:center;margin-bottom:6px}' +
     '.ov .card{background:#133d2a;max-height:90vh;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.5)}svg{display:block}';
 
   var hostEl = document.createElement('div');
-  hostEl.style.cssText = 'position:fixed;inset:0;z-index:2147483647;';
+  var GEO = null;
+  try { GEO = JSON.parse(localStorage.getItem('dominoBR.geo') || 'null'); } catch (e) {}
+  if (!GEO) GEO = { w: Math.min(760, innerWidth - 20), h: Math.min(600, innerHeight - 20) };
+  if (GEO.x == null) { GEO.x = Math.max(10, innerWidth - GEO.w - 20); GEO.y = 20; }
+  var MINI = false;
+  hostEl.style.cssText = 'position:fixed;z-index:2147483647;margin:0;padding:0;border:0;';
   (document.body || document.documentElement).appendChild(hostEl);
   var root = hostEl.attachShadow({ mode: 'open' });
-  root.innerHTML = '<style>' + CSS + '</style><div class="wrap"><div class="top"><b>Dominó</b><span class="code"></span>' +
-    '<button data-a="leave" class="lv" style="display:none">Sair da sala</button><button data-a="x" title="Fechar">✕</button></div><div class="main"></div></div>';
+  root.innerHTML = '<style>' + CSS + '</style><div class="wrap"><div class="top"><b>Dominó</b><span class="code"></span><span class="yt" style="display:none">Sua vez!</span><span style="flex:1"></span>' +
+    '<button data-a="leave" class="lv" style="display:none">Sair</button><button data-a="min" class="mn" title="Minimizar">–</button><button data-a="x" title="Fechar">✕</button></div><div class="main"></div><div class="rz" title="Redimensionar"></div></div>';
+
+  /* ---------- janela flutuante ---------- */
+  var wrapEl = root.querySelector('.wrap'), topEl = root.querySelector('.top');
+  function place() {
+    var w = MINI ? 290 : Math.max(340, Math.min(GEO.w, innerWidth));
+    var h = MINI ? 42 : Math.max(300, Math.min(GEO.h, innerHeight));
+    GEO.x = Math.max(0, Math.min(GEO.x, innerWidth - Math.min(w, innerWidth)));
+    GEO.y = Math.max(0, Math.min(GEO.y, innerHeight - h));
+    hostEl.style.left = GEO.x + 'px'; hostEl.style.top = GEO.y + 'px';
+    hostEl.style.width = w + 'px'; hostEl.style.height = h + 'px';
+    wrapEl.classList.toggle('mini', MINI);
+    root.querySelector('.mn').textContent = MINI ? '▢' : '–';
+    root.querySelector('.mn').title = MINI ? 'Restaurar' : 'Minimizar';
+  }
+  function saveGeo() { try { localStorage.setItem('dominoBR.geo', JSON.stringify(GEO)); } catch (e) {} }
+  function drag(el, onMove) {
+    el.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0 || (e.target.closest && e.target.closest('button'))) return;
+      e.preventDefault();
+      var sx = e.clientX, sy = e.clientY, g = { x: GEO.x, y: GEO.y, w: GEO.w, h: GEO.h };
+      el.setPointerCapture(e.pointerId);
+      function mv(ev) { onMove(g, ev.clientX - sx, ev.clientY - sy); place(); }
+      function up() { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); saveGeo(); }
+      el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+    });
+  }
+  drag(topEl, function (g, dx, dy) { GEO.x = g.x + dx; GEO.y = g.y + dy; });
+  drag(root.querySelector('.rz'), function (g, dx, dy) {
+    GEO.w = Math.max(340, Math.min(g.w + dx, innerWidth - GEO.x)); GEO.h = Math.max(300, Math.min(g.h + dy, innerHeight - GEO.y));
+  });
+  topEl.addEventListener('dblclick', function (e) { if (!e.target.closest('button')) { MINI = !MINI; place(); } });
+  window.addEventListener('resize', place);
+  place();
 
   var saved = '';
   try { saved = localStorage.getItem('dominoBR.name') || ''; } catch (e) {}
@@ -310,6 +351,8 @@
   function render() {
     var main = root.querySelector('.main');
     root.querySelector('.code').textContent = S.code && S.screen !== 'menu' ? 'Sala ' + S.code : '';
+    var vv = S.view, myTurn = S.screen === 'game' && vv && vv.turn === vv.you && !vv.over;
+    root.querySelector('.yt').style.display = myTurn ? '' : 'none';
     root.querySelector('.lv').style.display = S.screen === 'menu' ? 'none' : '';
     if (S.screen === 'menu') main.innerHTML = menuH();
     else if (S.screen === 'wait') main.innerHTML = '<div class="card"><p>' + esc(S.msg) + '</p></div>';
@@ -361,13 +404,14 @@
     }
     else if ((a === 'L' || a === 'R') && v && S.sel != null) { var tt = v.hand[S.sel]; S.sel = null; send({ t: 'play', tile: tt, side: a }); }
     else if (a === 'leave') { if (S.screen !== 'game' || confirm('Sair da sala?')) { cleanup(); S.screen = 'menu'; S.err = ''; render(); } }
+    else if (a === 'min') { MINI = !MINI; place(); }
     else if (a === 'x') {
       if (S.screen === 'game' && !confirm('Fechar o dominó e sair da partida?')) return;
       cleanup(); hostEl.remove(); delete window.__dominoBR;
     }
   });
 
-  window.__dominoBR = { show: function () { hostEl.style.display = ''; } };
+  window.__dominoBR = { show: function () { MINI = false; place(); } };
   render();
 
   if (!window.Peer) {
