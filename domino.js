@@ -1178,16 +1178,16 @@
       (solCanFinish() ? '<button data-a="sfin" class="pri">Finalizar</button>' : '') +
       '<button data-a="snew">Novo jogo</button></div>' +
       (S.hint ? '<p style="text-align:center;margin-top:8px;color:#8fd6ff;font-size:14px">' + esc(solHintText(S.hint)) + '</p>' :
-        stuck ? '<p class="err" style="text-align:center;margin-top:8px">Sem movimentos possíveis.</p>' :
+        stuck ? '<p class="err" style="text-align:center;margin-top:8px">Sem movimentos úteis — o jogo travou.</p>' :
         '<p class="mut" style="text-align:center;margin-top:8px">Arraste as cartas (ou clique na carta e depois no destino). Duplo clique manda para a fundação.</p>') + '</div>';
-    if (stuck && S.stuckSeen !== P.moves) h += '<div class="ov"><div class="card"><h2>O jogo travou 😕</h2><p>Não há mais movimentos que ajudem: nenhuma carta pode ir para a fundação ou para as colunas, e nada do monte encaixa.</p>' +
+    if (stuck && S.stuckSeen !== P.moves) h += '<div class="ov"><div class="card"><h2>O jogo travou 😕</h2><p>Nenhum movimento ajuda mais: não dá para revelar cartas viradas, mandar cartas para a fundação nem aproveitar as cartas do monte. Você pode desfazer alguns lances e tentar outro caminho.</p>' +
       '<div class="row"><button data-a="sundo"' + (P.hist.length ? '' : ' disabled') + '>Desfazer</button><button data-a="snew" class="pri">Novo jogo</button><button data-a="skeep">Ver a mesa</button></div></div></div>';
     if (P.won) h += '<div class="ov"><div class="card"><h2>Você venceu! 🎉</h2><p>' + P.moves + ' movimentos.</p><button data-a="snew" class="pri">Novo jogo</button></div></div>';
     return h;
   }
 
   /* ---------- paciência: dicas e jogo travado ---------- */
-  function cname(c) { return RANKS[c.r] + SUITS[c.s]; }
+  function cname(c) { return RANKS[c.r] + SUITS[c.s] + '\uFE0E'; }
   function canFoundAny(c) { for (var j = 0; j < 4; j++) if (canFound(c, j)) return j; return -1; }
   function solHints() {
     var out = [], i, j, k, f;
