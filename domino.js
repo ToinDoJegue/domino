@@ -75,6 +75,7 @@
     'canvas.pool{flex:1;min-width:0;width:100%;aspect-ratio:2140/1140;touch-action:none;cursor:crosshair;display:block}' +
     '.qpow{width:34px;flex:none;border-radius:10px;background:rgba(0,0,0,.35);position:relative;overflow:hidden;cursor:ns-resize;touch-action:none;border:2px solid rgba(255,255,255,.2);opacity:.5}.qpow.on{opacity:1;border-color:#f2c14e}' +
     '.qfill{position:absolute;left:0;right:0;top:0;height:0;background:linear-gradient(#f2c14e,#e2453c)}' +
+    '.qpct{position:absolute;left:0;right:0;top:4px;text-align:center;font-size:10px;font-weight:700;color:#fff;text-shadow:0 1px 2px #000}' +
     '.qpow b{position:absolute;left:0;right:0;bottom:6px;text-align:center;font-size:9px;letter-spacing:1px;writing-mode:vertical-rl;margin:auto;opacity:.8}' +
     '.qchip{display:inline-block;width:12px;height:12px;border-radius:50%;margin-left:2px;vertical-align:-2px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.35)}' +
     '.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px;border:1px solid #777}' +
@@ -1143,6 +1144,7 @@
   function qFrame() {
     requestAnimationFrame(qFrame);
     if (S.game !== 'sinuca' || S.screen !== 'game' || !S.view || S.view.game !== 'sinuca') return;
+    qChargeTick();
     var A = S.qAnim;
     if (A) {
       for (var k = 0; k < 2; k++) if (!qStep(A.B, A.ev)) { S.qAnim = null; break; }
@@ -1163,11 +1165,11 @@
       return '<div class="pl' + (i === ti && !v.over ? ' on' : '') + '"><span>' + esc(v.names[i]) + (!v.local && i === v.you ? ' (você)' : '') + '</span><small>' +
         (g ? (g === 'lisas' ? 'Lisas ' : 'Listradas ') + (left.length ? left.map(qChip).join('') : '· falta a ' + qChip(8)) : 'mesa aberta') + '</small></div>';
     }).join('') + '</div>' + rankBar(v);
-    h += '<div class="qwrap"><canvas class="pool"></canvas><div class="qpow' + (qCanAim() && !qPlacing() ? ' on' : '') + '" title="Puxe para baixo e solte para tacar"><div class="qfill"></div><b>FORÇA</b></div></div>';
+    h += '<div class="qwrap"><canvas class="pool"></canvas><div class="qpow' + (qCanAim() && !qPlacing() ? ' on' : '') + '" title="Puxe para baixo e solte para tacar"><div class="qfill"></div><span class="qpct"></span><b>FORÇA</b></div></div>';
     h += '<div class="st">' + esc(v.log) + ' · ' + (v.over ? 'Fim de jogo' : v.my ? '<b>' + (v.local ? 'Vez de ' + esc(v.names[ti]) : 'Sua vez!') + '</b>' : 'Vez de ' + esc(v.names[ti])) + '</div>';
     if (v.my && !v.over) h += '<p class="mut" style="margin:0;text-align:center">' + (v.bih && !S.qPlaced
       ? 'Bola na mão: clique na mesa para posicionar a branca' + (v.kitchen ? ' (na faixa clara, à esquerda)' : '') + '.'
-      : 'Mire movendo o mouse (ou o dedo) sobre a mesa. Puxe a barra de FORÇA para baixo e solte para tacar.') + '</p>';
+      : 'Mire com o mouse. Para tacar: segure o clique (ou a barra de espaço) e solte quando a força estiver boa, ou clique e arraste para trás. Setas ← → ajustam a mira, Esc cancela. No celular: mire com o dedo e puxe a barra de FORÇA.') + '</p>';
     if (!v.over) h += '<div class="row">' + (v.my ? '<button data-a="qfine" data-d="-1" title="Ajuste fino">↺ ajuste</button><button data-a="qfine" data-d="1" title="Ajuste fino">ajuste ↻</button>' : '') +
       '<button data-a="resign">Desistir</button></div>';
     if (v.over && !S.qAnim) {
@@ -1186,26 +1188,58 @@
     var B = qBallsOf(v), c = qCuePos(B), m = { t: 'qaim', a: S.qAng, p: S.qPow || 0, cx: c.x, cy: c.y };
     if (S.isHost) qRelayAim(0, m); else send(m);
   }
-  function qSetPow(p) { S.qPow = p; var f = mainEl.querySelector('.qfill'); if (f) f.style.height = Math.round(p * 100) + '%'; }
+  function qSetPow(p) {
+    S.qPow = p;
+    var f = mainEl.querySelector('.qfill'); if (f) f.style.height = Math.round(p * 100) + '%';
+    var t = mainEl.querySelector('.qpct'); if (t) t.textContent = p > 0 ? Math.round(p * 100) + '%' : '';
+  }
+  /* carregar força: 'hold' (segurar clique), 'key' (espaço), 'drag' (arrastar para trás), 'bar' (barra lateral) */
+  function qChargeStart(mode, e) {
+    if (!qCanAim() || qPlacing()) { sfx('nope'); return false; }
+    S.qCharge = { mode: mode, t0: performance.now(), sx: e ? e.clientX : 0, sy: e ? e.clientY : 0 };
+    qSetPow(0); return true;
+  }
+  function qChargeTick() {
+    var c = S.qCharge; if (!c || (c.mode !== 'hold' && c.mode !== 'key')) return;
+    var ph = ((performance.now() - c.t0) / 1300) % 2, p = ph < 1 ? ph : 2 - ph;
+    qSetPow(Math.max(0.02, p)); qSendAim();
+  }
+  function qChargeEnd(shoot) {
+    var c = S.qCharge; if (!c) return;
+    S.qCharge = null;
+    var p = S.qPow || 0, v = S.view;
+    if (shoot && p > 0.03 && qCanAim() && !qPlacing()) {
+      knock(0, 900, 0.05, 0.3 + p * 0.5, 3, 160);
+      send({ t: 'shot', a: S.qAng, p: p, cue: v.bih ? S.qCue : null });
+    }
+    qSetPow(0); qSendAim(true);
+  }
   mainEl.addEventListener('pointermove', function (e) {
     if (S.game !== 'sinuca' || S.screen !== 'game') return;
-    if (S.qPowDrag) {
-      var pr = S.qPowDrag; qSetPow(Math.max(0, Math.min(1, (e.clientY - pr.top) / pr.h)));
-      qSendAim(); return;
+    var c = S.qCharge;
+    if (c && c.mode === 'bar') { qSetPow(Math.max(0, Math.min(1, (e.clientY - c.top) / c.h))); qSendAim(); return; }
+    if (c && (c.mode === 'hold' || c.mode === 'drag')) {
+      var dx = e.clientX - c.sx, dy = e.clientY - c.sy;
+      if (c.mode === 'hold' && Math.abs(dx) + Math.abs(dy) > 10) c.mode = 'drag';
+      if (c.mode === 'drag') {
+        var cv0 = mainEl.querySelector('canvas.pool'), back = -(dx * Math.cos(S.qAng) + dy * Math.sin(S.qAng));
+        qSetPow(Math.max(0, Math.min(1, back / ((cv0 ? cv0.clientWidth : 600) * 0.28)))); qSendAim();
+      }
+      return;
     }
+    if (c) return;
     var cv = e.target.closest && e.target.closest('canvas.pool'); if (!cv || !qCanAim()) return;
     var p = qPt(e, cv);
     if (qPlacing()) { S.qCue = { x: Math.max(QR, Math.min(QW - QR, p.x)), y: Math.max(QR, Math.min(QH - QR, p.y)) }; return; }
-    var c = qCuePos(qBallsOf(S.view));
-    if (Math.abs(p.x - c.x) + Math.abs(p.y - c.y) > 4) { S.qAng = Math.atan2(p.y - c.y, p.x - c.x); qSendAim(); }
+    var cp = qCuePos(qBallsOf(S.view));
+    if (Math.abs(p.x - cp.x) + Math.abs(p.y - cp.y) > 4) { S.qAng = Math.atan2(p.y - cp.y, p.x - cp.x); qSendAim(); }
   });
   mainEl.addEventListener('pointerdown', function (e) {
     if (S.game !== 'sinuca' || S.screen !== 'game' || e.button !== 0) return;
     var pw = e.target.closest && e.target.closest('.qpow');
     if (pw) {
-      if (!qCanAim() || qPlacing()) { sfx('nope'); return; }
-      var r = pw.getBoundingClientRect();
-      S.qPowDrag = { top: r.top, h: r.height };
+      if (!qChargeStart('bar', e)) return;
+      var r = pw.getBoundingClientRect(); S.qCharge.top = r.top; S.qCharge.h = r.height;
       try { mainEl.setPointerCapture(e.pointerId); } catch (x) {}
       qSetPow(Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)));
       e.preventDefault(); return;
@@ -1217,20 +1251,40 @@
       else sfx('nope');
       return;
     }
-    var c = qCuePos(B); S.qAng = Math.atan2(p.y - c.y, p.x - c.x); qSendAim(true);
-  });
-  function qPowUp(e) {
-    if (!S.qPowDrag) return;
-    S.qPowDrag = null;
-    var p = S.qPow || 0, v = S.view;
-    if (p > 0.03 && qCanAim() && !qPlacing()) {
-      knock(0, 900, 0.05, 0.3 + p * 0.5, 3, 160);
-      send({ t: 'shot', a: S.qAng, p: p, cue: v.bih ? S.qCue : null });
+    if (e.pointerType === 'touch') {
+      /* no toque: o dedo mira; a força vem da barra lateral */
+      var c = qCuePos(B); S.qAng = Math.atan2(p.y - c.y, p.x - c.x); qSendAim(true); return;
     }
-    qSetPow(0);
+    /* mouse: a mira já veio do movimento; segurar carrega, arrastar para trás puxa o taco */
+    if (qChargeStart('hold', e)) { try { mainEl.setPointerCapture(e.pointerId); } catch (x) {} e.preventDefault(); }
+  });
+  function qPtrUp() { if (S.qCharge && S.qCharge.mode !== 'key') qChargeEnd(true); }
+  mainEl.addEventListener('pointerup', qPtrUp);
+  mainEl.addEventListener('pointercancel', function () { if (S.qCharge && S.qCharge.mode !== 'key') qChargeEnd(false); });
+  mainEl.addEventListener('contextmenu', function (e) { if (S.qCharge) { e.preventDefault(); qChargeEnd(false); } });
+  /* teclado: espaço carrega e solta; setas ajustam a mira; Esc cancela */
+  function qKeyOk(e) {
+    if (S.game !== 'sinuca' || S.screen !== 'game' || !hostEl.isConnected || MINI) return false;
+    var t = e.composedPath ? e.composedPath()[0] : e.target;
+    return !(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable));
   }
-  mainEl.addEventListener('pointerup', qPowUp);
-  mainEl.addEventListener('pointercancel', qPowUp);
+  function qKeyDown(e) {
+    if (!qKeyOk(e)) return;
+    if (e.code === 'Space' || e.key === ' ') {
+      e.preventDefault(); e.stopPropagation();
+      if (!e.repeat && !S.qCharge) qChargeStart('key');
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      if (!qCanAim() || qPlacing()) return;
+      e.preventDefault(); e.stopPropagation();
+      S.qAng = (S.qAng || 0) + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 0.0008 : 0.0035); qSendAim();
+    } else if (e.key === 'Escape' && S.qCharge) { e.preventDefault(); qChargeEnd(false); }
+  }
+  function qKeyUp(e) {
+    if (!qKeyOk(e)) return;
+    if ((e.code === 'Space' || e.key === ' ') && S.qCharge && S.qCharge.mode === 'key') { e.preventDefault(); e.stopPropagation(); qChargeEnd(true); }
+  }
+  window.addEventListener('keydown', qKeyDown, true);
+  window.addEventListener('keyup', qKeyUp, true);
 
   /* ---------- máquina ---------- */
   function qSegClear(B, x1, y1, x2, y2, skip) {
@@ -2082,7 +2136,7 @@
       if (i === 0 || !p.conn) return;
       try { p.conn.send(viewFor(i)); } catch (e) {}
     });
-    var pv = S.view; S.qPlaced = false; S.qCue = null; S.qRemote = null; S.view = viewFor(S.local ? localTurn() : 0); handleFx(S.view, pv); S.screen = 'game'; S.sel = null; S.dsel = null; S.uwild = null; S.xsel = null; S.xpromo = null; S.xmsg = ''; render();
+    var pv = S.view; S.qPlaced = false; S.qCue = null; S.qRemote = null; S.qCharge = null; S.view = viewFor(S.local ? localTurn() : 0); handleFx(S.view, pv); S.screen = 'game'; S.sel = null; S.dsel = null; S.uwild = null; S.xsel = null; S.xpromo = null; S.xmsg = ''; render();
     botSchedule();
   }
   function broadcastLobby() {
@@ -2333,7 +2387,7 @@
   function clientRecv(d) {
     if (!d || typeof d !== 'object') return;
     if (d.t === 'lobby') { setGame(d.game || 'domino'); S.names = d.names; S.screen = 'lobby'; S.view = null; render(); }
-    else if (d.t === 'state') { setGame(d.game || 'domino'); var pv = S.view; S.qPlaced = false; S.qCue = null; S.qRemote = null; S.view = d; handleFx(d, pv); S.screen = 'game'; S.sel = null; S.dsel = null; S.uwild = null; S.xsel = null; S.xpromo = null; render(); }
+    else if (d.t === 'state') { setGame(d.game || 'domino'); var pv = S.view; S.qPlaced = false; S.qCue = null; S.qRemote = null; S.qCharge = null; S.view = d; handleFx(d, pv); S.screen = 'game'; S.sel = null; S.dsel = null; S.uwild = null; S.xsel = null; S.xpromo = null; render(); }
     else if (d.t === 'qaim') S.qRemote = d;
     else if (d.t === 'err') fail(d.m);
   }
@@ -2451,7 +2505,7 @@
     }
     if (a === 'x') {
       if (inRoom() && S.screen === 'game' && !confirm('Fechar e sair da partida?')) return;
-      cleanup(); window.removeEventListener('resize', place); hostEl.remove(); delete window.__dominoBR; return;
+      cleanup(); window.removeEventListener('resize', place); window.removeEventListener('keydown', qKeyDown, true); window.removeEventListener('keyup', qKeyUp, true); hostEl.remove(); delete window.__dominoBR; return;
     }
     if (a === 'leave') { if (S.screen !== 'game' || confirm('Sair da sala?')) { cleanup(); S.screen = 'menu'; S.err = ''; render(); } return; }
     if (S.game === 'paciencia') {
