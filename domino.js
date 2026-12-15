@@ -76,7 +76,7 @@
     '.cd.bk{background:repeating-linear-gradient(45deg,#2a5ca8 0 4px,#3a6fc0 4px 8px);border:2px solid #fff}' +
     '.cd.hint{outline:3px solid #4fc3f7;outline-offset:-2px;animation:hp .55s ease-in-out 6 alternate}@keyframes hp{to{outline-color:rgba(79,195,247,.15)}}' +
     '.hintd{box-shadow:0 0 0 3px #4fc3f7,0 0 14px rgba(79,195,247,.8);border-radius:8px}' +
-    '.cd.sel{outline:3px solid #f2c14e;outline-offset:-2px}.sol .cd{touch-action:none}' +
+    '.cd.sel{outline:3px solid #f2c14e;outline-offset:-2px}.sol .cd,.uh .uc{touch-action:none}' +
     '.sbar{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin-top:12px;font-size:13px}.sbar button{padding:6px 10px;font-size:13px}' +
     /* uno */
     '.uc{--uw:54px;width:var(--uw);height:calc(var(--uw) * 1.5);border-radius:calc(var(--uw) * .14);position:relative;flex:none;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,.35);user-select:none}' +
@@ -887,6 +887,7 @@
     if (my && v.hand.length === 2) btns += '<button data-a="uuno" class="' + (v.said ? '' : 'pri') + '">' + (v.said ? 'UNO! ✓' : 'Gritar UNO!') + '</button>';
     if (my && v.drew) btns += '<button data-a="upass">Passar</button>';
     if (btns) h += '<div class="row">' + btns + '</div>';
+    if (my && !v.over) h += '<p class="mut" style="margin:0">Arraste uma carta até a mesa ou clique nela.</p>';
     h += '<div class="uh' + (v.hand.length > 8 ? ' tight' : '') + (my ? ' my' : '') + '">' + v.hand.map(function (c) {
       var ok = my && unoOk(c, v.top, v.color) && (!v.drew || c.id === v.drawnId);
       return ucard(c, ok ? 'ok' : '', ' data-a="ucard" data-id="' + c.id + '"');
@@ -922,9 +923,10 @@
       }
     }
     if (f.k === 'play') {
-      var top = tbl.querySelector('.upile .uc:last-child'), from = seat(x.who);
-      if (top && from) {
-        var a = mid(from), b = mid(top), rot = top.style.transform || '', dx = a.x - b.x, dy = a.y - b.y;
+      var top = tbl.querySelector('.upile .uc:last-child'), from = seat(x.who), drop = x.who === you ? S.dropFrom : null;
+      S.dropFrom = null;
+      if (top && (from || drop)) {
+        var a = drop || mid(from), b = mid(top), rot = top.style.transform || '', dx = a.x - b.x, dy = a.y - b.y;
         top.style.zIndex = 9;
         top.animate([
           { transform: 'translate(' + dx + 'px,' + dy + 'px) rotate(' + (dx > 0 ? 140 : -140) + 'deg) scale(.5)', opacity: 0.5, offset: 0 },
@@ -1392,6 +1394,55 @@
   }
   mainEl.addEventListener('pointerup', dragEnd);
   mainEl.addEventListener('pointercancel', dragEnd);
+
+  /* ---------- uno: arrastar carta da mão para a mesa ---------- */
+  var UDRAG = null;
+  mainEl.addEventListener('pointerdown', function (e) {
+    if (S.game !== 'uno' || e.button !== 0 || !S.view || S.screen !== 'game' || S.uwild != null) return;
+    var el = e.target.closest && e.target.closest('.uh .uc[data-a="ucard"]'); if (!el) return;
+    UDRAG = { el: el, id: +el.getAttribute('data-id'), sx: e.clientX, sy: e.clientY, on: false, pid: e.pointerId };
+  });
+  mainEl.addEventListener('pointermove', function (e) {
+    var d = UDRAG; if (!d || e.pointerId !== d.pid) return;
+    var dx = e.clientX - d.sx, dy = e.clientY - d.sy;
+    if (!d.on) {
+      if (Math.abs(dx) + Math.abs(dy) < 6) return;
+      try { mainEl.setPointerCapture(e.pointerId); } catch (x) {}
+      var wr = wrapEl.getBoundingClientRect(), r0 = d.el.getBoundingClientRect();
+      var g = d.el.cloneNode(true); g.classList.remove('ok');
+      g.style.cssText = 'position:absolute;z-index:20;pointer-events:none;margin:0;filter:none;left:' + (r0.left - wr.left) + 'px;top:' + (r0.top - wr.top) + 'px;box-shadow:0 10px 22px rgba(0,0,0,.5)';
+      wrapEl.appendChild(g);
+      d.ghost = g; d.on = true; d.el.style.visibility = 'hidden';
+      sfx('flip');
+    }
+    d.x = e.clientX; d.y = e.clientY;
+    d.ghost.style.transform = 'translate(' + dx + 'px,' + dy + 'px) rotate(' + Math.max(-8, Math.min(8, dx / 25)) + 'deg) scale(1.08)';
+  });
+  function udragEnd(e) {
+    var d = UDRAG; if (!d || e.pointerId !== d.pid) return;
+    UDRAG = null;
+    if (!d.on) return;
+    NOCLICK = Date.now() + 350;
+    var v = S.view, c = null;
+    v.hand.forEach(function (x) { if (x.id === d.id) c = x; });
+    var felt = mainEl.querySelector('.felt'), fr = felt && felt.getBoundingClientRect();
+    var onTable = e.type === 'pointerup' && fr && e.clientX >= fr.left - 20 && e.clientX <= fr.right + 20 && e.clientY >= fr.top - 20 && e.clientY <= fr.bottom + 20;
+    var valid = onTable && c && v.my && unoOk(c, v.top, v.color) && (!v.drew || c.id === v.drawnId);
+    if (valid) {
+      d.ghost.remove();
+      S.dropFrom = { x: e.clientX, y: e.clientY };
+      if (c.c === 'w') { S.uwild = c.id; render(); } else send({ t: 'play', id: c.id });
+      return;
+    }
+    var an = d.ghost.animate([{ transform: d.ghost.style.transform }, { transform: 'translate(0px,0px)' }], { duration: 200, easing: 'ease-out' });
+    an.onfinish = function () {
+      d.ghost.remove(); d.el.style.visibility = '';
+      shake([d.el]);
+    };
+  }
+  mainEl.addEventListener('pointerup', udragEnd);
+  mainEl.addEventListener('pointercancel', udragEnd);
+
 
   /* =====================================================================
      SALA / REDE (genérico)
@@ -1876,7 +1927,7 @@
       if (c.c === 'w') { S.uwild = id; render(); } else send({ t: 'play', id: id });
     }
     else if (a === 'ucol' && S.uwild != null) { var wid = S.uwild; S.uwild = null; send({ t: 'play', id: wid, color: el.getAttribute('data-c') }); }
-    else if (a === 'ucancel') { S.uwild = null; render(); }
+    else if (a === 'ucancel') { S.uwild = null; S.dropFrom = null; render(); }
   });
 
   window.__dominoBR = { v: 3, show: function () { MINI = false; place(); } };
