@@ -12,10 +12,11 @@
     domino: { name: 'Dominó', icon: '🁫', min: 2, max: 4, desc: '2 a 4 jogadores online' },
     damas: { name: 'Damas', icon: '⛂', min: 2, max: 2, local: true, desc: '2 jogadores — online ou no mesmo computador' },
     xadrez: { name: 'Xadrez', icon: '♞', min: 2, max: 2, local: true, desc: '2 jogadores — online ou no mesmo computador' },
+    sinuca: { name: 'Sinuca', icon: '🎱', min: 2, max: 2, local: true, desc: 'bola 8 com mira assistida — 2 jogadores online, no mesmo computador ou contra a máquina' },
     uno: { name: 'Uno', icon: '🃏', min: 2, max: 6, desc: '2 a 6 jogadores online' },
     paciencia: { name: 'Paciência', icon: '♠', solo: true, desc: '1 jogador' }
   };
-  var ORDER = ['domino', 'damas', 'xadrez', 'uno', 'paciencia'];
+  var ORDER = ['domino', 'damas', 'xadrez', 'sinuca', 'uno', 'paciencia'];
 
   var CSS = ':host{all:initial}*{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}' +
     '.wrap{position:absolute;inset:0;background:radial-gradient(circle at 50% 30%,#1f6b45,#0d3a25);color:#f3f1e8;display:flex;flex-direction:column;overflow:hidden;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.18)}' +
@@ -70,6 +71,12 @@
     '.offer{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;background:rgba(0,0,0,.3);border:2px solid #f2c14e;border-radius:10px;padding:6px 10px}.offer button{padding:5px 12px}' +
     'table.rk{border-collapse:collapse;font-size:14px;width:100%}.rk th,.rk td{padding:4px 6px;text-align:center}.rk td:nth-child(2),.rk th:nth-child(2){text-align:left}.rk tr+tr{border-top:1px solid rgba(255,255,255,.12)}' +
     '.rkc{background:rgba(0,0,0,.2);border-radius:8px;padding:6px 10px}' +
+    '.qwrap{display:flex;gap:8px;width:100%;max-width:1100px;align-items:stretch;flex:none}' +
+    'canvas.pool{flex:1;min-width:0;width:100%;aspect-ratio:2140/1140;touch-action:none;cursor:crosshair;display:block}' +
+    '.qpow{width:34px;flex:none;border-radius:10px;background:rgba(0,0,0,.35);position:relative;overflow:hidden;cursor:ns-resize;touch-action:none;border:2px solid rgba(255,255,255,.2);opacity:.5}.qpow.on{opacity:1;border-color:#f2c14e}' +
+    '.qfill{position:absolute;left:0;right:0;top:0;height:0;background:linear-gradient(#f2c14e,#e2453c)}' +
+    '.qpow b{position:absolute;left:0;right:0;bottom:6px;text-align:center;font-size:9px;letter-spacing:1px;writing-mode:vertical-rl;margin:auto;opacity:.8}' +
+    '.qchip{display:inline-block;width:12px;height:12px;border-radius:50%;margin-left:2px;vertical-align:-2px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.35)}' +
     '.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px;border:1px solid #777}' +
     /* paciência */
     '.sol{width:calc(var(--cw) * 7 + 36px)}.srow,.tab{display:flex;gap:6px}.tab{margin-top:12px;align-items:flex-start}' +
@@ -146,7 +153,7 @@
   } catch (e) {}
   if (!GAMES[savedGame]) savedGame = 'domino';
   var S = { game: savedGame, screen: 'menu', err: '', msg: '', code: '', name: saved, jc: '', isHost: false, local: false,
-    ready: !!window.Peer, peer: null, conn: null, players: [], names: [], view: null, sel: null, dsel: null, uwild: null, ps: null, xsel: null, xpromo: null, offline: false, botT: null, level: savedLevel, ln1: '', ln2: savedLn2 || '' };
+    ready: !!window.Peer, peer: null, conn: null, players: [], names: [], view: null, sel: null, dsel: null, uwild: null, ps: null, xsel: null, xpromo: null, offline: false, botT: null, level: savedLevel, ln1: '', ln2: savedLn2 || '', qAng: Math.PI, qPow: 0 };
   var G = null, D = null, U = null, P = null, X = null;
 
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
@@ -283,7 +290,7 @@
     if (!f || f.n <= (S.lastFx || 0)) return;
     S.lastFx = f.n;
     var x = f.x || {}, g = v.game;
-    if (f.k === 'start') sfx(g === 'uno' || g === 'domino' ? (g === 'uno' ? 'shuffle' : 'clatter') : 'wood');
+    if (f.k === 'start') sfx(g === 'uno' || g === 'domino' || g === 'sinuca' ? (g === 'uno' ? 'shuffle' : 'clatter') : 'wood');
     else if (g === 'xadrez' && f.k === 'move') {
       sfx(x.cap ? 'woodCap' : 'wood', 0.32);
       if (x.rook) sfx('wood', 0.45);
@@ -303,6 +310,17 @@
       } else if (f.k === 'draw') sfx('draw');
       else if (f.k === 'uno') sfx('uno');
       else if (f.k === 'pass') swish(0, 0.08, 0.2, 2000, 1500);
+    }
+    if (g === 'sinuca') {
+      if (f.k === 'shot') {
+        var AB = x.start.map(function (b) { return { n: b[0], x: b[1], y: b[2], vx: 0, vy: 0, in: !!b[3] }; });
+        qShoot(AB, x.a, x.p);
+        S.qAnim = { B: AB, ev: { first: null, pk: [], rail: false, snd: [] } };
+        knock(0, 900, 0.05, 0.3 + x.p * 0.5, 3, 160);
+        if (v.over) rankRecord(v);
+        S.anim = f; return;
+      }
+      if (f.k === 'start') S.qAnim = null;
     }
     if (g === 'xadrez' && f.k === 'offer') sfx('ping');
     if (g === 'xadrez' && f.k === 'decline') sfx('nope');
@@ -795,6 +813,482 @@
   }
 
   /* =====================================================================
+     SINUCA (bola 8) — física 2D, mira assistida, barra de força
+     ===================================================================== */
+  var QW = 2000, QH = 1000, QR = 22, QRAIL = 70;
+  var QPOCK = [[-6, -6, 48], [QW / 2, -20, 42], [QW + 6, -6, 48], [-6, QH + 6, 48], [QW / 2, QH + 20, 42], [QW + 6, QH + 6, 48]];
+  var QCOL = ['#f8f8f2', '#f2c014', '#1e56c8', '#d23a2c', '#6a3aa8', '#ef7a1a', '#1d8a4c', '#8b2a2a', '#151515'];
+  var Q = null;
+  function qGrp(n) { return n === 8 || n === 0 ? null : n < 8 ? 'lisas' : 'listradas'; }
+  function qColor(n) { return QCOL[n > 8 ? n - 8 : n]; }
+  function qRack() {
+    var b = [{ n: 0, x: QW * 0.25, y: QH / 2, vx: 0, vy: 0, in: false }];
+    var pos = [], sx = QW * 0.73, d = QR * 2 + 0.6, nums = [], r, k;
+    for (r = 0; r < 5; r++) for (k = 0; k <= r; k++) pos.push([sx + r * d * 0.866, QH / 2 + (k - r / 2) * d]);
+    var sol = shuffle([1, 2, 3, 4, 5, 6, 7]), str = shuffle([9, 10, 11, 12, 13, 14, 15]);
+    nums[4] = 8;
+    if (Math.random() < 0.5) { nums[10] = sol.pop(); nums[14] = str.pop(); } else { nums[10] = str.pop(); nums[14] = sol.pop(); }
+    var rest = shuffle(sol.concat(str));
+    for (var i = 0; i < 15; i++) if (nums[i] == null) nums[i] = rest.pop();
+    pos.forEach(function (p, i) { b.push({ n: nums[i], x: p[0], y: p[1], vx: 0, vy: 0, in: false }); });
+    return b;
+  }
+  function qClone(b) { return { n: b.n, x: b.x, y: b.y, vx: b.vx || 0, vy: b.vy || 0, in: !!b.in }; }
+  function qRail(b, ax, ev) {
+    if (ax === 'x') b.vx = -b.vx * 0.88; else b.vy = -b.vy * 0.88;
+    if (ev.first != null) ev.rail = true;
+    if (ev.snd) ev.snd.push(['rail', Math.abs(ax === 'x' ? b.vx : b.vy)]);
+  }
+  /* um passo da física (1/120 s), com subpassos para não atravessar bolas */
+  function qStep(B, ev) {
+    var max = 0, i, j, b;
+    for (i = 0; i < B.length; i++) { b = B[i]; if (!b.in) max = Math.max(max, Math.abs(b.vx), Math.abs(b.vy)); }
+    if (max < 0.01) return false;
+    var n = Math.max(1, Math.ceil(max / (QR * 0.4)));
+    for (var s = 0; s < n; s++) {
+      for (i = 0; i < B.length; i++) { b = B[i]; if (!b.in) { b.x += b.vx / n; b.y += b.vy / n; } }
+      for (i = 0; i < B.length; i++) {
+        var a = B[i]; if (a.in) continue;
+        for (j = i + 1; j < B.length; j++) {
+          var c = B[j]; if (c.in) continue;
+          var dx = c.x - a.x, dy = c.y - a.y, d2 = dx * dx + dy * dy;
+          if (d2 < 4 * QR * QR && d2 > 1e-9) {
+            var d = Math.sqrt(d2), nx = dx / d, ny = dy / d, ov = (2 * QR - d) / 2;
+            a.x -= nx * ov; a.y -= ny * ov; c.x += nx * ov; c.y += ny * ov;
+            var rel = (a.vx - c.vx) * nx + (a.vy - c.vy) * ny;
+            if (rel > 0) {
+              var imp = rel * 0.99;
+              a.vx -= imp * nx; a.vy -= imp * ny; c.vx += imp * nx; c.vy += imp * ny;
+              if (ev.first == null && (a.n === 0 || c.n === 0)) ev.first = a.n === 0 ? c.n : a.n;
+              if (ev.snd) ev.snd.push(['ball', rel]);
+            }
+          }
+        }
+      }
+      for (i = 0; i < B.length; i++) {
+        b = B[i]; if (b.in) continue;
+        var cornerY = b.y < 48 || b.y > QH - 48, nearX = b.x < 48 || b.x > QW - 48 || Math.abs(b.x - QW / 2) < 46;
+        if (!cornerY) {
+          if (b.x < QR) { b.x = QR; if (b.vx < 0) qRail(b, 'x', ev); }
+          else if (b.x > QW - QR) { b.x = QW - QR; if (b.vx > 0) qRail(b, 'x', ev); }
+        }
+        if (!nearX) {
+          if (b.y < QR) { b.y = QR; if (b.vy < 0) qRail(b, 'y', ev); }
+          else if (b.y > QH - QR) { b.y = QH - QR; if (b.vy > 0) qRail(b, 'y', ev); }
+        }
+        for (var k = 0; k < 6; k++) {
+          var P = QPOCK[k], px = b.x - P[0], py = b.y - P[1];
+          if (px * px + py * py < P[2] * P[2]) { b.in = true; b.vx = b.vy = 0; ev.pk.push(b.n); if (ev.snd) ev.snd.push(['pocket', 1]); break; }
+        }
+        if (!b.in && (b.x < -40 || b.x > QW + 40 || b.y < -40 || b.y > QH + 40)) { b.in = true; b.vx = b.vy = 0; ev.pk.push(b.n); }
+      }
+    }
+    for (i = 0; i < B.length; i++) {
+      b = B[i]; if (b.in) continue;
+      var sp = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
+      if (sp < 0.04) { b.vx = b.vy = 0; continue; }
+      var ns = Math.max(0, sp * 0.994 - 0.003); b.vx *= ns / sp; b.vy *= ns / sp;
+    }
+    return true;
+  }
+  function qShoot(B, a, p) { var sp = 4 + p * 54; B[0].vx = Math.cos(a) * sp; B[0].vy = Math.sin(a) * sp; }
+  function qSim(B0, a, p) {
+    var B = B0.map(qClone), ev = { first: null, pk: [], rail: false }, st = 0;
+    qShoot(B, a, p);
+    while (qStep(B, ev) && st < 9000) st++;
+    return { B: B, ev: ev, steps: st };
+  }
+  function qLeft(B, g) { return B.filter(function (b) { return !b.in && qGrp(b.n) === g; }).length; }
+  function qValidCue(B, x, y, kitchen) {
+    if (!(x >= QR && x <= QW - QR && y >= QR && y <= QH - QR)) return false;
+    if (kitchen && x > QW * 0.25) return false;
+    return B.every(function (b) { return b.n === 0 || b.in || (b.x - x) * (b.x - x) + (b.y - y) * (b.y - y) >= (2 * QR + 1) * (2 * QR + 1); });
+  }
+  function qSpot(B, b, x, y, dir) {
+    for (var k = 0; k < 40; k++) {
+      var xx = x + dir * k * (2 * QR + 2);
+      if (qValidCue(B.filter(function (o) { return o !== b; }), xx, y, false)) { b.x = xx; b.y = y; b.in = false; b.vx = b.vy = 0; return; }
+    }
+  }
+  function qTurnIdx() { return Q.turn; }
+  function qNew() {
+    var br = Q ? 1 - Q.breaker : 0;
+    Q = { balls: qRack(), turn: br, breaker: br, groups: [null, null], open: true, bih: true, kitchen: true, broke: false,
+      over: null, steps: 0, log: S.players[br].name + ' abre o jogo' };
+    fx('start');
+    broadcast();
+  }
+  function qRules(t, before, r) {
+    var op = 1 - t, nm = pnames(), ev = r.ev, B = r.B, isBreak = !Q.broke, g = Q.groups[t];
+    var pk = ev.pk.filter(function (n) { return n !== 0; }), cueIn = ev.pk.indexOf(0) >= 0;
+    var foul = false, why = '';
+    Q.broke = true;
+    if (cueIn) { foul = true; why = 'a branca caiu'; }
+    else if (ev.first == null) { foul = true; why = 'a branca não tocou em nenhuma bola'; }
+    else if (!isBreak) {
+      if (g) {
+        var target = qLeft(before, g) > 0 ? qGrp(ev.first) === g : ev.first === 8;
+        if (!target) { foul = true; why = 'tocou primeiro na bola errada'; }
+      } else if (ev.first === 8) { foul = true; why = 'tocou primeiro na bola 8'; }
+      if (!foul && !pk.length && !ev.rail) { foul = true; why = 'nenhuma bola foi à tabela depois do toque'; }
+    }
+    B.forEach(function (b) { b.vx = b.vy = 0; });
+    if (pk.indexOf(8) >= 0) {
+      if (isBreak) { var e8 = B.filter(function (b) { return b.n === 8; })[0]; qSpot(B, e8, QW * 0.73, QH / 2, 1); pk = pk.filter(function (n) { return n !== 8; }); }
+      else {
+        var cleared = g && qLeft(before, g) === 0;
+        Q.balls = B;
+        if (cleared && !foul) { Q.over = { winner: t, why: 'encaçapou a bola 8' }; Q.log = nm[t] + ' encaçapou a 8!'; }
+        else { Q.over = { winner: op, why: foul ? 'a bola 8 caiu com falta' : 'a bola 8 caiu antes da hora' }; Q.log = nm[t] + ' derrubou a 8 antes da hora'; }
+        return;
+      }
+    }
+    if (!foul && Q.open && !isBreak) {
+      var fp = pk.filter(function (n) { return n !== 8; })[0];
+      if (fp) { var gg = qGrp(fp); Q.groups[t] = gg; Q.groups[op] = gg === 'lisas' ? 'listradas' : 'lisas'; Q.open = false; }
+    }
+    g = Q.groups[t];
+    var mine = pk.filter(function (n) { return n !== 8 && (!g || qGrp(n) === g); }).length;
+    var cue = B[0];
+    if (cueIn) qSpot(B, cue, QW * 0.25, QH / 2, -1);
+    Q.balls = B; Q.kitchen = false;
+    var what = pk.length ? 'encaçapou ' + pk.join(', ') : 'não encaçapou';
+    if (foul) {
+      Q.turn = op; Q.bih = true;
+      Q.log = 'Falta de ' + nm[t] + ': ' + why + '. Bola na mão para ' + nm[op] + '.';
+    } else if (mine > 0) {
+      Q.bih = false;
+      Q.log = nm[t] + ' ' + what + ' e continua';
+    } else {
+      Q.turn = op; Q.bih = false;
+      Q.log = nm[t] + ' ' + what + '. Vez de ' + nm[op] + '.';
+    }
+  }
+  function qAct(i, d) {
+    if (!Q) return;
+    var nm = pnames();
+    if (d.t === 'resign' && !Q.over) {
+      var loser = S.local ? Q.turn : i;
+      Q.over = { winner: 1 - loser, why: 'desistiu' }; Q.log = nm[loser] + ' desistiu';
+      fx('resign'); broadcast(); return;
+    }
+    if (d.t === 'qaim') { if (!Q.over && Q.turn === i) qRelayAim(i, d); return; }
+    if (d.t !== 'shot' || Q.over || Q.turn !== i) return;
+    var a = +d.a, p = Math.max(0, Math.min(1, +d.p));
+    if (!isFinite(a) || !(p > 0)) return;
+    var B = Q.balls.map(qClone), cue = B[0];
+    if (Q.bih && d.cue && qValidCue(B, +d.cue.x, +d.cue.y, Q.kitchen)) { cue.x = +d.cue.x; cue.y = +d.cue.y; cue.in = false; }
+    if (cue.in) qSpot(B, cue, QW * 0.25, QH / 2, -1);
+    var r = qSim(B, a, p);
+    Q.steps = r.steps;
+    fx('shot', { start: B.map(function (b) { return [b.n, b.x, b.y, b.in ? 1 : 0]; }), a: a, p: p, who: i });
+    qRules(i, B, r);
+    broadcast();
+  }
+  function qRelayAim(i, d) {
+    var m = { t: 'qaim', a: +d.a, p: +d.p || 0, cx: +d.cx, cy: +d.cy };
+    S.players.forEach(function (pl, j) { if (j !== i && pl.conn) try { pl.conn.send(m); } catch (e) {} });
+    if (i !== 0) { S.qRemote = m; }
+  }
+  function qView(i) {
+    var my = !Q.over && Q.turn === i;
+    return { t: 'state', game: 'sinuca', you: i, my: my, names: pnames(), balls: Q.balls.map(function (b) { return [b.n, b.x, b.y, b.in ? 1 : 0]; }),
+      turn: Q.turn, groups: Q.groups, open: Q.open, bih: Q.bih, kitchen: Q.kitchen, over: Q.over, log: Q.log, local: S.local, fx: FX,
+      bots: S.players.map(function (p) { return !!p.bot; }), lv: S.level };
+  }
+
+  /* ---------- desenho ---------- */
+  function qRR(ctx, x, y, w, h, r) {
+    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+  function qBall(ctx, n, x, y, alpha) {
+    var r = QR;
+    ctx.save(); ctx.globalAlpha = alpha == null ? 1 : alpha;
+    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(x + 5, y + 7, r, r * 0.85, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.closePath();
+    ctx.fillStyle = n > 8 ? '#f6f3ea' : qColor(n); ctx.fill();
+    if (n > 8) { ctx.save(); ctx.clip(); ctx.fillStyle = qColor(n); ctx.fillRect(x - r, y - r * 0.56, 2 * r, r * 1.12); ctx.restore(); }
+    if (n > 0) {
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, r * 0.47, 0, 7); ctx.fill();
+      ctx.fillStyle = '#111'; ctx.font = 'bold ' + Math.round(r * (n > 9 ? 0.52 : 0.62)) + 'px system-ui,sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(n), x, y + 1);
+    }
+    var gr = ctx.createRadialGradient(x - r * 0.4, y - r * 0.45, r * 0.05, x, y, r * 1.05);
+    gr.addColorStop(0, 'rgba(255,255,255,.75)'); gr.addColorStop(0.25, 'rgba(255,255,255,.12)'); gr.addColorStop(1, 'rgba(0,0,0,.28)');
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+  function qTable(ctx) {
+    var wg = ctx.createLinearGradient(0, -QRAIL, 0, QH + QRAIL);
+    wg.addColorStop(0, '#6e4527'); wg.addColorStop(0.5, '#4f2f19'); wg.addColorStop(1, '#6e4527');
+    ctx.fillStyle = wg; qRR(ctx, -QRAIL, -QRAIL, QW + 2 * QRAIL, QH + 2 * QRAIL, 46); ctx.fill();
+    ctx.fillStyle = '#15495c'; qRR(ctx, -24, -24, QW + 48, QH + 48, 16); ctx.fill();
+    var fg = ctx.createRadialGradient(QW / 2, QH / 2, 80, QW / 2, QH / 2, QW * 0.62);
+    fg.addColorStop(0, '#2b88a6'); fg.addColorStop(1, '#1b5f79');
+    ctx.fillStyle = fg; ctx.fillRect(0, 0, QW, QH);
+    ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(QW * 0.25, 0); ctx.lineTo(QW * 0.25, QH); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.beginPath(); ctx.arc(QW * 0.73, QH / 2, 6, 0, 7); ctx.fill();
+    ctx.fillStyle = '#e9d9b8';
+    for (var k = 1; k < 8; k++) if (k !== 4) { [[QW * k / 8, -QRAIL / 2 - 10], [QW * k / 8, QH + QRAIL / 2 + 10]].forEach(function (p) { ctx.beginPath(); ctx.arc(p[0], p[1], 6, 0, 7); ctx.fill(); }); }
+    for (k = 1; k < 4; k++) { [[-QRAIL / 2 - 10, QH * k / 4], [QW + QRAIL / 2 + 10, QH * k / 4]].forEach(function (p) { ctx.beginPath(); ctx.arc(p[0], p[1], 6, 0, 7); ctx.fill(); }); }
+    QPOCK.forEach(function (P) {
+      ctx.fillStyle = '#2a1a0f'; ctx.beginPath(); ctx.arc(P[0], P[1], P[2] + 10, 0, 7); ctx.fill();
+      ctx.fillStyle = '#050505'; ctx.beginPath(); ctx.arc(P[0], P[1], P[2], 0, 7); ctx.fill();
+    });
+  }
+  function qCast(B, c, a) {
+    var dx = Math.cos(a), dy = Math.sin(a), best = Infinity, hit = null;
+    B.forEach(function (b) {
+      if (b.in || b.n === 0) return;
+      var fx = b.x - c.x, fy = b.y - c.y, t = fx * dx + fy * dy; if (t <= 0) return;
+      var d2 = fx * fx + fy * fy - t * t, rr = 4 * QR * QR; if (d2 > rr) return;
+      var tt = t - Math.sqrt(rr - d2); if (tt < best) { best = tt; hit = b; }
+    });
+    var tw = Infinity, wall = null;
+    if (dx > 0 && (QW - QR - c.x) / dx < tw) { tw = (QW - QR - c.x) / dx; wall = 'x'; }
+    if (dx < 0 && (QR - c.x) / dx < tw) { tw = (QR - c.x) / dx; wall = 'x'; }
+    if (dy > 0 && (QH - QR - c.y) / dy < tw) { tw = (QH - QR - c.y) / dy; wall = 'y'; }
+    if (dy < 0 && (QR - c.y) / dy < tw) { tw = (QR - c.y) / dy; wall = 'y'; }
+    return hit && best < tw ? { ball: hit, t: best, dx: dx, dy: dy } : { wall: wall, t: tw, dx: dx, dy: dy };
+  }
+  function qStick(ctx, c, a, pow) {
+    var dx = Math.cos(a), dy = Math.sin(a), off = QR + 8 + pow * 170;
+    var tx = c.x - dx * off, ty = c.y - dy * off, bx = tx - dx * 760, by = ty - dy * 760;
+    ctx.save(); ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(0,0,0,.3)'; ctx.lineWidth = 18; ctx.beginPath(); ctx.moveTo(tx + 6, ty + 9); ctx.lineTo(bx + 6, by + 9); ctx.stroke();
+    var mx = tx - dx * 420, my = ty - dy * 420;
+    ctx.strokeStyle = '#e2c38a'; ctx.lineWidth = 11; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(mx, my); ctx.stroke();
+    ctx.strokeStyle = '#3b2414'; ctx.lineWidth = 17; ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(bx, by); ctx.stroke();
+    ctx.strokeStyle = '#f4f1ea'; ctx.lineWidth = 11; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx - dx * 14, ty - dy * 14); ctx.stroke();
+    ctx.strokeStyle = '#2c6fb5'; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx - dx * 4, ty - dy * 4); ctx.stroke();
+    ctx.restore();
+  }
+  function qAimDraw(ctx, B, c, a, full, okFn) {
+    var r = qCast(B, c, a);
+    ctx.save(); ctx.setLineDash([14, 12]); ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,.75)';
+    var ex = c.x + r.dx * r.t, ey = c.y + r.dy * r.t;
+    ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(ex, ey); ctx.stroke();
+    if (r.ball) {
+      var ok = okFn ? okFn(r.ball.n) : true;
+      ctx.setLineDash([]); ctx.lineWidth = 3; ctx.strokeStyle = ok ? 'rgba(255,255,255,.9)' : 'rgba(255,90,80,.95)';
+      ctx.beginPath(); ctx.arc(ex, ey, QR, 0, 7); ctx.stroke();
+      if (full) {
+        var nx = (r.ball.x - ex) / (2 * QR), ny = (r.ball.y - ey) / (2 * QR);
+        ctx.strokeStyle = ok ? 'rgba(255,225,120,.95)' : 'rgba(255,90,80,.95)'; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.moveTo(r.ball.x, r.ball.y); ctx.lineTo(r.ball.x + nx * 300, r.ball.y + ny * 300); ctx.stroke();
+        var dot = r.dx * nx + r.dy * ny, tx = r.dx - nx * dot, ty = r.dy - ny * dot, tl = Math.sqrt(tx * tx + ty * ty);
+        if (tl > 0.05) { ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ex + tx / tl * 200 * tl, ey + ty / tl * 200 * tl); ctx.stroke(); }
+        if (!ok) { ctx.fillStyle = 'rgba(255,90,80,.95)'; ctx.font = 'bold 34px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillText('✕', ex, ey - QR - 12); }
+      }
+    } else if (full) {
+      var rx = r.wall === 'x' ? -r.dx : r.dx, ry = r.wall === 'y' ? -r.dy : r.dy;
+      ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ex + rx * 340, ey + ry * 340); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function qBallsOf(v) { return S.qAnim ? S.qAnim.B : v.balls.map(function (b) { return { n: b[0], x: b[1], y: b[2], in: !!b[3] }; }); }
+  function qCanAim() { var v = S.view; return v && v.game === 'sinuca' && v.my && !v.over && !S.qAnim; }
+  function qPlacing() { var v = S.view; return qCanAim() && v.bih && !S.qPlaced; }
+  function qCuePos(B) { var v = S.view; if (v.bih && S.qCue) return S.qCue; return B[0]; }
+  function qDraw() {
+    var cv = mainEl.querySelector('canvas.pool'); if (!cv || !S.view) return;
+    var v = S.view, dpr = window.devicePixelRatio || 1, rw = cv.clientWidth; if (!rw) return;
+    var TW = QW + 2 * QRAIL, TH = QH + 2 * QRAIL, w = Math.round(rw * dpr), h = Math.round(rw * TH / TW * dpr);
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    var ctx = cv.getContext('2d'), sc = w / TW;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, w, h);
+    ctx.setTransform(sc, 0, 0, sc, QRAIL * sc, QRAIL * sc);
+    qTable(ctx);
+    var B = qBallsOf(v), placing = qPlacing(), c = qCuePos(B);
+    B.forEach(function (b) {
+      if (b.in) return;
+      if (b.n === 0 && v.bih && S.qCue && !S.qAnim && v.my) return;
+      qBall(ctx, b.n, b.x, b.y);
+    });
+    if (!S.qAnim && !v.over && v.my && v.bih && S.qCue) {
+      var okp = qValidCue(B, S.qCue.x, S.qCue.y, v.kitchen);
+      qBall(ctx, 0, S.qCue.x, S.qCue.y, placing ? (okp ? 0.85 : 0.35) : 1);
+      if (placing) { ctx.strokeStyle = okp ? 'rgba(255,255,255,.8)' : 'rgba(255,90,80,.9)'; ctx.lineWidth = 3; ctx.setLineDash([8, 8]); ctx.beginPath(); ctx.arc(S.qCue.x, S.qCue.y, QR + 10, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
+    }
+    if (placing && v.kitchen) { ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fillRect(0, 0, QW * 0.25, QH); }
+    if (qCanAim() && !placing) {
+      var me = v.local ? v.turn : v.you, g = v.groups[me];
+      var left = g ? B.filter(function (b) { return !b.in && qGrp(b.n) === g; }).length : 0;
+      var okFn = function (n) { var brk = !B.some(function (b) { return b.in && b.n !== 0; }) && v.bih && v.kitchen; if (brk) return true; return g ? (left > 0 ? qGrp(n) === g : n === 8) : n !== 8; };
+      qAimDraw(ctx, B, c, S.qAng, true, okFn);
+      qStick(ctx, c, S.qAng, S.qPow || 0);
+    } else if (!S.qAnim && !v.over && !v.my && S.qRemote && isFinite(S.qRemote.a)) {
+      var rc = { x: isFinite(S.qRemote.cx) ? S.qRemote.cx : B[0].x, y: isFinite(S.qRemote.cy) ? S.qRemote.cy : B[0].y };
+      qAimDraw(ctx, B, rc, S.qRemote.a, false);
+      qStick(ctx, rc, S.qRemote.a, S.qRemote.p || 0);
+    }
+  }
+  function qPlaySnd(list) {
+    var n = 0;
+    list.forEach(function (e) {
+      if (n > 4) return; n++;
+      if (e[0] === 'ball') knock(0, 3300, 0.03, Math.min(1, e[1] / 22) * 0.7 + 0.05, 6, 1100);
+      else if (e[0] === 'rail') knock(0, 420, 0.07, Math.min(1, e[1] / 25) * 0.5 + 0.05, 2, 110);
+      else { knock(0, 260, 0.14, 0.7, 1.5, 80); knock(0.06, 700, 0.06, 0.3, 3, 160); }
+    });
+  }
+  function qAnimEnd() {
+    var v = S.view; render();
+    if (!v) return;
+    if (v.over) overSound(v);
+    else if (v.my && !v.local) sfx('ping', 0.1);
+  }
+  function qFrame() {
+    requestAnimationFrame(qFrame);
+    if (S.game !== 'sinuca' || S.screen !== 'game' || !S.view || S.view.game !== 'sinuca') return;
+    var A = S.qAnim;
+    if (A) {
+      for (var k = 0; k < 2; k++) if (!qStep(A.B, A.ev)) { S.qAnim = null; break; }
+      if (A.ev.snd.length) { qPlaySnd(A.ev.snd); A.ev.snd = []; }
+      if (!S.qAnim) { qDraw(); qAnimEnd(); return; }
+    }
+    qDraw();
+  }
+  requestAnimationFrame(qFrame);
+  function qChip(n) {
+    var c = qColor(n), bg = n > 8 ? 'linear-gradient(#f6f3ea 0 28%,' + c + ' 28% 72%,#f6f3ea 72%)' : c;
+    return '<i class="qchip" style="background:' + bg + '" title="' + n + '"></i>';
+  }
+  function qH() {
+    var v = S.view, ti = v.turn;
+    var h = '<div class="pls">' + [0, 1].map(function (i) {
+      var g = v.groups[i], left = g ? v.balls.filter(function (b) { return !b[3] && qGrp(b[0]) === g; }).map(function (b) { return b[0]; }).sort(function (a, b) { return a - b; }) : [];
+      return '<div class="pl' + (i === ti && !v.over ? ' on' : '') + '"><span>' + esc(v.names[i]) + (!v.local && i === v.you ? ' (você)' : '') + '</span><small>' +
+        (g ? (g === 'lisas' ? 'Lisas ' : 'Listradas ') + (left.length ? left.map(qChip).join('') : '· falta a ' + qChip(8)) : 'mesa aberta') + '</small></div>';
+    }).join('') + '</div>' + rankBar(v);
+    h += '<div class="qwrap"><canvas class="pool"></canvas><div class="qpow' + (qCanAim() && !qPlacing() ? ' on' : '') + '" title="Puxe para baixo e solte para tacar"><div class="qfill"></div><b>FORÇA</b></div></div>';
+    h += '<div class="st">' + esc(v.log) + ' · ' + (v.over ? 'Fim de jogo' : v.my ? '<b>' + (v.local ? 'Vez de ' + esc(v.names[ti]) : 'Sua vez!') + '</b>' : 'Vez de ' + esc(v.names[ti])) + '</div>';
+    if (v.my && !v.over) h += '<p class="mut" style="margin:0;text-align:center">' + (v.bih && !S.qPlaced
+      ? 'Bola na mão: clique na mesa para posicionar a branca' + (v.kitchen ? ' (na faixa clara, à esquerda)' : '') + '.'
+      : 'Mire movendo o mouse (ou o dedo) sobre a mesa. Puxe a barra de FORÇA para baixo e solte para tacar.') + '</p>';
+    if (!v.over) h += '<div class="row">' + (v.my ? '<button data-a="qfine" data-d="-1" title="Ajuste fino">↺ ajuste</button><button data-a="qfine" data-d="1" title="Ajuste fino">ajuste ↻</button>' : '') +
+      '<button data-a="resign">Desistir</button></div>';
+    if (v.over && !S.qAnim) {
+      var o = v.over;
+      h += '<div class="ov late"><div class="card"><h2>' + esc(v.names[o.winner]) + ' venceu! 🎱</h2><p class="mut">' + esc(o.why === 'desistiu' ? 'O adversário desistiu.' : o.winner === v.turn && o.why === 'encaçapou a bola 8' ? 'Encaçapou a bola 8.' : 'O adversário: ' + o.why + '.') + '</p>' +
+        (rankLineV(v) ? '<p>🏆 ' + esc(rankLineV(v)) + '</p>' : '') + nextBtn('Revanche') + '</div></div>';
+    }
+    return h;
+  }
+  /* ---------- controles ---------- */
+  function qPt(e, cv) { var r = cv.getBoundingClientRect(), s = r.width / (QW + 2 * QRAIL); return { x: (e.clientX - r.left) / s - QRAIL, y: (e.clientY - r.top) / s - QRAIL }; }
+  var QAIMT = 0;
+  function qSendAim(force) {
+    var v = S.view; if (!v || v.local || !S.room || !qCanAim()) return;
+    var now = Date.now(); if (!force && now - QAIMT < 90) return; QAIMT = now;
+    var B = qBallsOf(v), c = qCuePos(B), m = { t: 'qaim', a: S.qAng, p: S.qPow || 0, cx: c.x, cy: c.y };
+    if (S.isHost) qRelayAim(0, m); else send(m);
+  }
+  function qSetPow(p) { S.qPow = p; var f = mainEl.querySelector('.qfill'); if (f) f.style.height = Math.round(p * 100) + '%'; }
+  mainEl.addEventListener('pointermove', function (e) {
+    if (S.game !== 'sinuca' || S.screen !== 'game') return;
+    if (S.qPowDrag) {
+      var pr = S.qPowDrag; qSetPow(Math.max(0, Math.min(1, (e.clientY - pr.top) / pr.h)));
+      qSendAim(); return;
+    }
+    var cv = e.target.closest && e.target.closest('canvas.pool'); if (!cv || !qCanAim()) return;
+    var p = qPt(e, cv);
+    if (qPlacing()) { S.qCue = { x: Math.max(QR, Math.min(QW - QR, p.x)), y: Math.max(QR, Math.min(QH - QR, p.y)) }; return; }
+    var c = qCuePos(qBallsOf(S.view));
+    if (Math.abs(p.x - c.x) + Math.abs(p.y - c.y) > 4) { S.qAng = Math.atan2(p.y - c.y, p.x - c.x); qSendAim(); }
+  });
+  mainEl.addEventListener('pointerdown', function (e) {
+    if (S.game !== 'sinuca' || S.screen !== 'game' || e.button !== 0) return;
+    var pw = e.target.closest && e.target.closest('.qpow');
+    if (pw) {
+      if (!qCanAim() || qPlacing()) { sfx('nope'); return; }
+      var r = pw.getBoundingClientRect();
+      S.qPowDrag = { top: r.top, h: r.height };
+      try { mainEl.setPointerCapture(e.pointerId); } catch (x) {}
+      qSetPow(Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)));
+      e.preventDefault(); return;
+    }
+    var cv = e.target.closest && e.target.closest('canvas.pool'); if (!cv || !qCanAim()) return;
+    var p = qPt(e, cv), B = qBallsOf(S.view);
+    if (qPlacing()) {
+      if (qValidCue(B, p.x, p.y, S.view.kitchen)) { S.qCue = { x: p.x, y: p.y }; S.qPlaced = true; knock(0, 1800, 0.04, 0.4, 4, 300); render(); }
+      else sfx('nope');
+      return;
+    }
+    var c = qCuePos(B); S.qAng = Math.atan2(p.y - c.y, p.x - c.x); qSendAim(true);
+  });
+  function qPowUp(e) {
+    if (!S.qPowDrag) return;
+    S.qPowDrag = null;
+    var p = S.qPow || 0, v = S.view;
+    if (p > 0.03 && qCanAim() && !qPlacing()) {
+      knock(0, 900, 0.05, 0.3 + p * 0.5, 3, 160);
+      send({ t: 'shot', a: S.qAng, p: p, cue: v.bih ? S.qCue : null });
+    }
+    qSetPow(0);
+  }
+  mainEl.addEventListener('pointerup', qPowUp);
+  mainEl.addEventListener('pointercancel', qPowUp);
+
+  /* ---------- máquina ---------- */
+  function qSegClear(B, x1, y1, x2, y2, skip) {
+    var dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy || 1;
+    return B.every(function (b) {
+      if (b.in || skip.indexOf(b) >= 0) return true;
+      var t = Math.max(0, Math.min(1, ((b.x - x1) * dx + (b.y - y1) * dy) / L2)), px = x1 + dx * t - b.x, py = y1 + dy * t - b.y;
+      return px * px + py * py >= (2 * QR - 2) * (2 * QR - 2);
+    });
+  }
+  function qShots(B, c, targets) {
+    var out = [];
+    targets.forEach(function (T) {
+      QPOCK.forEach(function (P, k) {
+        var tx = P[0] - T.x, ty = P[1] - T.y, tl = Math.sqrt(tx * tx + ty * ty), ux = tx / tl, uy = ty / tl;
+        if (k === 1 || k === 4) { if (Math.abs(uy) < 0.45) return; }
+        var gx = T.x - ux * 2 * QR, gy = T.y - uy * 2 * QR;
+        if (gx < QR || gx > QW - QR || gy < QR || gy > QH - QR) return;
+        var vx = gx - c.x, vy = gy - c.y, vl = Math.sqrt(vx * vx + vy * vy); if (vl < 1) return;
+        var cut = Math.acos(Math.max(-1, Math.min(1, (vx * ux + vy * uy) / vl)));
+        if (cut > 1.3) return;
+        if (!qSegClear(B, c.x, c.y, gx, gy, [B[0], T]) || !qSegClear(B, T.x, T.y, P[0], P[1], [T, B[0]])) return;
+        out.push({ a: Math.atan2(vy, vx), score: Math.cos(cut) * 2 - (vl + tl) / 3200, p: Math.min(0.95, 0.22 + (vl + 1.7 * tl) / 4300 + cut * 0.18), T: T, P: P, gx: gx, gy: gy, ux: ux, uy: uy });
+      });
+    });
+    return out.sort(function (a, b) { return b.score - a.score; });
+  }
+  function botSinuca(t, L) {
+    var B = Q.balls.map(qClone), g = Q.groups[t], noise = L === 'facil' ? 0.045 : L === 'medio' ? 0.016 : 0.005;
+    var targets = B.filter(function (b) { return !b.in && b.n !== 0 && (g ? (qLeft(B, g) > 0 ? qGrp(b.n) === g : b.n === 8) : b.n !== 8); });
+    var cue = null;
+    if (!Q.broke) { var ap = B.filter(function (b) { return !b.in && b.n !== 0; }).sort(function (a, b) { return a.x - b.x; })[0]; return { t: 'shot', a: Math.atan2(ap.y - B[0].y, ap.x - B[0].x) + (Math.random() - 0.5) * 0.01, p: 1, cue: null }; }
+    if (Q.bih) {
+      var best = null;
+      targets.forEach(function (T) {
+        qShots(B, { x: T.x, y: T.y }, [T]).forEach(function (s) {
+          [260, 380, 520].forEach(function (dd) {
+            var x = s.gx - s.ux * dd, y = s.gy - s.uy * dd;
+            if (!qValidCue(B, x, y, Q.kitchen)) return;
+            if (!qSegClear(B, x, y, s.gx, s.gy, [B[0], T])) return;
+            if (!best || s.score > best.score) best = { x: x, y: y, score: s.score };
+          });
+        });
+      });
+      cue = best ? { x: best.x, y: best.y } : null;
+      if (!cue) { for (var k = 0; k < 40 && !cue; k++) { var xx = QR + Math.random() * (Q.kitchen ? QW * 0.25 - 2 * QR : QW - 2 * QR), yy = QR + Math.random() * (QH - 2 * QR); if (qValidCue(B, xx, yy, Q.kitchen)) cue = { x: xx, y: yy }; } }
+      if (cue) { B[0].x = cue.x; B[0].y = cue.y; B[0].in = false; }
+    }
+    var shots = qShots(B, B[0], targets), a, p;
+    if (shots.length && !(L === 'facil' && Math.random() < 0.25)) { a = shots[0].a; p = shots[0].p; }
+    else {
+      var near = targets.sort(function (x, y) { return Math.hypot(x.x - B[0].x, x.y - B[0].y) - Math.hypot(y.x - B[0].x, y.y - B[0].y); })[0] || B.filter(function (b) { return !b.in && b.n !== 0; })[0];
+      a = Math.atan2(near.y - B[0].y, near.x - B[0].x); p = 0.5;
+    }
+    return { t: 'shot', a: a + (Math.random() - 0.5) * 2 * noise, p: Math.max(0.12, Math.min(1, p * (1 + (Math.random() - 0.5) * noise * 4))), cue: cue };
+  }
+
+  /* =====================================================================
      UNO
      ===================================================================== */
   var UCOL = ['r', 'y', 'g', 'b'], UCN = { r: 'vermelho', y: 'amarelo', g: 'verde', b: 'azul' };
@@ -996,6 +1490,7 @@
     if (S.game === 'damas') return D.over ? null : dmTurnIdx();
     if (S.game === 'xadrez') return X.over ? null : xTurnIdx();
     if (S.game === 'uno') return U.over ? null : U.turn;
+    if (S.game === 'sinuca') return Q.over ? null : Q.turn;
     return null;
   }
   function botSchedule() {
@@ -1011,7 +1506,7 @@
       return;
     }
     var t = curTurn();
-    if (t != null && S.players[t] && S.players[t].bot) S.botT = setTimeout(botTick, (S.game === 'uno' ? 1700 : S.game === 'xadrez' || S.game === 'damas' ? 1000 : 700) + Math.random() * 500);
+    if (t != null && S.players[t] && S.players[t].bot) S.botT = setTimeout(botTick, (S.game === 'sinuca' ? Q.steps / 120 * 1000 + 1300 : S.game === 'uno' ? 1700 : S.game === 'xadrez' || S.game === 'damas' ? 1000 : 700) + Math.random() * 500);
   }
   function botTick() {
     S.botT = null;
@@ -1022,6 +1517,7 @@
       else if (S.game === 'damas') { var dm = botDamas(L); if (dm) a = { t: 'move', path: dm.path }; }
       else if (S.game === 'xadrez') { var xm = botChess(L); if (xm) a = { t: 'move', f: xm.f, to: xm.t, pr: xm.pr }; }
       else if (S.game === 'uno') a = botUno(t, L);
+      else if (S.game === 'sinuca') a = botSinuca(t, L);
     } catch (e) { a = null; }
     if (a) act(t, a);
   }
@@ -1503,7 +1999,7 @@
     return ka <= kb ? { k: g + '|' + ka + '|' + kb, a: a, b: b, swap: false } : { k: g + '|' + kb + '|' + ka, a: b, b: a, swap: true };
   }
   function rankRecord(v) {
-    if (!v.over || (v.game !== 'xadrez' && v.game !== 'damas')) return;
+    if (!v.over || (v.game !== 'xadrez' && v.game !== 'damas' && v.game !== 'sinuca')) return;
     var a = rkName(v, 0), b = rkName(v, 1);
     if (a.toLowerCase() === b.toLowerCase()) return;
     var p = rkPair(v.game, a, b), r = rankLoad(), e = r[p.k] || { g: v.game, a: p.a, b: p.b, wa: 0, wb: 0, d: 0, h: [] }, res;
@@ -1554,8 +2050,8 @@
   }
   function localNamesH() {
     return '<div class="card"><h2>' + GAMES[S.game].icon + ' Jogar a dois neste computador</h2>' +
-      '<label class="mut"><span class="dot" style="background:#f7f2e8"></span>Brancas</label><input id="ln1" maxlength="14" value="' + esc(S.ln1) + '">' +
-      '<label class="mut"><span class="dot" style="background:#2a2a2a"></span>Pretas</label><input id="ln2" maxlength="14" value="' + esc(S.ln2) + '">' +
+      '<label class="mut">' + (S.game === 'sinuca' ? 'Jogador 1 (abre o jogo)' : '<span class="dot" style="background:#f7f2e8"></span>Brancas') + '</label><input id="ln1" maxlength="14" value="' + esc(S.ln1) + '">' +
+      '<label class="mut">' + (S.game === 'sinuca' ? 'Jogador 2' : '<span class="dot" style="background:#2a2a2a"></span>Pretas') + '</label><input id="ln2" maxlength="14" value="' + esc(S.ln2) + '">' +
       '<p class="mut">Os nomes servem para o ranking de confrontos.</p>' +
       '<div class="row"><button data-a="lnback">Voltar</button><button data-a="localgo" class="pri">Começar</button></div></div>';
   }
@@ -1563,28 +2059,30 @@
   /* =====================================================================
      SALA / REDE (genérico)
      ===================================================================== */
-  function inGame() { return !!({ domino: G, damas: D, uno: U, xadrez: X })[S.game]; }
-  function localTurn() { return S.game === 'xadrez' ? xTurnIdx() : dmTurnIdx(); }
+  function inGame() { return !!({ domino: G, damas: D, uno: U, xadrez: X, sinuca: Q })[S.game]; }
+  function localTurn() { return S.game === 'xadrez' ? xTurnIdx() : S.game === 'sinuca' ? Q.turn : dmTurnIdx(); }
   function act(i, d) {
     if (S.game === 'domino') domAct(i, d);
     else if (S.game === 'damas') dmAct(i, d);
     else if (S.game === 'uno') unoAct(i, d);
     else if (S.game === 'xadrez') xAct(i, d);
+    else if (S.game === 'sinuca') qAct(i, d);
   }
-  function viewFor(i) { return S.game === 'domino' ? domView(i) : S.game === 'damas' ? dmView(i) : S.game === 'xadrez' ? xView(i) : unoView(i); }
+  function viewFor(i) { return S.game === 'domino' ? domView(i) : S.game === 'damas' ? dmView(i) : S.game === 'xadrez' ? xView(i) : S.game === 'sinuca' ? qView(i) : unoView(i); }
   function startGame(fresh) {
-    if (fresh) { G = null; D = null; U = null; X = null; }
+    if (fresh) { G = null; D = null; U = null; X = null; Q = null; }
     if (S.game === 'domino') domNew(fresh);
     else if (S.game === 'damas') dmNew();
     else if (S.game === 'uno') unoNew(fresh);
     else if (S.game === 'xadrez') xNew();
+    else if (S.game === 'sinuca') qNew();
   }
   function broadcast() {
     S.players.forEach(function (p, i) {
       if (i === 0 || !p.conn) return;
       try { p.conn.send(viewFor(i)); } catch (e) {}
     });
-    var pv = S.view; S.view = viewFor(S.local ? localTurn() : 0); handleFx(S.view, pv); S.screen = 'game'; S.sel = null; S.dsel = null; S.uwild = null; S.xsel = null; S.xpromo = null; S.xmsg = ''; render();
+    var pv = S.view; S.qPlaced = false; S.qCue = null; S.qRemote = null; S.view = viewFor(S.local ? localTurn() : 0); handleFx(S.view, pv); S.screen = 'game'; S.sel = null; S.dsel = null; S.uwild = null; S.xsel = null; S.xpromo = null; S.xmsg = ''; render();
     botSchedule();
   }
   function broadcastLobby() {
@@ -1768,7 +2266,7 @@
     var i = idxOf(c); if (i < 0 || !S.room) return;
     var name = S.players[i].name;
     S.players.splice(i, 1);
-    if (inGame()) { G = null; D = null; U = null; X = null; S.err = name + ' saiu. A partida foi encerrada.'; }
+    if (inGame()) { G = null; D = null; U = null; X = null; Q = null; S.err = name + ' saiu. A partida foi encerrada.'; }
     broadcastLobby();
   }
   function joinRoom(code) {
@@ -1835,7 +2333,8 @@
   function clientRecv(d) {
     if (!d || typeof d !== 'object') return;
     if (d.t === 'lobby') { setGame(d.game || 'domino'); S.names = d.names; S.screen = 'lobby'; S.view = null; render(); }
-    else if (d.t === 'state') { setGame(d.game || 'domino'); var pv = S.view; S.view = d; handleFx(d, pv); S.screen = 'game'; S.sel = null; S.dsel = null; S.uwild = null; S.xsel = null; S.xpromo = null; render(); }
+    else if (d.t === 'state') { setGame(d.game || 'domino'); var pv = S.view; S.qPlaced = false; S.qCue = null; S.qRemote = null; S.view = d; handleFx(d, pv); S.screen = 'game'; S.sel = null; S.dsel = null; S.uwild = null; S.xsel = null; S.xpromo = null; render(); }
+    else if (d.t === 'qaim') S.qRemote = d;
     else if (d.t === 'err') fail(d.m);
   }
   function send(d) {
@@ -1845,7 +2344,7 @@
   function cleanup() {
     S.tok = (S.tok || 0) + 1; S.room = false;
     (S.players || []).forEach(function (pl) { if (pl.conn instanceof RelayConn) try { pl.conn.close(); } catch (e) {} });
-    var p = S.peer; S.peer = null; S.conn = null; G = null; D = null; U = null; X = null; S.view = null; S.players = []; S.names = [];
+    var p = S.peer; S.peer = null; S.conn = null; G = null; D = null; U = null; X = null; Q = null; S.qAnim = null; S.view = null; S.players = []; S.names = [];
     S.code = ''; S.sel = null; S.dsel = null; S.uwild = null; S.local = false; S.isHost = false; S.offline = false; S.room = false; S.joined = false;
     clearTimeout(S.botT); S.botT = null; S.lastFx = 0; S.anim = null; clearInterval(S.hbT);
     if (S.relayEnd) { try { S.relayEnd(); } catch (e) {} S.relayEnd = null; }
@@ -1903,7 +2402,7 @@
     else if (S.screen === 'localnames') h = localNamesH();
     else if (S.screen === 'wait') h = '<div class="card"><p>' + esc(S.msg) + '</p></div>';
     else if (S.screen === 'lobby') h = lobbyH();
-    else h = S.game === 'domino' ? domH() : S.game === 'damas' ? dmH() : S.game === 'xadrez' ? xH() : unoH();
+    else h = S.game === 'domino' ? domH() : S.game === 'damas' ? dmH() : S.game === 'xadrez' ? xH() : S.game === 'sinuca' ? qH() : unoH();
     mainEl.innerHTML = h;
     mainEl.scrollTop = sc;
     if (g.solo && S.hint) solMarkHint();
@@ -1946,7 +2445,9 @@
       var g = el.getAttribute('data-g'); if (g === S.game) return;
       if (inRoom() && !confirm('Sair da sala atual para abrir ' + GAMES[g].name + '?')) return;
       if (inRoom()) cleanup();
-      setGame(g); S.screen = 'menu'; S.err = ''; S.ps = null; render(); return;
+      setGame(g); S.screen = 'menu'; S.err = ''; S.ps = null;
+      if (g === 'sinuca' && !MINI && GEO.w < 760 && innerWidth > 800) { GEO.w = Math.min(920, innerWidth - 20); GEO.h = Math.max(GEO.h, Math.min(620, innerHeight - 20)); GEO.x = Math.max(0, Math.min(GEO.x, innerWidth - GEO.w)); place(); saveGeo(); }
+      render(); return;
     }
     if (a === 'x') {
       if (inRoom() && S.screen === 'game' && !confirm('Fechar e sair da partida?')) return;
@@ -1983,7 +2484,7 @@
       store('dominoBR.ln2', n2);
       cleanup(); S.isHost = true; S.local = true;
       S.players = [{ name: n1 }, { name: n2 }];
-      if (S.game === 'xadrez') xNew(); else dmNew();
+      if (S.game === 'xadrez') xNew(); else if (S.game === 'sinuca') qNew(); else dmNew();
     }
     else if (a === 'rank') { S.screen = 'rank'; render(); }
     else if (a === 'rankback') { S.screen = 'menu'; render(); }
@@ -1992,6 +2493,7 @@
         var all = rankLoad(); Object.keys(all).forEach(function (k) { if (all[k].g === S.game) delete all[k]; }); rankSave(all); render();
       }
     }
+    else if (a === 'qfine') { S.qAng = (S.qAng || 0) + (+el.getAttribute('data-d')) * 0.0035; qSendAim(true); }
     else if (a === 'xoffer') send({ t: 'offer' });
     else if (a === 'xdrawok') send({ t: 'offerans', ok: true });
     else if (a === 'xdrawno') send({ t: 'offerans', ok: false });

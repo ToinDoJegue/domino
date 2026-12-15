@@ -7,6 +7,7 @@ Bookmarklet que abre uma janela flutuante (mover, redimensionar, minimizar) com 
 | Dominó | 2 a 4 | online, código de sala |
 | Damas (regras brasileiras) | 2 | online ou no mesmo computador |
 | Xadrez | 2 | online ou no mesmo computador |
+| Sinuca (bola 8, mira assistida) | 2 | online, no mesmo computador ou contra a máquina |
 | Uno | 2 a 6 | online, código de sala |
 | Paciência (Klondike) | 1 | sozinho, com desfazer |
 
