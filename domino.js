@@ -1004,21 +1004,81 @@
     ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
     ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
   }
-  function qBall(ctx, n, x, y, alpha) {
-    var r = QR;
-    ctx.save(); ctx.globalAlpha = alpha == null ? 1 : alpha;
-    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(x + 5, y + 7, r, r * 0.85, 0, 0, 7); ctx.fill();
-    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.closePath();
-    ctx.fillStyle = n > 8 ? '#f6f3ea' : qColor(n); ctx.fill();
-    if (n > 8) { ctx.save(); ctx.clip(); ctx.fillStyle = qColor(n); ctx.fillRect(x - r, y - r * 0.56, 2 * r, r * 1.12); ctx.restore(); }
-    if (n > 0) {
-      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, r * 0.47, 0, 7); ctx.fill();
-      ctx.fillStyle = '#111'; ctx.font = 'bold ' + Math.round(r * (n > 9 ? 0.52 : 0.62)) + 'px system-ui,sans-serif';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(n), x, y + 1);
+  /* bola em 3D: cada bola tem uma orientação (matriz 3x3) que gira conforme ela rola */
+  var QORI = {}, QBC = {}, QLIGHT = (function () { var l = [-0.45, -0.55, 0.7], m = Math.sqrt(l[0] * l[0] + l[1] * l[1] + l[2] * l[2]); return [l[0] / m, l[1] / m, l[2] / m]; })();
+  var QH3 = (function () { var h = [QLIGHT[0], QLIGHT[1], QLIGHT[2] + 1], m = Math.sqrt(h[0] * h[0] + h[1] * h[1] + h[2] * h[2]); return [h[0] / m, h[1] / m, h[2] / m]; })();
+  function qRGB(n) { var c = n === 0 ? '#f8f8f2' : qColor(n); return [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]; }
+  function qRotMul(M, ax, ay, ang) {
+    var c = Math.cos(ang), s = Math.sin(ang), t = 1 - c;
+    var R = [t * ax * ax + c, t * ax * ay, s * ay, t * ax * ay, t * ay * ay + c, -s * ax, -s * ay, s * ax, c];
+    var o = new Array(9);
+    for (var i = 0; i < 3; i++) for (var j = 0; j < 3; j++) o[i * 3 + j] = R[i * 3] * M[j] + R[i * 3 + 1] * M[3 + j] + R[i * 3 + 2] * M[6 + j];
+    return o;
+  }
+  function qOri(n) {
+    if (!QORI[n]) {
+      var M = [1, 0, 0, 0, 1, 0, 0, 0, 1], a = Math.random() * 6.28;
+      M = qRotMul(M, 0, 0, 0); /* identidade */
+      var cz = Math.cos(a), sz = Math.sin(a); M = [cz, -sz, 0, sz, cz, 0, 0, 0, 1];
+      var t = Math.random() * 6.28; M = qRotMul(M, Math.cos(t), Math.sin(t), Math.random() * 0.5);
+      QORI[n] = M;
     }
-    var gr = ctx.createRadialGradient(x - r * 0.4, y - r * 0.45, r * 0.05, x, y, r * 1.05);
-    gr.addColorStop(0, 'rgba(255,255,255,.75)'); gr.addColorStop(0.25, 'rgba(255,255,255,.12)'); gr.addColorStop(1, 'rgba(0,0,0,.28)');
-    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+    return QORI[n];
+  }
+  function qRoll(n, dx, dy) {
+    var s = Math.sqrt(dx * dx + dy * dy); if (s < 1e-6) return;
+    var M = qRotMul(qOri(n), -dy / s, dx / s, s / QR);
+    /* reortonormaliza para não acumular erro */
+    var c0 = [M[0], M[3], M[6]], c1 = [M[1], M[4], M[7]], l0 = Math.sqrt(c0[0] * c0[0] + c0[1] * c0[1] + c0[2] * c0[2]);
+    c0 = [c0[0] / l0, c0[1] / l0, c0[2] / l0];
+    var d = c0[0] * c1[0] + c0[1] * c1[1] + c0[2] * c1[2]; c1 = [c1[0] - d * c0[0], c1[1] - d * c0[1], c1[2] - d * c0[2]];
+    var l1 = Math.sqrt(c1[0] * c1[0] + c1[1] * c1[1] + c1[2] * c1[2]); c1 = [c1[0] / l1, c1[1] / l1, c1[2] / l1];
+    var c2 = [c0[1] * c1[2] - c0[2] * c1[1], c0[2] * c1[0] - c0[0] * c1[2], c0[0] * c1[1] - c0[1] * c1[0]];
+    QORI[n] = [c0[0], c1[0], c2[0], c0[1], c1[1], c2[1], c0[2], c1[2], c2[2]];
+  }
+  /* desenha a esfera pixel a pixel (cor, faixa, círculos dos números, luz e brilho) num canvas pequeno */
+  function qBallImg(n, px) {
+    var M = qOri(n), key = px + '|' + M.map(function (v) { return v.toFixed(3); }).join(',');
+    var e = QBC[n] || (QBC[n] = { cv: document.createElement('canvas'), key: '' });
+    if (e.key === key) return e.cv;
+    e.key = key;
+    var S2 = px, cv = e.cv; if (cv.width !== S2) { cv.width = S2; cv.height = S2; }
+    var g = cv.getContext('2d'), img = g.createImageData(S2, S2), D = img.data, col = qRGB(n), stripe = n > 8, i, j;
+    for (j = 0; j < S2; j++) for (i = 0; i < S2; i++) {
+      var nx = (i + 0.5) / S2 * 2 - 1, ny = (j + 0.5) / S2 * 2 - 1, d2 = nx * nx + ny * ny, k = (j * S2 + i) * 4;
+      if (d2 >= 1) { D[k + 3] = 0; continue; }
+      var nz = Math.sqrt(1 - d2);
+      var ux = M[0] * nx + M[3] * ny + M[6] * nz, uz = M[2] * nx + M[5] * ny + M[8] * nz;
+      var r = col[0], gg = col[1], b = col[2];
+      if (n !== 0 && (n === 8 || n < 8 || Math.abs(ux) < 0.55)) { /* cor da bola */ } else if (n !== 0) { r = 246; gg = 243; b = 234; }
+      if (n > 0 && Math.abs(uz) > 0.87) { r = 250; gg = 250; b = 246; }
+      var lam = Math.max(0, nx * QLIGHT[0] + ny * QLIGHT[1] + nz * QLIGHT[2]), sh = 0.32 + 0.78 * lam;
+      var sp = Math.pow(Math.max(0, nx * QH3[0] + ny * QH3[1] + nz * QH3[2]), 60) * 230;
+      var edge = Math.min(1, (1 - Math.sqrt(d2)) * S2 / 2);
+      D[k] = Math.min(255, r * sh + sp); D[k + 1] = Math.min(255, gg * sh + sp); D[k + 2] = Math.min(255, b * sh + sp); D[k + 3] = 255 * edge;
+    }
+    g.putImageData(img, 0, 0);
+    /* números nos dois polos, com perspectiva (projeção do plano tangente) */
+    if (n > 0) {
+      [[0, 0, 1, 1], [0, 0, -1, -1]].forEach(function (pl) {
+        var sgn = pl[3], pz = M[8] * sgn; if (pz < 0.2) return;
+        var cx = (M[2] * sgn + 1) * S2 / 2, cy = (M[5] * sgn + 1) * S2 / 2;
+        var e1x = M[0] * sgn, e1y = M[3] * sgn, e2x = M[1], e2y = M[4], sc = S2 / 2;
+        g.save(); g.beginPath(); g.arc(S2 / 2, S2 / 2, S2 / 2 - 0.5, 0, 7); g.clip();
+        g.setTransform(e1x * sc, e1y * sc, e2x * sc, e2y * sc, cx, cy);
+        g.fillStyle = 'rgba(17,17,17,' + Math.min(1, (pz - 0.2) * 3) + ')';
+        g.font = 'bold ' + (n > 9 ? 0.5 : 0.6) + 'px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText(String(n), 0, 0.04);
+        g.restore();
+      });
+    }
+    return cv;
+  }
+  function qBall(ctx, n, x, y, alpha) {
+    var r = QR, m = ctx.getTransform ? ctx.getTransform().a : 1, px = Math.max(8, Math.min(160, Math.round(2 * r * m)));
+    ctx.save(); ctx.globalAlpha = alpha == null ? 1 : alpha;
+    ctx.fillStyle = 'rgba(0,0,0,.33)'; ctx.beginPath(); ctx.ellipse(x + 5, y + 7, r, r * 0.85, 0, 0, 7); ctx.fill();
+    ctx.drawImage(qBallImg(n, px), x - r, y - r, 2 * r, 2 * r);
     ctx.restore();
   }
   function qTable(ctx) {
@@ -1104,10 +1164,13 @@
     ctx.setTransform(sc, 0, 0, sc, QRAIL * sc, QRAIL * sc);
     qTable(ctx);
     var B = qBallsOf(v), placing = qPlacing(), c = qCuePos(B);
-    B.forEach(function (b) {
+    var AN = S.qAnim, al = AN && AN.prev ? AN.alpha || 0 : 1;
+    B.forEach(function (b, i) {
       if (b.in) return;
       if (b.n === 0 && v.bih && S.qCue && !S.qAnim && v.my) return;
-      qBall(ctx, b.n, b.x, b.y);
+      var x = b.x, y = b.y;
+      if (AN && AN.prev && AN.prev[i]) { x = AN.prev[i][0] + (b.x - AN.prev[i][0]) * al; y = AN.prev[i][1] + (b.y - AN.prev[i][1]) * al; }
+      qBall(ctx, b.n, x, y);
     });
     if (!S.qAnim && !v.over && v.my && v.bih && S.qCue) {
       var okp = qValidCue(B, S.qCue.x, S.qCue.y, v.kitchen);
@@ -1130,8 +1193,12 @@
   function qPlaySnd(list) {
     var n = 0;
     list.forEach(function (e) {
-      if (n > 4) return; n++;
-      if (e[0] === 'ball') knock(0, 3300, 0.03, Math.min(1, e[1] / 22) * 0.7 + 0.05, 6, 1100);
+      if (n > 5) return; n++;
+      if (e[0] === 'ball') {
+        var vol = Math.max(0.12, Math.min(1, e[1] / 14));
+        knock(0, 2600, 0.035, vol * 0.9, 2.5, 1700);
+        tone(0, 2400 + Math.random() * 500, 0.05, vol * 0.18, 'sine');
+      }
       else if (e[0] === 'rail') knock(0, 420, 0.07, Math.min(1, e[1] / 25) * 0.5 + 0.05, 2, 110);
       else { knock(0, 260, 0.14, 0.7, 1.5, 80); knock(0.06, 700, 0.06, 0.3, 3, 160); }
     });
@@ -1148,9 +1215,20 @@
     qChargeTick();
     var A = S.qAnim;
     if (A) {
-      for (var k = 0; k < 2; k++) if (!qStep(A.B, A.ev)) { S.qAnim = null; break; }
+      var now = performance.now();
+      if (A.last == null) { A.last = now; A.acc = 0; A.prev = A.B.map(function (b) { return [b.x, b.y]; }); }
+      A.acc += Math.min(0.1, (now - A.last) / 1000) * 120; A.last = now;
+      var steps = 0, moving = true;
+      while (A.acc >= 1 && steps < 12) {
+        A.prev = A.B.map(function (b) { return [b.x, b.y]; });
+        moving = qStep(A.B, A.ev);
+        A.B.forEach(function (b, i) { if (!b.in) qRoll(b.n, b.x - A.prev[i][0], b.y - A.prev[i][1]); });
+        A.acc -= 1; steps++;
+        if (!moving) break;
+      }
+      A.alpha = Math.min(1, A.acc);
       if (A.ev.snd.length) { qPlaySnd(A.ev.snd); A.ev.snd = []; }
-      if (!S.qAnim) { qDraw(); qAnimEnd(); return; }
+      if (!moving) { S.qAnim = null; qDraw(); qAnimEnd(); return; }
     }
     qDraw();
   }
