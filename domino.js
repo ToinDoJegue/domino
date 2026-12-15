@@ -79,14 +79,36 @@
     '.cd.sel{outline:3px solid #f2c14e;outline-offset:-2px}.sol .cd{touch-action:none}' +
     '.sbar{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin-top:12px;font-size:13px}.sbar button{padding:6px 10px;font-size:13px}' +
     /* uno */
-    '.uc{width:46px;height:68px;border-radius:8px;border:3px solid #fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6);box-shadow:0 2px 4px rgba(0,0,0,.4);flex:none;user-select:none}' +
-    '.uc.r{background:#e53935}.uc.y{background:#f9c80e}.uc.g{background:#43a047}.uc.b{background:#1e88e5}' +
-    '.uc.w{background:conic-gradient(#e53935 0 25%,#f9c80e 0 50%,#43a047 0 75%,#1e88e5 0)}' +
-    '.uc.lg{width:66px;height:96px;font-size:28px}.uc.back{background:#222;color:#f2c14e;font-size:12px;text-align:center;line-height:1.3}' +
-    '.uh{display:flex;gap:5px;flex-wrap:wrap;justify-content:center;padding:6px}' +
-    '.uh .uc{opacity:.5;transition:transform .12s}.uh .uc.ok{opacity:1;cursor:pointer}.uh .uc.ok:hover{transform:translateY(-6px)}' +
-    '.utab{display:flex;gap:18px;align-items:center;justify-content:center;padding:10px 16px;background:rgba(0,0,0,.15);border-radius:14px}' +
-    '.utab .uc.back.ok{cursor:pointer;box-shadow:0 0 0 3px #f2c14e}' +
+    '.uc{--uw:54px;width:var(--uw);height:calc(var(--uw) * 1.5);border-radius:calc(var(--uw) * .14);position:relative;flex:none;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,.35);user-select:none}' +
+    '.uc::before{content:"";position:absolute;inset:calc(var(--uw) * .07);border:2px solid rgba(255,255,255,.88);border-radius:calc(var(--uw) * .09);pointer-events:none}' +
+    '.uc .m{font-size:calc(var(--uw) * .62);line-height:1;letter-spacing:-.04em}.uc .m svg{width:calc(var(--uw) * .6);height:calc(var(--uw) * .6);display:block}' +
+    '.uc .m.u{text-decoration:underline;text-decoration-thickness:calc(var(--uw) * .05);text-underline-offset:calc(var(--uw) * .06)}' +
+    '.uc .m.sm{position:absolute;bottom:20%;font-size:calc(var(--uw) * .27)}' +
+    '.uc .ci{position:absolute;font-size:calc(var(--uw) * .22);line-height:1}.uc .ci svg{width:calc(var(--uw) * .24);height:calc(var(--uw) * .24);display:block}' +
+    '.uc .c1{left:calc(var(--uw) * .15);top:calc(var(--uw) * .14)}.uc .c2{right:calc(var(--uw) * .15);bottom:calc(var(--uw) * .14);transform:rotate(180deg)}' +
+    '.uc.r{background:#e2453c}.uc.y{background:#f0b400}.uc.g{background:#2b9d57}.uc.b{background:#2c7be0}.uc.w,.uc.back{background:#1e1f25}' +
+    '.ugrid{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--uw) * .05);width:calc(var(--uw) * .46);height:calc(var(--uw) * .46)}' +
+    '.ugrid i{border-radius:calc(var(--uw) * .06)}.ugrid .r{background:#e2453c}.ugrid .y{background:#f0b400}.ugrid .g{background:#2b9d57}.ugrid .b{background:#2c7be0}' +
+    '.uc.back .bk{width:46%;aspect-ratio:1;border-radius:50%;background:conic-gradient(#e2453c 0 25%,#f0b400 0 50%,#2b9d57 0 75%,#2c7be0 0);box-shadow:inset 0 0 0 calc(var(--uw) * .09) #1e1f25,0 0 0 2px rgba(255,255,255,.85)}' +
+    '.uc.back em{position:absolute;bottom:8%;font-style:normal;font-size:11px;opacity:.8}' +
+    '.utable{position:relative;width:100%;max-width:640px;aspect-ratio:1.55;min-height:250px;flex:none}' +
+    '.felt{position:absolute;inset:15% 13%;border-radius:50%;background:radial-gradient(ellipse at 50% 40%,#2f9461,#155033);box-shadow:inset 0 0 0 5px rgba(255,255,255,.07),0 8px 24px rgba(0,0,0,.35)}' +
+    '.dirarrow{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:clamp(80px,22vmin,170px);opacity:.09;pointer-events:none}' +
+    '.seat{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;background:rgba(0,0,0,.38);padding:4px 9px;border-radius:10px;border:2px solid transparent;white-space:nowrap;transition:border-color .4s,box-shadow .4s;z-index:2}' +
+    '.seat.on{border-color:#f2c14e;box-shadow:0 0 16px rgba(242,193,78,.75);animation:seatp 1.4s ease-in-out infinite}@keyframes seatp{50%{box-shadow:0 0 4px rgba(242,193,78,.4)}}' +
+    '.seat small{opacity:.8;font-size:11px}.seat em{color:#f2c14e;font-style:normal;font-weight:700}' +
+    '.fan{display:flex;height:19px;padding-left:8px}.mb{width:13px;height:19px;border-radius:3px;background:#1e1f25;border:1px solid rgba(255,255,255,.7);margin-left:-8px;display:block}' +
+    '.sact{position:absolute;top:-20px;background:#f2c14e;color:#2a2000;font-size:11px;font-weight:700;border-radius:8px;padding:1px 7px;animation:sact 2.2s ease forwards}.seat.me .sact{top:auto;bottom:-20px}' +
+    '@keyframes sact{0%{opacity:0;transform:translateY(6px)}12%,75%{opacity:1;transform:none}100%{opacity:0}}' +
+    '.ucenter{position:absolute;left:50%;top:48%;transform:translate(-50%,-50%);display:flex;gap:22px;align-items:center;z-index:1}' +
+    '.ucenter .uc{--uw:60px}.uc.deck{cursor:default}.uc.deck.ok{cursor:pointer;box-shadow:0 0 0 3px #f2c14e,0 0 18px rgba(242,193,78,.6)}' +
+    '.upile{position:relative;width:60px;height:90px}.upile .uc{position:absolute;left:0;top:0}' +
+    '.ucolor{position:absolute;left:50%;top:70%;transform:translateX(-50%);font-size:12px;background:rgba(0,0,0,.3);border-radius:10px;padding:2px 9px;z-index:1}' +
+    '.uc.fly{position:absolute;--uw:46px;z-index:8;pointer-events:none}' +
+    '.uh{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;padding:14px 6px 6px}.uh.tight{gap:0}.uh.tight .uc+.uc{margin-left:-12px}' +
+    '.uh .uc{filter:brightness(.6) saturate(.7);transition:transform .15s,filter .2s}.uh:not(.my) .uc{filter:none}' +
+    '.uh .uc.ok{filter:none;cursor:pointer}.uh .uc.ok:hover{transform:translateY(-12px);z-index:3}' +
+    '.ov.late{animation:ovin .4s 1s both}@keyframes ovin{from{opacity:0}}' +
     '.cc{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-2px;border:2px solid #fff;margin-left:4px}' +
     '.cpick button{width:56px;height:56px;border-radius:50%;border:3px solid #fff;padding:0}';
 
@@ -230,9 +252,9 @@
     ping: function () { tone(0, 1175, 0.18, 0.07, 'sine'); tone(0.09, 1568, 0.22, 0.06, 'sine'); },
     check: function () { tone(0.08, 880, 0.12, 0.09, 'triangle'); tone(0.2, 880, 0.18, 0.08, 'triangle'); },
     uno: function () { tone(0, 660, 0.12, 0.12, 'square'); tone(0.12, 990, 0.2, 0.12, 'square'); },
-    penalty: function () { tone(0.05, 300, 0.35, 0.12, 'sawtooth', 120); },
-    attack: function () { tone(0.08, 520, 0.25, 0.08, 'triangle', 260); },
-    reverse: function () { tone(0.06, 500, 0.1, 0.07, 'triangle', 800); tone(0.16, 800, 0.1, 0.07, 'triangle', 500); },
+    penalty: function (dt) { tone((dt || 0) + 0.05, 300, 0.35, 0.12, 'sawtooth', 120); },
+    attack: function (dt) { tone((dt || 0) + 0.08, 520, 0.25, 0.08, 'triangle', 260); },
+    reverse: function (dt) { dt = dt || 0; tone(dt + 0.06, 500, 0.1, 0.07, 'triangle', 800); tone(dt + 0.16, 800, 0.1, 0.07, 'triangle', 500); },
     win: function () { [523, 659, 784, 1047].forEach(function (f, i) { tone(0.15 + i * 0.12, f, 0.35, 0.09, 'triangle'); }); },
     lose: function () { [392, 330, 262].forEach(function (f, i) { tone(0.15 + i * 0.15, f, 0.35, 0.08, 'triangle'); }); },
     draw2: function () { tone(0.15, 523, 0.3, 0.07, 'triangle'); tone(0.3, 523, 0.3, 0.07, 'triangle'); },
@@ -265,10 +287,11 @@
     } else if (g === 'domino') sfx(f.k === 'draw' ? 'draw' : 'tile');
     else if (g === 'uno') {
       if (f.k === 'play') {
-        sfx('card');
-        if (x.v === 'D2' || x.v === 'W4' || x.v === 'S') sfx('attack');
-        if (x.v === 'R') sfx('reverse');
-        if (x.penalty) sfx('penalty');
+        swish(0.05, 0.5, 0.45, 2600, 900); knock(0.66, 2800, 0.04, 0.5, 5, 420);
+        if (x.v === 'D2' || x.v === 'W4' || x.v === 'S') sfx('attack', 0.7);
+        if (x.v === 'R') sfx('reverse', 0.7);
+        if (x.penalty) sfx('penalty', 0.7);
+        if (x.victim != null) for (var q = 0; q < x.n; q++) swish(0.8 + q * 0.17, 0.25, 0.3, 1500, 3000);
       } else if (f.k === 'draw') sfx('draw');
       else if (f.k === 'uno') sfx('uno');
       else if (f.k === 'pass') swish(0, 0.08, 0.2, 2000, 1500);
@@ -311,13 +334,7 @@
     } else if (g === 'domino' && f.k === 'play') {
       var bd = mainEl.querySelector('.board'), t = bd && (x.side === 'L' ? bd.firstElementChild : bd.lastElementChild);
       if (t) t.animate([{ transform: 'scale(1.7) translateY(-10px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 280, easing: 'ease-out' });
-    } else if (g === 'uno' && f.k === 'play') {
-      var top = mainEl.querySelectorAll('.utab .uc.lg')[1];
-      if (top) top.animate([{ transform: 'translateY(60px) rotate(-25deg) scale(1.25)', opacity: 0.2 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'ease-out' });
-    } else if (g === 'uno' && f.k === 'draw' && S.view && x.who === S.view.you) {
-      var cs = mainEl.querySelectorAll('.uh .uc'), lc = cs[cs.length - 1];
-      if (lc) lc.animate([{ transform: 'translateY(-60px) scale(.7)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'ease-out' });
-    }
+    } else if (g === 'uno') unoAnim(f);
   }
 
   /* =====================================================================
@@ -787,7 +804,7 @@
   function unoAct(i, d) {
     if (!U || U.over || U.turn !== i) return;
     var h = U.hands[i], nm = S.players[i].name, n = S.players.length, top = U.pile[U.pile.length - 1];
-    if (d.t === 'uno') { if (h.length <= 2) { U.uno[i] = true; U.log = nm + ' gritou UNO!'; fx('uno'); broadcast(); } return; }
+    if (d.t === 'uno') { if (h.length <= 2) { U.uno[i] = true; U.log = nm + ' gritou UNO!'; fx('uno', { who: i }); broadcast(); } return; }
     if (d.t === 'draw') {
       if (U.drew) return;
       var c = unoDraw(); if (c) h.push(c);
@@ -797,7 +814,7 @@
       fx('draw', { who: i });
       broadcast(); return;
     }
-    if (d.t === 'pass') { if (!U.drew) return; U.log = nm + ' passou'; unoNext(1); fx('pass'); broadcast(); return; }
+    if (d.t === 'pass') { if (!U.drew) return; U.log = nm + ' passou'; unoNext(1); fx('pass', { who: i }); broadcast(); return; }
     if (d.t !== 'play') return;
     var k = -1; h.forEach(function (c, x) { if (c.id === d.id) k = x; });
     if (k < 0) return;
@@ -812,12 +829,12 @@
     if (!h.length) {
       var pts = U.hands.reduce(function (s, hh, x) { return x === i ? s : s + unoPts(hh); }, 0);
       U.scores[i] += pts; U.over = { winner: i, pts: pts };
-      fx('play', { v: card.v }); broadcast(); return;
+      fx('play', { v: card.v, who: i }); broadcast(); return;
     }
     var pen = h.length === 1 && !U.uno[i];
     if (pen) { unoGive(i, 2); U.log += ' — esqueceu de gritar UNO! +2'; }
-    fx('play', { v: card.v, penalty: pen });
     var step = 1, nx = function () { return ((i + U.dir) % n + n) % n; };
+    fx('play', { v: card.v, who: i, penalty: pen, victim: card.v === 'D2' || card.v === 'W4' ? nx() : null, n: card.v === 'W4' ? 4 : 2 });
     if (card.v === 'S') step = 2;
     else if (card.v === 'R') { U.dir *= -1; if (n === 2) step = 2; }
     else if (card.v === 'D2') { unoGive(nx(), 2); step = 2; }
@@ -829,26 +846,48 @@
     return { t: 'state', game: 'uno', you: i, my: !U.over && U.turn === i, names: pnames(),
       counts: U.hands.map(function (h) { return h.length; }), scores: U.scores, top: U.pile[U.pile.length - 1],
       color: U.color, dir: U.dir, turn: U.turn, hand: U.hands[i], drew: U.drew, drawnId: U.drawnId, deck: U.deck.length,
-      said: U.uno[i], log: U.log, over: U.over, fx: FX };
+      said: U.uno[i], log: U.log, over: U.over, fx: FX, pile: U.pile.slice(-4) };
   }
-  function ucard(c, cls, attrs) {
-    var l = { S: '⊘', R: '⇄', D2: '+2', W: '★', W4: '+4' }[c.v] || c.v;
-    return '<div class="uc ' + c.c + (cls ? ' ' + cls : '') + '"' + (attrs || '') + '>' + l + '</div>';
+  var USVG = {
+    S: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.6"/><line x1="6.6" y1="17.4" x2="17.4" y2="6.6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>',
+    R: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h14l-4-4M20 15H6l4 4"/></svg>'
+  };
+  function ucMark(c) { return USVG[c.v] || (c.v === 'D2' ? '+2' : c.v === 'W4' ? '+4' : c.v === 'W' ? '' : c.v); }
+  function ucCorner(c) { return c.v === 'W' ? '✦' : ucMark(c); }
+  function ucard(c, cls, attrs, style) {
+    var center = c.c === 'w'
+      ? '<span class="ugrid"><i class="r"></i><i class="y"></i><i class="g"></i><i class="b"></i></span>' + (c.v === 'W4' ? '<b class="m sm">+4</b>' : '')
+      : '<b class="m' + (c.v === '6' || c.v === '9' ? ' u' : '') + '">' + ucMark(c) + '</b>';
+    return '<div class="uc ' + c.c + (cls ? ' ' + cls : '') + '"' + (attrs || '') + (style ? ' style="' + style + '"' : '') + '>' +
+      '<span class="ci c1">' + ucCorner(c) + '</span>' + center + '<span class="ci c2">' + ucCorner(c) + '</span></div>';
   }
+  function uback(cls, attrs, inner) { return '<div class="uc back' + (cls ? ' ' + cls : '') + '"' + (attrs || '') + '><span class="bk"></span>' + (inner || '') + '</div>'; }
+  function urot(c) { var r = ((c.id * 37) % 29) - 14, x = ((c.id * 13) % 9) - 4, y = ((c.id * 7) % 7) - 3; return 'rotate(' + r + 'deg) translate(' + x + 'px,' + y + 'px)'; }
+  var UACT = { play: 'jogou', draw: 'comprou', pass: 'passou', uno: 'UNO!' };
   function unoH() {
-    var v = S.view, my = v.my;
-    var h = '<div class="pls">' + v.names.map(function (n, i) {
-      return '<div class="pl' + (i === v.turn && !v.over ? ' on' : '') + '">' + esc(n) + (i === v.you ? ' (você)' : '') +
-        '<small>' + v.counts[i] + (v.counts[i] === 1 ? ' carta' : ' cartas') + ' · ' + v.scores[i] + ' pts</small></div>';
-    }).join('') + '</div>';
-    h += '<div class="utab"><div class="uc back lg' + (my && !v.drew ? ' ok' : '') + '" data-a="udraw" title="Comprar">UNO<br>' + v.deck + '</div>' +
-      ucard(v.top, 'lg') + '<div class="mut">Cor: <b style="color:' + UHEX[v.color] + '">' + UCN[v.color] + '</b><span class="cc" style="background:' + UHEX[v.color] + '"></span><br>Sentido: ' + (v.dir > 0 ? '↻' : '↺') + '</div></div>';
+    var v = S.view, my = v.my, n = v.names.length;
+    var h = '<div class="utable"><div class="felt"><div class="dirarrow">' + (v.dir > 0 ? '↻' : '↺') + '</div></div>';
+    v.names.forEach(function (nm, i) {
+      var j = (i - v.you + n) % n, ang = (90 + j * 360 / n) * Math.PI / 180;
+      var x = 50 + 38 * Math.cos(ang), y = 50 + 40 * Math.sin(ang), cnt = v.counts[i], fan = '';
+      for (var k = 0; k < Math.min(cnt, 8); k++) fan += '<i class="mb"></i>';
+      var act = v.fx && v.fx.x && v.fx.x.who === i && UACT[v.fx.k] ? '<span class="sact">' + UACT[v.fx.k] + '</span>' : '';
+      h += '<div class="seat' + (i === v.turn && !v.over ? ' on' : '') + (i === v.you ? ' me' : '') + '" data-i="' + i + '" style="left:' + x + '%;top:' + y + '%">' + act +
+        '<b>' + (i === v.you ? 'Você' : esc(nm)) + '</b>' + (i === v.you ? '' : '<span class="fan">' + fan + '</span>') +
+        '<small>' + cnt + (cnt === 1 ? ' carta' : ' cartas') + ' · ' + v.scores[i] + ' pts' + (cnt === 1 ? ' · <em>UNO!</em>' : '') + '</small></div>';
+    });
+    var pile = (v.pile || [v.top]).map(function (c, k, a) {
+      return ucard(c, k === a.length - 1 && c.c === 'w' ? 'wsel' : '', '', 'transform:' + urot(c) + (k === a.length - 1 && c.c === 'w' ? ';box-shadow:0 0 0 4px ' + UHEX[v.color] + ',0 4px 10px rgba(0,0,0,.4)' : ''));
+    }).join('');
+    h += '<div class="ucenter">' + uback('deck' + (my && !v.drew ? ' ok' : ''), ' data-a="udraw" title="Comprar"', '<em>' + v.deck + '</em>') +
+      '<div class="upile">' + pile + '</div></div>' +
+      '<div class="ucolor"><span class="cc" style="background:' + UHEX[v.color] + '"></span>' + UCN[v.color] + '</div></div>';
     h += '<div class="st">' + esc(v.log) + ' · ' + (v.over ? 'Fim da rodada' : my ? '<b>Sua vez!</b>' + (v.drew ? ' Jogue a carta comprada ou passe.' : '') : 'Vez de ' + esc(v.names[v.turn])) + '</div>';
     var btns = '';
     if (my && v.hand.length === 2) btns += '<button data-a="uuno" class="' + (v.said ? '' : 'pri') + '">' + (v.said ? 'UNO! ✓' : 'Gritar UNO!') + '</button>';
     if (my && v.drew) btns += '<button data-a="upass">Passar</button>';
     if (btns) h += '<div class="row">' + btns + '</div>';
-    h += '<div class="uh">' + v.hand.map(function (c) {
+    h += '<div class="uh' + (v.hand.length > 8 ? ' tight' : '') + (my ? ' my' : '') + '">' + v.hand.map(function (c) {
       var ok = my && unoOk(c, v.top, v.color) && (!v.drew || c.id === v.drawnId);
       return ucard(c, ok ? 'ok' : '', ' data-a="ucard" data-id="' + c.id + '"');
     }).join('') + '</div>';
@@ -857,9 +896,54 @@
         return '<button data-a="ucol" data-c="' + c + '" style="background:' + UHEX[c] + '" title="' + UCN[c] + '"></button>';
       }).join('') + '</div><button data-a="ucancel">Cancelar</button></div></div>';
     }
-    if (v.over) h += '<div class="ov"><div class="card"><h2>' + esc(v.names[v.over.winner]) + ' venceu a rodada! +' + v.over.pts + ' pts</h2>' +
+    if (v.over) h += '<div class="ov late"><div class="card"><h2>' + esc(v.names[v.over.winner]) + ' venceu a rodada! +' + v.over.pts + ' pts</h2>' +
       '<p class="mut">' + v.names.map(function (n, i) { return esc(n) + ': ' + v.scores[i]; }).join(' · ') + '</p>' + nextBtn('Próxima rodada') + '</div></div>';
     return h;
+  }
+  function unoAnim(f) {
+    var tbl = mainEl.querySelector('.utable'); if (!tbl || !S.view) return;
+    var x = f.x || {}, you = S.view.you;
+    function seat(i) { return i === you ? (mainEl.querySelector('.uh') || tbl.querySelector('.seat.me')) : tbl.querySelector('.seat[data-i="' + i + '"]'); }
+    function mid(el) { var r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+    var deck = tbl.querySelector('.uc.deck');
+    function fly(toEl, n, delay) {
+      if (!deck || !toEl) return;
+      var tr = tbl.getBoundingClientRect(), a = mid(deck), b = mid(toEl);
+      for (var k = 0; k < n; k++) {
+        var w = document.createElement('div');
+        w.innerHTML = uback('fly'); var el = w.firstChild;
+        el.style.left = (a.x - tr.left) + 'px'; el.style.top = (a.y - tr.top) + 'px';
+        tbl.appendChild(el);
+        var an = el.animate([
+          { transform: 'translate(-50%,-50%) rotate(0deg) scale(1)', opacity: 1 },
+          { transform: 'translate(calc(-50% + ' + (b.x - a.x) + 'px),calc(-50% + ' + (b.y - a.y) + 'px)) rotate(' + (k % 2 ? 25 : -25) + 'deg) scale(.45)', opacity: 0.2 }
+        ], { duration: 700, delay: delay + k * 170, easing: 'cubic-bezier(.4,.1,.3,1)', fill: 'both' });
+        an.onfinish = (function (e) { return function () { e.remove(); }; })(el);
+      }
+    }
+    if (f.k === 'play') {
+      var top = tbl.querySelector('.upile .uc:last-child'), from = seat(x.who);
+      if (top && from) {
+        var a = mid(from), b = mid(top), rot = top.style.transform || '', dx = a.x - b.x, dy = a.y - b.y;
+        top.style.zIndex = 9;
+        top.animate([
+          { transform: 'translate(' + dx + 'px,' + dy + 'px) rotate(' + (dx > 0 ? 140 : -140) + 'deg) scale(.5)', opacity: 0.5, offset: 0 },
+          { transform: 'translate(' + dx * 0.12 + 'px,' + (dy * 0.12 - 26) + 'px) ' + rot + ' scale(1.3)', opacity: 1, offset: 0.72 },
+          { transform: rot + ' scale(.96)', offset: 0.9 },
+          { transform: rot + ' scale(1)', offset: 1 }
+        ], { duration: 900, easing: 'cubic-bezier(.3,.7,.4,1)' });
+      }
+      if (x.victim != null) fly(seat(x.victim), x.n, 750);
+      if (x.penalty) fly(seat(x.who), 2, 750);
+    } else if (f.k === 'draw') {
+      fly(seat(x.who), 1, 0);
+      if (x.who === you) {
+        var cs = mainEl.querySelectorAll('.uh .uc'), lc = cs[cs.length - 1];
+        if (lc) lc.animate([{ transform: 'translateY(-50px) scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 500, delay: 450, easing: 'ease-out', fill: 'backwards' });
+      }
+    } else if (f.k === 'start') {
+      S.view.names.forEach(function (nm, i) { fly(seat(i), 3, i * 120); });
+    }
   }
 
   /* =====================================================================
@@ -882,7 +966,7 @@
     clearTimeout(S.botT); S.botT = null;
     if (!S.isHost) return;
     var t = curTurn();
-    if (t != null && S.players[t] && S.players[t].bot) S.botT = setTimeout(botTick, (S.game === 'xadrez' || S.game === 'damas' ? 1000 : 700) + Math.random() * 500);
+    if (t != null && S.players[t] && S.players[t].bot) S.botT = setTimeout(botTick, (S.game === 'uno' ? 1700 : S.game === 'xadrez' || S.game === 'damas' ? 1000 : 700) + Math.random() * 500);
   }
   function botTick() {
     S.botT = null;
