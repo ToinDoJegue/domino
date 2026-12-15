@@ -120,6 +120,7 @@
     '.ucenter .uc{--uw:60px}.uc.deck{cursor:default}.uc.deck.ok{cursor:pointer;box-shadow:0 0 0 3px #f2c14e,0 0 18px rgba(242,193,78,.6)}' +
     '.upile{position:relative;width:60px;height:90px}.upile .uc{position:absolute;left:0;top:0}' +
     '.ucolor{position:absolute;left:50%;top:70%;transform:translateX(-50%);font-size:12px;background:rgba(0,0,0,.3);border-radius:10px;padding:2px 9px;z-index:1}' +
+    '.qtogg{display:flex;gap:7px;align-items:center;cursor:pointer;font-size:13px}.qtogg input{width:auto;margin:0;accent-color:#f2c14e}' +
     '.urules{display:flex;flex-direction:column;gap:5px;background:rgba(0,0,0,.2);border-radius:10px;padding:8px 10px;font-size:13px}.urules label{display:flex;gap:7px;align-items:flex-start;cursor:pointer}.urules input{width:auto;margin:2px 0 0;accent-color:#f2c14e}' +
     '.upend{background:#e2453c;color:#fff;border-radius:10px;padding:5px 12px;font-weight:700;font-size:13px}.uh .uc.usel{transform:translateY(-16px);box-shadow:0 0 0 3px #f2c14e,0 6px 12px rgba(0,0,0,.4)}' +
     '.uc.fly{position:absolute;--uw:46px;z-index:8;pointer-events:none}' +
@@ -157,7 +158,7 @@
   } catch (e) {}
   if (!GAMES[savedGame]) savedGame = 'domino';
   var S = { game: savedGame, screen: 'menu', err: '', msg: '', code: '', name: saved, jc: '', isHost: false, local: false,
-    ready: !!window.Peer, peer: null, conn: null, players: [], names: [], view: null, sel: null, dsel: null, uwild: null, ps: null, xsel: null, xpromo: null, offline: false, botT: null, level: savedLevel, ln1: '', ln2: savedLn2 || '', qAng: Math.PI, qPow: 0, urules: (function () { try { return JSON.parse(lsGet('dominoBR.urules') || '{}') || {}; } catch (e) { return {}; } })(), qMode: ({ hold: 1, key: 1, drag: 1, bar: 1 })[lsGet('dominoBR.qmode')] ? lsGet('dominoBR.qmode') : 'hold' };
+    ready: !!window.Peer, peer: null, conn: null, players: [], names: [], view: null, sel: null, dsel: null, uwild: null, ps: null, xsel: null, xpromo: null, offline: false, botT: null, level: savedLevel, ln1: '', ln2: savedLn2 || '', qAng: Math.PI, qPow: 0, qGuide: lsGet('dominoBR.qguide') !== '0', urules: (function () { try { return JSON.parse(lsGet('dominoBR.urules') || '{}') || {}; } catch (e) { return {}; } })(), qMode: ({ hold: 1, key: 1, drag: 1, bar: 1 })[lsGet('dominoBR.qmode')] ? lsGet('dominoBR.qmode') : 'hold' };
   var G = null, D = null, U = null, P = null, X = null;
 
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
@@ -919,7 +920,7 @@
   function qTurnIdx() { return Q.turn; }
   function qNew() {
     var br = Q ? 1 - Q.breaker : 0;
-    Q = { balls: qRack(), turn: br, breaker: br, groups: [null, null], open: true, bih: true, kitchen: true, broke: false,
+    Q = { balls: qRack(), turn: br, breaker: br, groups: [null, null], open: true, bih: true, kitchen: true, broke: false, guide: S.qGuide !== false,
       over: null, steps: 0, log: S.players[br].name + ' abre o jogo' };
     fx('start');
     broadcast();
@@ -999,7 +1000,7 @@
   function qView(i) {
     var my = !Q.over && Q.turn === i;
     return { t: 'state', game: 'sinuca', you: i, my: my, names: pnames(), balls: Q.balls.map(function (b) { return [b.n, b.x, b.y, b.in ? 1 : 0]; }),
-      turn: Q.turn, groups: Q.groups, open: Q.open, bih: Q.bih, kitchen: Q.kitchen, over: Q.over, log: Q.log, local: S.local, fx: FX,
+      guide: Q.guide !== false, turn: Q.turn, groups: Q.groups, open: Q.open, bih: Q.bih, kitchen: Q.kitchen, over: Q.over, log: Q.log, local: S.local, fx: FX,
       bots: S.players.map(function (p) { return !!p.bot; }), lv: S.level };
   }
 
@@ -1186,11 +1187,11 @@
       var me = v.local ? v.turn : v.you, g = v.groups[me];
       var left = g ? B.filter(function (b) { return !b.in && qGrp(b.n) === g; }).length : 0;
       var okFn = function (n) { var brk = !B.some(function (b) { return b.in && b.n !== 0; }) && v.bih && v.kitchen; if (brk) return true; return g ? (left > 0 ? qGrp(n) === g : n === 8) : n !== 8; };
-      qAimDraw(ctx, B, c, S.qAng, true, okFn);
+      if (v.guide !== false) qAimDraw(ctx, B, c, S.qAng, true, okFn);
       qStick(ctx, c, S.qAng, S.qPow || 0);
     } else if (!S.qAnim && !v.over && !v.my && S.qRemote && isFinite(S.qRemote.a)) {
       var rc = { x: isFinite(S.qRemote.cx) ? S.qRemote.cx : B[0].x, y: isFinite(S.qRemote.cy) ? S.qRemote.cy : B[0].y };
-      qAimDraw(ctx, B, rc, S.qRemote.a, false);
+      if (v.guide !== false) qAimDraw(ctx, B, rc, S.qRemote.a, false);
       qStick(ctx, rc, S.qRemote.a, S.qRemote.p || 0);
     }
   }
@@ -1259,7 +1260,7 @@
     h += '<div class="st">' + esc(v.log) + ' · ' + (v.over ? 'Fim de jogo' : v.my ? '<b>' + (v.local ? 'Vez de ' + esc(v.names[ti]) : 'Sua vez!') + '</b>' : 'Vez de ' + esc(v.names[ti])) + '</div>';
     if (v.my && !v.over) h += '<p class="mut" style="margin:0;text-align:center">' + (v.bih && !S.qPlaced
       ? 'Bola na mão: clique na mesa para posicionar a branca' + (v.kitchen ? ' (na faixa clara, à esquerda)' : '') + '.'
-      : QHINT[S.qMode] + ' Setas ← → ajustam a mira, Esc cancela.' + (S.qMode !== 'bar' ? ' No celular, escolha “Barra lateral”.' : '')) + '</p>';
+      : (v.guide === false ? 'Partida sem guia de mira. ' : '') + QHINT[S.qMode] + ' Setas ← → ajustam a mira, Esc cancela.' + (S.qMode !== 'bar' ? ' No celular, escolha “Barra lateral”.' : '')) + '</p>';
     if (!v.over) h += '<div class="qmodes"><span class="mut">Como dar a força:</span>' + QMODES.map(function (m) {
       return '<label class="qm' + (S.qMode === m[0] ? ' on' : '') + '"><input type="radio" name="qmode" data-a="qmode" value="' + m[0] + '"' + (S.qMode === m[0] ? ' checked' : '') + '> ' + m[1] + '</label>';
     }).join('') + '</div>';
@@ -2265,6 +2266,7 @@
     return '<div class="card"><h2>' + GAMES[S.game].icon + ' Jogar a dois neste computador</h2>' +
       '<label class="mut">' + (S.game === 'sinuca' ? 'Jogador 1 (abre o jogo)' : '<span class="dot" style="background:#f7f2e8"></span>Brancas') + '</label><input id="ln1" maxlength="14" value="' + esc(S.ln1) + '">' +
       '<label class="mut">' + (S.game === 'sinuca' ? 'Jogador 2' : '<span class="dot" style="background:#2a2a2a"></span>Pretas') + '</label><input id="ln2" maxlength="14" value="' + esc(S.ln2) + '">' +
+      (S.game === 'sinuca' ? '<div class="urules">' + qGuideBox(true) + '</div>' : '') +
       '<p class="mut">Os nomes servem para o ranking de confrontos.</p>' +
       '<div class="row"><button data-a="lnback">Voltar</button><button data-a="localgo" class="pri">Começar</button></div></div>';
   }
@@ -2302,7 +2304,7 @@
     S.names = pnames();
     S.players.forEach(function (p, i) {
       if (i === 0 || !p.conn) return;
-      try { p.conn.send({ t: 'lobby', names: S.names, code: S.code, game: S.game, rules: S.urules }); } catch (e) {}
+      try { p.conn.send({ t: 'lobby', names: S.names, code: S.code, game: S.game, rules: S.urules, qguide: S.qGuide !== false }); } catch (e) {}
     });
     S.screen = 'lobby'; S.view = null; render();
   }
@@ -2545,7 +2547,7 @@
   function setGame(g) { if (GAMES[g] && S.game !== g) { S.game = g; store('dominoBR.game', g); } }
   function clientRecv(d) {
     if (!d || typeof d !== 'object') return;
-    if (d.t === 'lobby') { setGame(d.game || 'domino'); S.names = d.names; if (d.rules) S.urules = d.rules; S.screen = 'lobby'; S.view = null; render(); }
+    if (d.t === 'lobby') { setGame(d.game || 'domino'); S.names = d.names; if (d.rules) S.urules = d.rules; if (d.qguide != null) S.qGuideRoom = d.qguide; S.screen = 'lobby'; S.view = null; render(); }
     else if (d.t === 'state') { setGame(d.game || 'domino'); var pv = S.view; S.qPlaced = false; S.qCue = null; S.qRemote = null; S.qCharge = null; S.view = d; handleFx(d, pv); S.screen = 'game'; S.sel = null; S.dsel = null; S.uwild = null; S.usel = null; S.useven = null; S.xsel = null; S.xpromo = null; render(); }
     else if (d.t === 'qaim') S.qRemote = d;
     else if (d.t === 'err') fail(d.m);
@@ -2582,10 +2584,16 @@
       (S.err ? '<p class="err">' + esc(S.err) + '</p>' : '') +
       '<div class="row" style="justify-content:space-between"><button data-a="diag" style="padding:5px 10px;font-size:12px">🔧 Testar conexão</button><span class="mut">versão ' + VERSION + '</span></div></div>';
   }
+  function qGuideBox(editable) {
+    var on = S.isHost || S.screen === 'localnames' ? S.qGuide !== false : S.qGuideRoom !== false;
+    return '<label class="qtogg"><input type="checkbox" data-a="qguide"' + (on ? ' checked' : '') + (editable ? '' : ' disabled') + '> Mostrar o guia de mira <span class="mut">(linha tracejada da tacada)</span></label>' +
+      (editable ? '' : '<span class="mut">Quem criou a sala escolhe.</span>');
+  }
   function lobbyH() {
     var n = S.names.length, g = GAMES[S.game], hasBot = S.isHost && S.players.some(function (p) { return p.bot; });
     return '<div class="card">' + (S.offline ? '<h2>' + g.icon + ' ' + g.name + ' contra a máquina</h2>'
       : '<div class="mut" style="text-align:center">Sala de ' + g.name + ' — código</div><div class="big">' + esc(S.code) + '</div><button data-a="copy">Copiar convite</button>') +
+      (S.game === 'sinuca' ? '<div class="urules">' + qGuideBox(S.isHost) + '</div>' : '') +
       (S.game === 'uno' ? '<div class="urules"><b>Regras da casa</b>' + URULES.map(function (r) {
         return '<label><input type="checkbox" data-a="urule" data-k="' + r[0] + '"' + (S.urules && S.urules[r[0]] ? ' checked' : '') + (S.isHost ? '' : ' disabled') + '> ' + r[1] + '</label>';
       }).join('') + (S.isHost ? '' : '<span class="mut">Quem criou a sala escolhe as regras.</span>') + '</div>' : '') +
@@ -2796,6 +2804,10 @@
     else if (a === 'uplaysel' && S.usel && S.usel.length) { var us = S.usel; S.usel = null; unoPlay(us); }
     else if (a === 'uselx') { S.usel = null; render(); }
     else if (a === 'useven' && S.useven) { var sv = S.useven; S.useven = null; send({ t: 'play', ids: sv.ids, color: sv.color, target: +el.getAttribute('data-i') }); }
+    else if (a === 'qguide') {
+      if (S.screen === 'localnames' || (S.isHost && !inGame())) { S.qGuide = el.checked; store('dominoBR.qguide', S.qGuide ? '1' : '0'); if (S.screen === 'lobby') broadcastLobby(); else render(); }
+      else e.preventDefault();
+    }
     else if (a === 'urule') {
       if (S.isHost && !inGame()) { S.urules = S.urules || {}; S.urules[el.getAttribute('data-k')] = el.checked; store('dominoBR.urules', JSON.stringify(S.urules)); broadcastLobby(); }
       else { e.preventDefault(); }
