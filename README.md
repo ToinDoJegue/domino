@@ -20,7 +20,7 @@ A conexão online é direta entre os navegadores (PeerJS/WebRTC); quem cria a sa
 Crie um favorito e cole isto no campo de URL:
 
 ```
-javascript:(function(){var P='https://toindojegue.github.io/domino/jogar.html',d=document;if(location.origin==='null'||location.protocol==='about:'){location.href=P;return}var A=function(){window.open(P,'jogosBR','width=1000,height=720')};var L=function(v){var s=d.createElement('script');s.src='https://cdn.jsdelivr.net/gh/ToinDoJegue/domino@'+v+'/domino.min.js';s.onerror=A;(d.head||d.documentElement).appendChild(s)};try{fetch('https://api.github.com/repos/ToinDoJegue/domino/commits/main').then(function(r){return r.json()}).then(function(j){L(j.sha||'main')},function(){L('main')})}catch(e){A()}})()
+javascript:(function(){var P='https://toindojegue.github.io/domino/jogar.html',d=document,C='https://cdn.jsdelivr.net/gh/ToinDoJegue/domino@';if(location.origin==='null'||location.protocol==='about:'){location.href=P;return}var A=function(){window.open(P,'jogosBR','width=1000,height=720')};var T=function(u){if(!u.length)return A();var s=d.createElement('script');s.src=u[0];s.onerror=function(){s.remove();T(u.slice(1))};(d.head||d.documentElement).appendChild(s)};var L=function(v){T([C+v+'/domino.min.js',C+v+'/domino.js',C+'main/domino.min.js'])};try{fetch('https://api.github.com/repos/ToinDoJegue/domino/commits/main').then(function(r){return r.json()}).then(function(j){L(j.sha||'main')},function(){L('main')})}catch(e){L('main')}})()
 ```
 
 Ou abra o `index.html` e arraste o botão para a barra de favoritos.
