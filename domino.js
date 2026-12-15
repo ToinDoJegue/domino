@@ -1,7 +1,11 @@
 /* Jogos entre amigos: Dominó, Damas, Xadrez, Uno (online, por código de sala) e Paciência (solo). */
 (function () {
   if (window.__dominoBR && window.__dominoBR.v >= 3) { window.__dominoBR.show(); return; }
-  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.15';
+  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.15b';
+  /* armazenamento: usa o do navegador; onde ele é bloqueado (ex.: aba about:blank), guarda na memória da aba */
+  var MEM = window.__jogosMem = window.__jogosMem || {};
+  function lsGet(k) { try { var v = lsGet(k); if (v != null) return v; } catch (e) {} return Object.prototype.hasOwnProperty.call(MEM, k) ? MEM[k] : null; }
+  function lsOk() { try { localStorage.setItem('dominoBR.t', '1'); return localStorage.getItem('dominoBR.t') === '1'; } catch (e) { return false; } }
   var PEERJS = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
 
   var GAMES = {
@@ -63,6 +67,9 @@
     '.xp.w{color:#fff;text-shadow:0 0 2px #000,0 0 1px #000,0 1px 2px #000}.xp.b{color:#161616;text-shadow:0 0 2px rgba(255,255,255,.7)}' +
     '.lb{position:absolute;font-style:normal;font-size:calc(var(--bs) / 42);opacity:.75;color:#3b2a1a;line-height:1}.lr{left:2px;top:2px}.lf{right:2px;bottom:2px}' +
     '.xpb{width:60px;height:60px;padding:0;background:#8d5b32}.xpb .xp{font-size:40px}' +
+    '.offer{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;background:rgba(0,0,0,.3);border:2px solid #f2c14e;border-radius:10px;padding:6px 10px}.offer button{padding:5px 12px}' +
+    'table.rk{border-collapse:collapse;font-size:14px;width:100%}.rk th,.rk td{padding:4px 6px;text-align:center}.rk td:nth-child(2),.rk th:nth-child(2){text-align:left}.rk tr+tr{border-top:1px solid rgba(255,255,255,.12)}' +
+    '.rkc{background:rgba(0,0,0,.2);border-radius:8px;padding:6px 10px}' +
     '.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px;border:1px solid #777}' +
     /* paciência */
     '.sol{width:calc(var(--cw) * 7 + 36px)}.srow,.tab{display:flex;gap:6px}.tab{margin-top:12px;align-items:flex-start}' +
@@ -114,7 +121,7 @@
 
   var hostEl = document.createElement('div');
   var GEO = null;
-  try { GEO = JSON.parse(localStorage.getItem('dominoBR.geo') || 'null'); } catch (e) {}
+  try { GEO = JSON.parse(lsGet('dominoBR.geo') || 'null'); } catch (e) {}
   if (!GEO) GEO = { w: Math.min(560, innerWidth - 20), h: Math.min(500, innerHeight - 20) };
   if (GEO.x == null) { GEO.x = Math.max(10, innerWidth - GEO.w - 20); GEO.y = 20; }
   var MINI = false;
@@ -131,19 +138,20 @@
 
   var saved = '', savedGame = 'domino', sideOpen = true, savedLevel = 'medio';
   try {
-    saved = localStorage.getItem('dominoBR.name') || '';
-    savedGame = localStorage.getItem('dominoBR.game') || 'domino';
-    sideOpen = localStorage.getItem('dominoBR.side') !== '0';
-    savedLevel = localStorage.getItem('dominoBR.level') || 'medio';
+    saved = lsGet('dominoBR.name') || '';
+    savedGame = lsGet('dominoBR.game') || 'domino';
+    sideOpen = lsGet('dominoBR.side') !== '0';
+    savedLevel = lsGet('dominoBR.level') || 'medio';
+    var savedLn2 = lsGet('dominoBR.ln2') || '';
   } catch (e) {}
   if (!GAMES[savedGame]) savedGame = 'domino';
   var S = { game: savedGame, screen: 'menu', err: '', msg: '', code: '', name: saved, jc: '', isHost: false, local: false,
-    ready: !!window.Peer, peer: null, conn: null, players: [], names: [], view: null, sel: null, dsel: null, uwild: null, ps: null, xsel: null, xpromo: null, offline: false, botT: null, level: savedLevel };
+    ready: !!window.Peer, peer: null, conn: null, players: [], names: [], view: null, sel: null, dsel: null, uwild: null, ps: null, xsel: null, xpromo: null, offline: false, botT: null, level: savedLevel, ln1: '', ln2: savedLn2 || '' };
   var G = null, D = null, U = null, P = null, X = null;
 
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
   function clean(s) { return String(s || '').replace(/[<>&"']/g, '').trim().slice(0, 14) || 'Jogador'; }
-  function store(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function store(k, v) { MEM[k] = v; try { localStorage.setItem(k, v); } catch (e) {} }
   function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), x = a[i]; a[i] = a[j]; a[j] = x; } return a; }
   function pnames() { return S.players.map(function (p) { return p.bot ? p.name + ' 🤖' : p.name; }); }
 
@@ -192,7 +200,7 @@
      SONS (sintetizados com Web Audio, sem arquivos) e ANIMAÇÕES
      ===================================================================== */
   var AC = null, NB = null, MUTE = false;
-  try { MUTE = localStorage.getItem('dominoBR.mute') === '1'; } catch (e) {}
+  try { MUTE = lsGet('dominoBR.mute') === '1'; } catch (e) {}
   function ac() {
     if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } }
     if (AC.state === 'suspended') try { AC.resume(); } catch (e) {}
@@ -296,6 +304,9 @@
       else if (f.k === 'uno') sfx('uno');
       else if (f.k === 'pass') swish(0, 0.08, 0.2, 2000, 1500);
     }
+    if (g === 'xadrez' && f.k === 'offer') sfx('ping');
+    if (g === 'xadrez' && f.k === 'decline') sfx('nope');
+    if (v.over && f.k !== 'start') rankRecord(v);
     if (f.k === 'resign' || (v.over && f.k !== 'start')) overSound(v);
     else if (v.my && !v.local && !(prev && prev.my && prev.game === v.game) && f.k !== 'start') sfx('ping', 0.35);
     else if (v.my && !v.local && f.k === 'start') sfx('ping', 0.3);
@@ -566,7 +577,8 @@
   function dmView(i) {
     var ti = dmTurnIdx(), my = !D.over && ti === i;
     return { t: 'state', game: 'damas', you: i, my: my, names: pnames(), white: D.white, b: D.b, turn: D.turn,
-      moves: my ? dmMoves(D.b, D.turn) : [], last: D.last, over: D.over, log: D.log, local: S.local, fx: FX };
+      moves: my ? dmMoves(D.b, D.turn) : [], last: D.last, over: D.over, log: D.log, local: S.local, fx: FX,
+      bots: S.players.map(function (p) { return !!p.bot; }), lv: S.level };
   }
   function dmH() {
     var v = S.view, flip = !v.local && v.you !== v.white, ti = v.turn === 'w' ? v.white : 1 - v.white;
@@ -580,7 +592,7 @@
       var w = i === v.white;
       return '<div class="pl' + (i === ti && !v.over ? ' on' : '') + '"><span><span class="dot" style="background:' + (w ? '#f7f2e8' : '#2a2a2a') + '"></span>' +
         esc(v.names[i]) + (!v.local && i === v.you ? ' (você)' : '') + '</span><small>' + (w ? 'Brancas' : 'Pretas') + '</small></div>';
-    }).join('') + '</div>';
+    }).join('') + '</div>' + rankBar(v);
     h += '<div class="db">';
     for (var R = 0; R < 8; R++) for (var C = 0; C < 8; C++) {
       var r = flip ? 7 - R : R, c = flip ? 7 - C : C, s = r * 8 + c, p = v.b[s], dark = (r + c) % 2 === 1;
@@ -593,7 +605,7 @@
     else {
       var o = v.over, t = o.winner == null ? 'Empate! (20 lances seguidos só de damas, sem captura)'
         : esc(v.names[o.winner]) + ' venceu!' + (o.why === 'desistiu' ? ' (o adversário desistiu)' : '');
-      h += '<div class="ov"><div class="card"><h2>' + t + '</h2><p class="mut">Na revanche as cores se invertem.</p>' + nextBtn('Revanche') + '</div></div>';
+      h += '<div class="ov"><div class="card"><h2>' + t + '</h2>' + (rankLineV(v) ? '<p>🏆 ' + esc(rankLineV(v)) + '</p>' : '') + '<p class="mut">Na revanche as cores se invertem.</p>' + nextBtn('Revanche') + '</div></div>';
     }
     return h;
   }
@@ -686,7 +698,7 @@
   function xNew() {
     var wi = X ? 1 - X.white : 0;
     X = { b: xInit(), cs: { wK: true, wQ: true, bK: true, bQ: true }, ep: null, turn: 'w', white: wi, half: 0, reps: {},
-      last: null, over: null, check: false, log: 'Brancas começam' };
+      last: null, over: null, check: false, log: 'Brancas começam', offer: null, noOffer: null };
     X.reps[xKey()] = 1;
     fx('start');
     broadcast();
@@ -699,10 +711,24 @@
       X.over = { winner: 1 - loser, why: 'desistiu' }; X.log = nm[loser] + ' desistiu';
       fx('resign'); broadcast(); return;
     }
+    if (d.t === 'offer' && !X.over) {
+      var who = S.local ? xTurnIdx() : i;
+      if (X.offer != null || X.noOffer === who) return;
+      X.offer = who; X.log = nm[who] + ' propôs empate';
+      fx('offer', { who: who }); broadcast(); return;
+    }
+    if (d.t === 'offerans' && !X.over && X.offer != null) {
+      var resp = S.local ? 1 - X.offer : i;
+      if (resp === X.offer) return;
+      if (d.ok) { X.over = { winner: null, why: 'acordo entre os jogadores' }; X.log = nm[resp] + ' aceitou o empate'; fx('drawok', { who: resp }); }
+      else { X.noOffer = X.offer; X.offer = null; X.log = nm[resp] + ' recusou o empate'; fx('decline', { who: resp }); }
+      broadcast(); return;
+    }
     if (d.t !== 'move' || X.over || xTurnIdx() !== i) return;
     var m = null, col = X.turn, opp = col === 'w' ? 'b' : 'w';
     xLegal(X, col).forEach(function (x) { if (!m && x.f === d.f && x.t === d.to && (!x.pr || x.pr === (d.pr || 'Q'))) m = x; });
     if (!m) return;
+    X.offer = null; if (X.noOffer === i) X.noOffer = null;
     var piece = X.b[m.f][1], capS = m.ep ? (m.f >> 3) * 8 + (m.t & 7) : m.t, capP = X.b[capS], n = xApply(X, m);
     var rk = m.cs ? (m.cs === 'K' ? [m.f + 3, m.f + 1] : [m.f - 4, m.f - 1]) : null;
     fx('move', { f: m.f, t: m.t, cap: capP ? { s: capS, p: capP } : null, rook: rk });
@@ -723,7 +749,8 @@
   function xView(i) {
     var ti = xTurnIdx(), my = !X.over && ti === i;
     return { t: 'state', game: 'xadrez', you: i, my: my, names: pnames(), white: X.white, b: X.b, turn: X.turn,
-      moves: my ? xLegal(X, X.turn) : [], last: X.last, over: X.over, log: X.log, check: X.check, local: S.local, fx: FX };
+      moves: my ? xLegal(X, X.turn) : [], last: X.last, over: X.over, log: X.log, check: X.check, local: S.local, fx: FX,
+      offer: X.offer, noOffer: X.noOffer, bots: S.players.map(function (p) { return !!p.bot; }), lv: S.level };
   }
   function xH() {
     var v = S.view, flip = !v.local && v.you !== v.white, ti = v.turn === 'w' ? v.white : 1 - v.white;
@@ -735,7 +762,7 @@
       var w = i === v.white;
       return '<div class="pl' + (i === ti && !v.over ? ' on' : '') + '"><span><span class="dot" style="background:' + (w ? '#f7f2e8' : '#2a2a2a') + '"></span>' +
         esc(v.names[i]) + (!v.local && i === v.you ? ' (você)' : '') + '</span><small>' + (w ? 'Brancas' : 'Pretas') + '</small></div>';
-    }).join('') + '</div><div class="db">';
+    }).join('') + '</div>' + rankBar(v) + '<div class="db">';
     for (var R = 0; R < 8; R++) for (var C = 0; C < 8; C++) {
       var r = flip ? 7 - R : R, c = flip ? 7 - C : C, s = r * 8 + c, p = v.b[s];
       var cls = 'sq ' + ((r + c) % 2 ? 'dk' : 'lt') + (last[s] ? ' lm' : '') + (starts[s] ? ' mv' : '') + (S.xsel === s ? ' xs' : '') + (targets[s] ? ' tg' : '') + (s === kchk ? ' ck' : '');
@@ -745,7 +772,14 @@
     }
     h += '</div><div class="st">' + esc(v.log) + ' · ' + (v.over ? 'Fim de jogo' : v.my ? '<b>' + (v.local ? 'Vez de ' + esc(v.names[ti]) : 'Sua vez!') + '</b>' + (v.check ? ' — você está em xeque!' : '') : 'Vez de ' + esc(v.names[ti]) + (v.check ? ' (em xeque)' : '')) + '</div>' +
       (S.xmsg && v.my ? '<div class="err" style="text-align:center;max-width:var(--bs)">' + esc(S.xmsg) + '</div>' : '');
-    if (!v.over) h += '<button data-a="resign">Desistir</button>';
+    if (!v.over) {
+      var me = v.local ? ti : v.you;
+      h += '<div class="row">';
+      if (v.offer != null && (v.local || v.offer !== v.you)) h += '<div class="offer">🤝 <b>' + esc(v.names[v.offer]) + '</b> propõe empate.<button data-a="xdrawok" class="pri">Aceitar</button><button data-a="xdrawno">Recusar</button></div>';
+      else if (v.offer != null) h += '<span class="mut">🤝 Empate proposto — aguardando resposta…</span>';
+      else h += '<button data-a="xoffer"' + (v.noOffer === me ? ' disabled title="Faça um lance antes de propor de novo"' : '') + '>🤝 Propor empate</button>';
+      h += '<button data-a="resign">Desistir</button></div>';
+    }
     if (S.xpromo) {
       var mc = v.turn;
       h += '<div class="ov"><div class="card"><h2>Promover para</h2><div class="row">' + ['Q', 'R', 'B', 'N'].map(function (k) {
@@ -753,9 +787,9 @@
       }).join('') + '</div><button data-a="xcancel">Cancelar</button></div></div>';
     }
     if (v.over) {
-      var o = v.over, t = o.winner == null ? 'Empate — ' + o.why
+      var o = v.over, t = o.winner == null ? (o.why === 'acordo entre os jogadores' ? 'Empate combinado 🤝' : 'Empate — ' + o.why)
         : esc(v.names[o.winner]) + ' venceu' + (o.why === 'mate' ? ' por xeque-mate!' : ' — o adversário desistiu');
-      h += '<div class="ov"><div class="card"><h2>' + t + '</h2><p class="mut">Na revanche as cores se invertem.</p>' + nextBtn('Revanche') + '</div></div>';
+      h += '<div class="ov"><div class="card"><h2>' + t + '</h2>' + (rankLineV(v) ? '<p>🏆 ' + esc(rankLineV(v)) + '</p>' : '') + '<p class="mut">Na revanche as cores se invertem.</p>' + nextBtn('Revanche') + '</div></div>';
     }
     return h;
   }
@@ -967,6 +1001,15 @@
   function botSchedule() {
     clearTimeout(S.botT); S.botT = null;
     if (!S.isHost) return;
+    if (S.game === 'xadrez' && X && !X.over && X.offer != null && S.players[1 - X.offer] && S.players[1 - X.offer].bot) {
+      S.botT = setTimeout(function () {
+        S.botT = null;
+        if (!X || X.over || X.offer == null) return;
+        var bi = 1 - X.offer, e = xEval({ b: X.b, turn: bi === X.white ? 'w' : 'b' });
+        act(bi, { t: 'offerans', ok: e <= (S.level === 'facil' ? 60 : -120) });
+      }, 1400);
+      return;
+    }
     var t = curTurn();
     if (t != null && S.players[t] && S.players[t].bot) S.botT = setTimeout(botTick, (S.game === 'uno' ? 1700 : S.game === 'xadrez' || S.game === 'damas' ? 1000 : 700) + Math.random() * 500);
   }
@@ -1141,7 +1184,7 @@
     S.ps = null; solSave();
   }
   function solLoad() {
-    try { P = JSON.parse(localStorage.getItem('dominoBR.sol') || 'null'); } catch (e) { P = null; }
+    try { P = JSON.parse(lsGet('dominoBR.sol') || 'null'); } catch (e) { P = null; }
     if (!P || !P.tab) solNew(); else P.hist = [];
   }
   function solSave() {
@@ -1443,6 +1486,79 @@
   mainEl.addEventListener('pointerup', udragEnd);
   mainEl.addEventListener('pointercancel', udragEnd);
 
+
+  /* =====================================================================
+     RANKING de confrontos (Damas e Xadrez), salvo neste navegador pelo nome
+     ===================================================================== */
+  var RANK_KEY = 'dominoBR.rank';
+  function rankLoad() { try { return JSON.parse(lsGet(RANK_KEY) || '{}') || {}; } catch (e) { return {}; } }
+  function rankSave(r) { store(RANK_KEY, JSON.stringify(r)); }
+  function rkName(v, i) {
+    var n = String(v.names[i]).replace(/ 🤖$/, '');
+    if (v.bots && v.bots[i]) n = n.replace(/ \d+$/, '') + ' (' + (LEVELS[v.lv] || 'Médio') + ')';
+    return n;
+  }
+  function rkPair(g, a, b) {
+    var ka = a.toLowerCase(), kb = b.toLowerCase();
+    return ka <= kb ? { k: g + '|' + ka + '|' + kb, a: a, b: b, swap: false } : { k: g + '|' + kb + '|' + ka, a: b, b: a, swap: true };
+  }
+  function rankRecord(v) {
+    if (!v.over || (v.game !== 'xadrez' && v.game !== 'damas')) return;
+    var a = rkName(v, 0), b = rkName(v, 1);
+    if (a.toLowerCase() === b.toLowerCase()) return;
+    var p = rkPair(v.game, a, b), r = rankLoad(), e = r[p.k] || { g: v.game, a: p.a, b: p.b, wa: 0, wb: 0, d: 0, h: [] }, res;
+    e.a = p.a; e.b = p.b;
+    var w = v.over.winner;
+    if (w == null) { e.d++; res = 'd'; }
+    else if ((w === 0 ? a : b).toLowerCase() === p.a.toLowerCase()) { e.wa++; res = 'a'; }
+    else { e.wb++; res = 'b'; }
+    e.h.unshift({ t: Date.now(), r: res, why: v.over.why || '' });
+    e.h = e.h.slice(0, 15);
+    r[p.k] = e; rankSave(r);
+  }
+  function rankLine(g, a, b) {
+    var p = rkPair(g, a, b), e = rankLoad()[p.k]; if (!e) return '';
+    var x = p.swap ? [e.wb, e.wa] : [e.wa, e.wb];
+    return a + ' ' + x[0] + ' × ' + x[1] + ' ' + b + (e.d ? ' · ' + e.d + (e.d > 1 ? ' empates' : ' empate') : '');
+  }
+  function rankLineV(v) { return rankLine(v.game, rkName(v, 0), rkName(v, 1)); }
+  function rankBar(v) { var l = rankLineV(v); return l ? '<div class="mut" style="text-align:center">🏆 Retrospecto: ' + esc(l) + '</div>' : ''; }
+  function rankH() {
+    var g = S.game, all = rankLoad(), list = Object.keys(all).map(function (k) { return all[k]; }).filter(function (e) { return e.g === g; });
+    var pl = {};
+    list.forEach(function (e) {
+      [[e.a, e.wa, e.wb], [e.b, e.wb, e.wa]].forEach(function (x) {
+        var k = x[0].toLowerCase(), o = pl[k] || (pl[k] = { n: x[0], v: 0, e: 0, d: 0 });
+        o.v += x[1]; o.d += x[2]; o.e += e.d;
+      });
+    });
+    var tab = Object.keys(pl).map(function (k) { return pl[k]; }).sort(function (a, b) { return (b.v + b.e / 2) - (a.v + a.e / 2) || b.v - a.v; });
+    var dt = function (t) { var d = new Date(t); return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2); };
+    var h = '<div class="card" style="width:min(480px,100%)"><h2>🏆 Ranking — ' + GAMES[g].name + '</h2>';
+    if (!list.length) h += '<p class="mut">Nenhuma partida registrada ainda. Toda partida terminada entre dois nomes diferentes entra aqui.</p>';
+    else {
+      h += '<h3>Classificação</h3><table class="rk"><tr><th></th><th>Jogador</th><th>V</th><th>E</th><th>D</th><th>Pts</th></tr>' + tab.map(function (o, i) {
+        return '<tr><td>' + (i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : (i + 1) + 'º') + '</td><td>' + esc(o.n) + '</td><td>' + o.v + '</td><td>' + o.e + '</td><td>' + o.d + '</td><td><b>' + (o.v + o.e / 2) + '</b></td></tr>';
+      }).join('') + '</table><p class="mut">Vitória vale 1 ponto e empate vale ½.</p><h3>Confrontos</h3>';
+      list.sort(function (a, b) { return (b.h[0] ? b.h[0].t : 0) - (a.h[0] ? a.h[0].t : 0); }).forEach(function (e) {
+        h += '<div class="rkc"><b>' + esc(e.a) + ' ' + e.wa + ' × ' + e.wb + ' ' + esc(e.b) + '</b>' + (e.d ? ' <span class="mut">· ' + e.d + (e.d > 1 ? ' empates' : ' empate') + '</span>' : '') +
+          '<div class="mut">' + e.h.slice(0, 6).map(function (x) {
+            return dt(x.t) + ' ' + (x.r === 'd' ? 'empate' : 'venceu ' + esc(x.r === 'a' ? e.a : e.b));
+          }).join(' · ') + '</div></div>';
+      });
+    }
+    h += (lsOk() ? '<p class="mut">Fica salvo neste navegador. Cada jogador vê o histórico do próprio computador.</p>'
+      : '<p class="err">Esta aba (about:blank) não deixa salvar dados: o histórico some ao fechar a aba. Para guardar de vez, jogue pela página do jogo no GitHub Pages.</p>') +
+      '<div class="row">' + (list.length ? '<button data-a="rankclr">Apagar histórico</button>' : '') + '<button data-a="rankback" class="pri">Voltar</button></div></div>';
+    return h;
+  }
+  function localNamesH() {
+    return '<div class="card"><h2>' + GAMES[S.game].icon + ' Jogar a dois neste computador</h2>' +
+      '<label class="mut"><span class="dot" style="background:#f7f2e8"></span>Brancas</label><input id="ln1" maxlength="14" value="' + esc(S.ln1) + '">' +
+      '<label class="mut"><span class="dot" style="background:#2a2a2a"></span>Pretas</label><input id="ln2" maxlength="14" value="' + esc(S.ln2) + '">' +
+      '<p class="mut">Os nomes servem para o ranking de confrontos.</p>' +
+      '<div class="row"><button data-a="lnback">Voltar</button><button data-a="localgo" class="pri">Começar</button></div></div>';
+  }
 
   /* =====================================================================
      SALA / REDE (genérico)
@@ -1749,7 +1865,7 @@
       '<div class="row"><input id="cd" maxlength="5" placeholder="CÓDIGO" style="text-transform:uppercase;letter-spacing:3px" value="' + esc(S.jc) + '">' +
       '<button data-a="join"' + dis + '>Entrar</button></div>' +
       '<div class="or">ou</div><button data-a="vsbot">🤖 Jogar contra a máquina</button>' +
-      (g.local ? '<button data-a="local">Jogar a dois neste computador</button>' : '') +
+      (g.local ? '<button data-a="local">Jogar a dois neste computador</button><button data-a="rank">🏆 Ranking de confrontos</button>' : '') +
       (S.ready ? '' : '<p class="mut">Carregando conexão…</p>') +
       (S.err ? '<p class="err">' + esc(S.err) + '</p>' : '') +
       '<div class="row" style="justify-content:space-between"><button data-a="diag" style="padding:5px 10px;font-size:12px">🔧 Testar conexão</button><span class="mut">versão ' + VERSION + '</span></div></div>';
@@ -1783,6 +1899,8 @@
     if (g.solo) { if (!P) solLoad(); h = solH(); }
     else if (S.screen === 'menu') h = menuH();
     else if (S.screen === 'diag') h = diagH();
+    else if (S.screen === 'rank') h = rankH();
+    else if (S.screen === 'localnames') h = localNamesH();
     else if (S.screen === 'wait') h = '<div class="card"><p>' + esc(S.msg) + '</p></div>';
     else if (S.screen === 'lobby') h = lobbyH();
     else h = S.game === 'domino' ? domH() : S.game === 'damas' ? dmH() : S.game === 'xadrez' ? xH() : unoH();
@@ -1803,6 +1921,8 @@
   root.addEventListener('input', function (e) {
     if (e.target.id === 'nm') S.name = e.target.value;
     if (e.target.id === 'cd') S.jc = e.target.value.toUpperCase();
+    if (e.target.id === 'ln1') S.ln1 = e.target.value;
+    if (e.target.id === 'ln2') S.ln2 = e.target.value;
   });
   root.addEventListener('keydown', function (e) {
     e.stopPropagation();
@@ -1854,10 +1974,27 @@
     else if (a === 'create') doCreate();
     else if (a === 'join') doJoin();
     else if (a === 'local') {
+      S.ln1 = S.ln1 || clean(S.name); S.screen = 'localnames'; S.err = ''; render();
+    }
+    else if (a === 'lnback') { S.screen = 'menu'; render(); }
+    else if (a === 'localgo') {
+      var n1 = clean(S.ln1 || 'Jogador 1'), n2 = clean(S.ln2 || 'Jogador 2');
+      if (n1.toLowerCase() === n2.toLowerCase()) n2 = n2 + ' 2';
+      store('dominoBR.ln2', n2);
       cleanup(); S.isHost = true; S.local = true;
-      S.players = [{ name: 'Jogador 1' }, { name: 'Jogador 2' }];
+      S.players = [{ name: n1 }, { name: n2 }];
       if (S.game === 'xadrez') xNew(); else dmNew();
     }
+    else if (a === 'rank') { S.screen = 'rank'; render(); }
+    else if (a === 'rankback') { S.screen = 'menu'; render(); }
+    else if (a === 'rankclr') {
+      if (confirm('Apagar todo o histórico de ' + GAMES[S.game].name + ' neste navegador?')) {
+        var all = rankLoad(); Object.keys(all).forEach(function (k) { if (all[k].g === S.game) delete all[k]; }); rankSave(all); render();
+      }
+    }
+    else if (a === 'xoffer') send({ t: 'offer' });
+    else if (a === 'xdrawok') send({ t: 'offerans', ok: true });
+    else if (a === 'xdrawno') send({ t: 'offerans', ok: false });
     else if (a === 'copy') {
       var txt = 'Bora jogar ' + GAMES[S.game].name + '! Abra o favorito dos jogos e entre na sala com o código: ' + S.code;
       var fb = function () { window.prompt('Copie o convite:', txt); };

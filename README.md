@@ -31,3 +31,7 @@ Ou abra o `index.html` e arraste o botão para a barra de favoritos.
 3. Os outros clicam no favorito, digitam o código e entram.
 
 O favorito só carrega o `domino.js` deste repositório via jsDelivr, então qualquer alteração aqui chega pra todo mundo (o favorito sempre pega o último commit da `main`).
+
+## Página do jogo (salva ranking e preferências)
+
+Numa aba `about:blank` o navegador não deixa salvar dados. Para o ranking de confrontos, o nome e a partida de Paciência ficarem salvos, jogue por `jogar.html` no GitHub Pages deste repositório: https://toindojegue.github.io/domino/jogar.html
