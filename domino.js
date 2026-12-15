@@ -73,7 +73,8 @@
     '.rkc{background:rgba(0,0,0,.2);border-radius:8px;padding:6px 10px}' +
     '.qwrap{display:flex;gap:8px;width:100%;max-width:1100px;align-items:stretch;flex:none}' +
     'canvas.pool{flex:1;min-width:0;width:100%;aspect-ratio:2140/1140;touch-action:none;cursor:crosshair;display:block}' +
-    '.qpow{width:34px;flex:none;border-radius:10px;background:rgba(0,0,0,.35);position:relative;overflow:hidden;cursor:ns-resize;touch-action:none;border:2px solid rgba(255,255,255,.2);opacity:.5}.qpow.on{opacity:1;border-color:#f2c14e}' +
+    '.qmodes{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;align-items:center;font-size:13px}.qm{display:flex;gap:5px;align-items:center;background:rgba(0,0,0,.25);border:2px solid transparent;border-radius:8px;padding:4px 9px;cursor:pointer}.qm.on{border-color:#f2c14e;background:rgba(242,193,78,.18)}.qm input{width:auto;margin:0;accent-color:#f2c14e}' +
+    '.qpow{width:34px;flex:none;border-radius:10px;background:rgba(0,0,0,.35);position:relative;overflow:hidden;cursor:default;touch-action:none;border:2px solid rgba(255,255,255,.2);opacity:.5}.qpow.on{opacity:1}.qpow.on.bar{border-color:#f2c14e;cursor:ns-resize}' +
     '.qfill{position:absolute;left:0;right:0;top:0;height:0;background:linear-gradient(#f2c14e,#e2453c)}' +
     '.qpct{position:absolute;left:0;right:0;top:4px;text-align:center;font-size:10px;font-weight:700;color:#fff;text-shadow:0 1px 2px #000}' +
     '.qpow b{position:absolute;left:0;right:0;bottom:6px;text-align:center;font-size:9px;letter-spacing:1px;writing-mode:vertical-rl;margin:auto;opacity:.8}' +
@@ -154,7 +155,7 @@
   } catch (e) {}
   if (!GAMES[savedGame]) savedGame = 'domino';
   var S = { game: savedGame, screen: 'menu', err: '', msg: '', code: '', name: saved, jc: '', isHost: false, local: false,
-    ready: !!window.Peer, peer: null, conn: null, players: [], names: [], view: null, sel: null, dsel: null, uwild: null, ps: null, xsel: null, xpromo: null, offline: false, botT: null, level: savedLevel, ln1: '', ln2: savedLn2 || '', qAng: Math.PI, qPow: 0 };
+    ready: !!window.Peer, peer: null, conn: null, players: [], names: [], view: null, sel: null, dsel: null, uwild: null, ps: null, xsel: null, xpromo: null, offline: false, botT: null, level: savedLevel, ln1: '', ln2: savedLn2 || '', qAng: Math.PI, qPow: 0, qMode: ({ hold: 1, key: 1, drag: 1, bar: 1 })[lsGet('dominoBR.qmode')] ? lsGet('dominoBR.qmode') : 'hold' };
   var G = null, D = null, U = null, P = null, X = null;
 
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
@@ -1158,6 +1159,13 @@
     var c = qColor(n), bg = n > 8 ? 'linear-gradient(#f6f3ea 0 28%,' + c + ' 28% 72%,#f6f3ea 72%)' : c;
     return '<i class="qchip" style="background:' + bg + '" title="' + n + '"></i>';
   }
+  var QMODES = [['hold', 'Segurar o clique'], ['key', 'Barra de espaço'], ['drag', 'Clicar e arrastar para trás'], ['bar', 'Barra lateral']];
+  var QHINT = {
+    hold: 'Mire com o mouse. Segure o clique: a força sobe e desce; solte para tacar.',
+    key: 'Mire com o mouse. Segure a barra de espaço: a força sobe e desce; solte para tacar.',
+    drag: 'Mire com o mouse. Clique e arraste para trás, como um estilingue; solte para tacar.',
+    bar: 'Mire com o mouse (ou o dedo). Puxe a barra de FORÇA para baixo e solte para tacar.'
+  };
   function qH() {
     var v = S.view, ti = v.turn;
     var h = '<div class="pls">' + [0, 1].map(function (i) {
@@ -1165,11 +1173,14 @@
       return '<div class="pl' + (i === ti && !v.over ? ' on' : '') + '"><span>' + esc(v.names[i]) + (!v.local && i === v.you ? ' (você)' : '') + '</span><small>' +
         (g ? (g === 'lisas' ? 'Lisas ' : 'Listradas ') + (left.length ? left.map(qChip).join('') : '· falta a ' + qChip(8)) : 'mesa aberta') + '</small></div>';
     }).join('') + '</div>' + rankBar(v);
-    h += '<div class="qwrap"><canvas class="pool"></canvas><div class="qpow' + (qCanAim() && !qPlacing() ? ' on' : '') + '" title="Puxe para baixo e solte para tacar"><div class="qfill"></div><span class="qpct"></span><b>FORÇA</b></div></div>';
+    h += '<div class="qwrap"><canvas class="pool"></canvas><div class="qpow' + (qCanAim() && !qPlacing() ? ' on' : '') + (S.qMode === 'bar' ? ' bar' : '') + '" title="Puxe para baixo e solte para tacar"><div class="qfill"></div><span class="qpct"></span><b>FORÇA</b></div></div>';
     h += '<div class="st">' + esc(v.log) + ' · ' + (v.over ? 'Fim de jogo' : v.my ? '<b>' + (v.local ? 'Vez de ' + esc(v.names[ti]) : 'Sua vez!') + '</b>' : 'Vez de ' + esc(v.names[ti])) + '</div>';
     if (v.my && !v.over) h += '<p class="mut" style="margin:0;text-align:center">' + (v.bih && !S.qPlaced
       ? 'Bola na mão: clique na mesa para posicionar a branca' + (v.kitchen ? ' (na faixa clara, à esquerda)' : '') + '.'
-      : 'Mire com o mouse. Para tacar: segure o clique (ou a barra de espaço) e solte quando a força estiver boa, ou clique e arraste para trás. Setas ← → ajustam a mira, Esc cancela. No celular: mire com o dedo e puxe a barra de FORÇA.') + '</p>';
+      : QHINT[S.qMode] + ' Setas ← → ajustam a mira, Esc cancela.' + (S.qMode !== 'bar' ? ' No celular, escolha “Barra lateral”.' : '')) + '</p>';
+    if (!v.over) h += '<div class="qmodes"><span class="mut">Como dar a força:</span>' + QMODES.map(function (m) {
+      return '<label class="qm' + (S.qMode === m[0] ? ' on' : '') + '"><input type="radio" name="qmode" data-a="qmode" value="' + m[0] + '"' + (S.qMode === m[0] ? ' checked' : '') + '> ' + m[1] + '</label>';
+    }).join('') + '</div>';
     if (!v.over) h += '<div class="row">' + (v.my ? '<button data-a="qfine" data-d="-1" title="Ajuste fino">↺ ajuste</button><button data-a="qfine" data-d="1" title="Ajuste fino">ajuste ↻</button>' : '') +
       '<button data-a="resign">Desistir</button></div>';
     if (v.over && !S.qAnim) {
@@ -1220,7 +1231,6 @@
     if (c && c.mode === 'bar') { qSetPow(Math.max(0, Math.min(1, (e.clientY - c.top) / c.h))); qSendAim(); return; }
     if (c && (c.mode === 'hold' || c.mode === 'drag')) {
       var dx = e.clientX - c.sx, dy = e.clientY - c.sy;
-      if (c.mode === 'hold' && Math.abs(dx) + Math.abs(dy) > 10) c.mode = 'drag';
       if (c.mode === 'drag') {
         var cv0 = mainEl.querySelector('canvas.pool'), back = -(dx * Math.cos(S.qAng) + dy * Math.sin(S.qAng));
         qSetPow(Math.max(0, Math.min(1, back / ((cv0 ? cv0.clientWidth : 600) * 0.28)))); qSendAim();
@@ -1238,6 +1248,7 @@
     if (S.game !== 'sinuca' || S.screen !== 'game' || e.button !== 0) return;
     var pw = e.target.closest && e.target.closest('.qpow');
     if (pw) {
+      if (S.qMode !== 'bar') return;
       if (!qChargeStart('bar', e)) return;
       var r = pw.getBoundingClientRect(); S.qCharge.top = r.top; S.qCharge.h = r.height;
       try { mainEl.setPointerCapture(e.pointerId); } catch (x) {}
@@ -1255,8 +1266,10 @@
       /* no toque: o dedo mira; a força vem da barra lateral */
       var c = qCuePos(B); S.qAng = Math.atan2(p.y - c.y, p.x - c.x); qSendAim(true); return;
     }
-    /* mouse: a mira já veio do movimento; segurar carrega, arrastar para trás puxa o taco */
-    if (qChargeStart('hold', e)) { try { mainEl.setPointerCapture(e.pointerId); } catch (x) {} e.preventDefault(); }
+    /* mouse: a mira já veio do movimento; o modo escolhido decide o que o clique faz */
+    if (S.qMode === 'hold' || S.qMode === 'drag') {
+      if (qChargeStart(S.qMode, e)) { try { mainEl.setPointerCapture(e.pointerId); } catch (x) {} e.preventDefault(); }
+    } else { var c2 = qCuePos(B); S.qAng = Math.atan2(p.y - c2.y, p.x - c2.x); qSendAim(true); }
   });
   function qPtrUp() { if (S.qCharge && S.qCharge.mode !== 'key') qChargeEnd(true); }
   mainEl.addEventListener('pointerup', qPtrUp);
@@ -1270,7 +1283,7 @@
   }
   function qKeyDown(e) {
     if (!qKeyOk(e)) return;
-    if (e.code === 'Space' || e.key === ' ') {
+    if ((e.code === 'Space' || e.key === ' ') && S.qMode === 'key') {
       e.preventDefault(); e.stopPropagation();
       if (!e.repeat && !S.qCharge) qChargeStart('key');
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -2547,6 +2560,7 @@
         var all = rankLoad(); Object.keys(all).forEach(function (k) { if (all[k].g === S.game) delete all[k]; }); rankSave(all); render();
       }
     }
+    else if (a === 'qmode') { S.qMode = el.value; store('dominoBR.qmode', S.qMode); if (S.qCharge) qChargeEnd(false); render(); }
     else if (a === 'qfine') { S.qAng = (S.qAng || 0) + (+el.getAttribute('data-d')) * 0.0035; qSendAim(true); }
     else if (a === 'xoffer') send({ t: 'offer' });
     else if (a === 'xdrawok') send({ t: 'offerans', ok: true });
