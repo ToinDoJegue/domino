@@ -133,7 +133,7 @@
   try { GEO = JSON.parse(lsGet('dominoBR.geo') || 'null'); } catch (e) {}
   if (!GEO) GEO = { w: Math.min(560, innerWidth - 20), h: Math.min(500, innerHeight - 20) };
   if (GEO.x == null) { GEO.x = Math.max(10, innerWidth - GEO.w - 20); GEO.y = 20; }
-  var MINI = false;
+  var MINI = false, FULL = !!window.__jogosFull;
   hostEl.style.cssText = 'position:fixed;z-index:2147483647;margin:0;padding:0;border:0;';
   (document.body || document.documentElement).appendChild(hostEl);
   var root = hostEl.attachShadow({ mode: 'open' });
@@ -167,6 +167,7 @@
   /* ---------- janela flutuante ---------- */
   var wrapEl = root.querySelector('.wrap'), topEl = root.querySelector('.top'), mainEl = root.querySelector('.main'), sideEl = root.querySelector('.side');
   function place() {
+    if (FULL && !MINI) { GEO.x = 0; GEO.y = 0; GEO.w = innerWidth; GEO.h = innerHeight; }
     var w = MINI ? 290 : Math.max(340, Math.min(GEO.w, innerWidth));
     var h = MINI ? 42 : Math.max(300, Math.min(GEO.h, innerHeight));
     GEO.x = Math.max(0, Math.min(GEO.x, innerWidth - Math.min(w, innerWidth)));

@@ -18,6 +18,7 @@
   <button onclick="abrir()">Abrir os jogos</button>
 </div>
 <script>
+  window.__jogosFull = window.name === 'jogosBR' || innerWidth < 1000;
   function abrir() {
     if (window.__dominoBR) { window.__dominoBR.show(); return; }
     var s = document.createElement('script');
