@@ -120,6 +120,8 @@
     '.ucenter .uc{--uw:60px}.uc.deck{cursor:default}.uc.deck.ok{cursor:pointer;box-shadow:0 0 0 3px #f2c14e,0 0 18px rgba(242,193,78,.6)}' +
     '.upile{position:relative;width:60px;height:90px}.upile .uc{position:absolute;left:0;top:0}' +
     '.ucolor{position:absolute;left:50%;top:70%;transform:translateX(-50%);font-size:12px;background:rgba(0,0,0,.3);border-radius:10px;padding:2px 9px;z-index:1}' +
+    '.urules{display:flex;flex-direction:column;gap:5px;background:rgba(0,0,0,.2);border-radius:10px;padding:8px 10px;font-size:13px}.urules label{display:flex;gap:7px;align-items:flex-start;cursor:pointer}.urules input{width:auto;margin:2px 0 0;accent-color:#f2c14e}' +
+    '.upend{background:#e2453c;color:#fff;border-radius:10px;padding:5px 12px;font-weight:700;font-size:13px}.uh .uc.usel{transform:translateY(-16px);box-shadow:0 0 0 3px #f2c14e,0 6px 12px rgba(0,0,0,.4)}' +
     '.uc.fly{position:absolute;--uw:46px;z-index:8;pointer-events:none}' +
     '.uh{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;padding:14px 6px 6px}.uh.tight{gap:0}.uh.tight .uc+.uc{margin-left:-12px}' +
     '.uh .uc{filter:brightness(.6) saturate(.7);transition:transform .15s,filter .2s}.uh:not(.my) .uc{filter:none}' +
@@ -155,7 +157,7 @@
   } catch (e) {}
   if (!GAMES[savedGame]) savedGame = 'domino';
   var S = { game: savedGame, screen: 'menu', err: '', msg: '', code: '', name: saved, jc: '', isHost: false, local: false,
-    ready: !!window.Peer, peer: null, conn: null, players: [], names: [], view: null, sel: null, dsel: null, uwild: null, ps: null, xsel: null, xpromo: null, offline: false, botT: null, level: savedLevel, ln1: '', ln2: savedLn2 || '', qAng: Math.PI, qPow: 0, qMode: ({ hold: 1, key: 1, drag: 1, bar: 1 })[lsGet('dominoBR.qmode')] ? lsGet('dominoBR.qmode') : 'hold' };
+    ready: !!window.Peer, peer: null, conn: null, players: [], names: [], view: null, sel: null, dsel: null, uwild: null, ps: null, xsel: null, xpromo: null, offline: false, botT: null, level: savedLevel, ln1: '', ln2: savedLn2 || '', qAng: Math.PI, qPow: 0, urules: (function () { try { return JSON.parse(lsGet('dominoBR.urules') || '{}') || {}; } catch (e) { return {}; } })(), qMode: ({ hold: 1, key: 1, drag: 1, bar: 1 })[lsGet('dominoBR.qmode')] ? lsGet('dominoBR.qmode') : 'hold' };
   var G = null, D = null, U = null, P = null, X = null;
 
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
@@ -309,6 +311,7 @@
         if (x.v === 'D2' || x.v === 'W4' || x.v === 'S') sfx('attack', 0.7);
         if (x.v === 'R') sfx('reverse', 0.7);
         if (x.penalty) sfx('penalty', 0.7);
+        if (x.swap) sfx('shuffle');
         if (x.victim != null) for (var q = 0; q < x.n; q++) swish(0.8 + q * 0.17, 0.25, 0.3, 1500, 3000);
       } else if (f.k === 'draw') sfx('draw');
       else if (f.k === 'uno') sfx('uno');
@@ -1465,7 +1468,8 @@
     var scores = (!fresh && U && U.scores.length === n) ? U.scores : hands.map(function () { return 0; });
     var start = (!fresh && U) ? (U.start + 1) % n : 0;
     U = { deck: deck, pile: [top], hands: hands, color: top.c, dir: 1, turn: start, start: start, drew: false, drawnId: null,
-      uno: hands.map(function () { return false; }), over: null, scores: scores, log: S.players[start].name + ' começa' };
+      uno: hands.map(function () { return false; }), over: null, scores: scores, log: S.players[start].name + ' começa',
+      rules: JSON.parse(JSON.stringify(S.urules || {})), pend: 0, pendType: null };
     fx('start');
     broadcast();
   }
@@ -1475,10 +1479,18 @@
     U.turn = ((U.turn + U.dir * k) % n + n) % n;
     U.drew = false; U.drawnId = null;
   }
+  var URULES = [['multi', 'Jogar várias cartas do mesmo número de uma vez'], ['zero', 'O 0 faz todos passarem a mão para o próximo'], ['seven', 'O 7 troca a mão com um jogador à escolha'], ['stack', 'Acumular +2 e +4 (o próximo responde ou compra tudo)']];
+  function unoCanStack(card, pendType) { return card.v === 'W4' || (pendType === 'D2' && card.v === 'D2'); }
   function unoAct(i, d) {
     if (!U || U.over || U.turn !== i) return;
-    var h = U.hands[i], nm = S.players[i].name, n = S.players.length, top = U.pile[U.pile.length - 1];
+    var h = U.hands[i], nm = S.players[i].name, n = S.players.length, top = U.pile[U.pile.length - 1], R = U.rules || {};
+    var nx = function () { return ((i + U.dir) % n + n) % n; };
     if (d.t === 'uno') { if (h.length <= 2) { U.uno[i] = true; U.log = nm + ' gritou UNO!'; fx('uno', { who: i }); broadcast(); } return; }
+    if (d.t === 'draw' && U.pend > 0) {
+      var nd = U.pend; unoGive(i, nd); U.pend = 0; U.pendType = null;
+      U.log = nm + ' comprou ' + nd + ' cartas acumuladas'; unoNext(1);
+      fx('draw', { who: i, n: nd }); broadcast(); return;
+    }
     if (d.t === 'draw') {
       if (U.drew) return;
       var c = unoDraw(); if (c) h.push(c);
@@ -1490,29 +1502,46 @@
     }
     if (d.t === 'pass') { if (!U.drew) return; U.log = nm + ' passou'; unoNext(1); fx('pass', { who: i }); broadcast(); return; }
     if (d.t !== 'play') return;
-    var k = -1; h.forEach(function (c, x) { if (c.id === d.id) k = x; });
-    if (k < 0) return;
-    var card = h[k];
-    if (U.drew && card.id !== U.drawnId) return;
-    if (!unoOk(card, top, U.color)) return;
-    if (card.c === 'w' && UCOL.indexOf(d.color) < 0) return;
-    h.splice(k, 1); U.pile.push(card);
-    U.color = card.c === 'w' ? d.color : card.c;
-    var lbl = { S: 'Bloqueio', R: 'Inverter', D2: '+2', W: 'Coringa', W4: 'Coringa +4' }[card.v] || card.v;
-    U.log = nm + ' jogou ' + lbl + (card.c === 'w' ? ' e escolheu ' + UCN[U.color] : ' ' + UCN[card.c]);
+    var ids = Array.isArray(d.ids) && d.ids.length ? d.ids : [d.id], cards = [], seen = {};
+    for (var q = 0; q < ids.length; q++) {
+      var cc = null; h.forEach(function (x) { if (x.id === ids[q]) cc = x; });
+      if (!cc || seen[cc.id]) return; seen[cc.id] = 1; cards.push(cc);
+    }
+    if (!cards.length) return;
+    var first = cards[0], last = cards[cards.length - 1];
+    if (cards.length > 1 && (!R.multi || U.drew || U.pend > 0 || !/^\d$/.test(first.v) || cards.some(function (x) { return x.v !== first.v; }))) return;
+    if (U.drew && first.id !== U.drawnId) return;
+    if (U.pend > 0 ? !unoCanStack(first, U.pendType) : !unoOk(first, top, U.color)) return;
+    if (last.c === 'w' && UCOL.indexOf(d.color) < 0) return;
+    cards.forEach(function (x) { h.splice(h.indexOf(x), 1); U.pile.push(x); });
+    U.color = last.c === 'w' ? d.color : last.c;
+    var lbl = function (x) { return ({ S: 'Bloqueio', R: 'Inverter', D2: '+2', W: 'Coringa', W4: 'Coringa +4' })[x.v] || x.v; };
+    U.log = nm + ' jogou ' + (cards.length > 1 ? cards.length + ' cartas ' + first.v + ' (' + cards.map(function (x) { return UCN[x.c]; }).join(', ') + ')'
+      : lbl(last) + (last.c === 'w' ? ' e escolheu ' + UCN[U.color] : ' ' + UCN[last.c]));
     if (!h.length) {
       var pts = U.hands.reduce(function (s, hh, x) { return x === i ? s : s + unoPts(hh); }, 0);
       U.scores[i] += pts; U.over = { winner: i, pts: pts };
-      fx('play', { v: card.v, who: i }); broadcast(); return;
+      fx('play', { v: last.v, who: i, n2: cards.length }); broadcast(); return;
     }
     var pen = h.length === 1 && !U.uno[i];
     if (pen) { unoGive(i, 2); U.log += ' — esqueceu de gritar UNO! +2'; }
-    var step = 1, nx = function () { return ((i + U.dir) % n + n) % n; };
-    fx('play', { v: card.v, who: i, penalty: pen, victim: card.v === 'D2' || card.v === 'W4' ? nx() : null, n: card.v === 'W4' ? 4 : 2 });
-    if (card.v === 'S') step = 2;
-    else if (card.v === 'R') { U.dir *= -1; if (n === 2) step = 2; }
-    else if (card.v === 'D2') { unoGive(nx(), 2); step = 2; }
-    else if (card.v === 'W4') { unoGive(nx(), 4); step = 2; }
+    var step = 1, victim = null, vn = 0, swap = false;
+    if (last.v === 'S') step = 2;
+    else if (last.v === 'R') { U.dir *= -1; if (n === 2) step = 2; }
+    else if (last.v === 'D2' || last.v === 'W4') {
+      var add = last.v === 'W4' ? 4 : 2;
+      if (R.stack) { U.pend = (U.pend || 0) + add; U.pendType = last.v; U.log += ' — ' + S.players[nx()].name + ' responde ou compra ' + U.pend; }
+      else { victim = nx(); vn = add; unoGive(victim, add); step = 2; }
+    } else if (last.v === '0' && R.zero) {
+      var old = U.hands.slice(); for (var x = 0; x < n; x++) U.hands[((x + U.dir) % n + n) % n] = old[x];
+      U.uno = U.uno.map(function () { return false; }); swap = true; U.log += ' — todos passaram a mão para o próximo';
+    } else if (last.v === '7' && R.seven) {
+      var tg = +d.target;
+      if (!(tg >= 0 && tg < n && tg !== i)) { tg = -1; U.hands.forEach(function (hh, x) { if (x !== i && (tg < 0 || hh.length < U.hands[tg].length)) tg = x; }); }
+      var tmp = U.hands[i]; U.hands[i] = U.hands[tg]; U.hands[tg] = tmp; U.uno[i] = U.uno[tg] = false; swap = true;
+      U.log += ' — trocou de mão com ' + S.players[tg].name;
+    }
+    fx('play', { v: last.v, who: i, penalty: pen, victim: victim, n: vn, n2: cards.length, swap: swap });
     unoNext(step);
     broadcast();
   }
@@ -1520,7 +1549,8 @@
     return { t: 'state', game: 'uno', you: i, my: !U.over && U.turn === i, names: pnames(),
       counts: U.hands.map(function (h) { return h.length; }), scores: U.scores, top: U.pile[U.pile.length - 1],
       color: U.color, dir: U.dir, turn: U.turn, hand: U.hands[i], drew: U.drew, drawnId: U.drawnId, deck: U.deck.length,
-      said: U.uno[i], log: U.log, over: U.over, fx: FX, pile: U.pile.slice(-4) };
+      said: U.uno[i], log: U.log, over: U.over, fx: FX, pile: U.pile.slice(-4),
+      rules: U.rules || {}, pend: U.pend || 0, pendType: U.pendType };
   }
   var USVG = {
     S: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.6"/><line x1="6.6" y1="17.4" x2="17.4" y2="6.6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>',
@@ -1553,7 +1583,7 @@
     var pile = (v.pile || [v.top]).map(function (c, k, a) {
       return ucard(c, k === a.length - 1 && c.c === 'w' ? 'wsel' : '', '', 'transform:' + urot(c) + (k === a.length - 1 && c.c === 'w' ? ';box-shadow:0 0 0 4px ' + UHEX[v.color] + ',0 4px 10px rgba(0,0,0,.4)' : ''));
     }).join('');
-    h += '<div class="ucenter">' + uback('deck' + (my && !v.drew ? ' ok' : ''), ' data-a="udraw" title="Comprar"', '<em>' + v.deck + '</em>') +
+    h += '<div class="ucenter">' + uback('deck' + (my && (!v.drew || v.pend > 0) ? ' ok' : ''), ' data-a="udraw" title="' + (v.pend > 0 ? 'Comprar ' + v.pend + ' cartas' : 'Comprar') + '"', '<em>' + (v.pend > 0 ? '+' + v.pend : v.deck) + '</em>') +
       '<div class="upile">' + pile + '</div></div>' +
       '<div class="ucolor"><span class="cc" style="background:' + UHEX[v.color] + '"></span>' + UCN[v.color] + '</div></div>';
     h += '<div class="st">' + esc(v.log) + ' · ' + (v.over ? 'Fim da rodada' : my ? '<b>Sua vez!</b>' + (v.drew ? ' Jogue a carta comprada ou passe.' : '') : 'Vez de ' + esc(v.names[v.turn])) + '</div>';
@@ -1561,11 +1591,22 @@
     if (my && v.hand.length === 2) btns += '<button data-a="uuno" class="' + (v.said ? '' : 'pri') + '">' + (v.said ? 'UNO! ✓' : 'Gritar UNO!') + '</button>';
     if (my && v.drew) btns += '<button data-a="upass">Passar</button>';
     if (btns) h += '<div class="row">' + btns + '</div>';
-    if (my && !v.over) h += '<p class="mut" style="margin:0">Arraste uma carta até a mesa ou clique nela.</p>';
+    if (v.pend > 0 && !v.over) h += '<div class="upend">⚠️ +' + v.pend + ' acumulado' + (my ? ' — jogue um ' + (v.pendType === 'D2' ? '+2 ou +4' : '+4') + ' ou clique no monte para comprar ' + v.pend : ' para ' + esc(v.names[v.turn])) + '</div>';
+    if (S.usel && S.usel.length) h += '<div class="row"><button data-a="uplaysel" class="pri">Jogar ' + S.usel.length + (S.usel.length > 1 ? ' cartas' : ' carta') + '</button><button data-a="uselx">Cancelar</button><span class="mut">Clique nas outras cartas de mesmo número. A última escolhida fica por cima.</span></div>';
+    else if (my && !v.over) h += '<p class="mut" style="margin:0">Arraste uma carta até a mesa ou clique nela.</p>';
+    var rl = URULES.filter(function (r) { return v.rules && v.rules[r[0]]; }).map(function (r) { return { multi: 'várias iguais', zero: '0 passa a mão', seven: '7 troca', stack: 'acumular +2/+4' }[r[0]]; });
+    if (rl.length) h += '<p class="mut" style="margin:0">Regras da casa: ' + rl.join(' · ') + '</p>';
     h += '<div class="uh' + (v.hand.length > 8 ? ' tight' : '') + (my ? ' my' : '') + '">' + v.hand.map(function (c) {
-      var ok = my && unoOk(c, v.top, v.color) && (!v.drew || c.id === v.drawnId);
+      var selm = S.usel && S.usel.length, f0 = selm ? v.hand.filter(function (x) { return x.id === S.usel[0]; })[0] : null;
+      var ok = selm ? (f0 && c.v === f0.v) : uPlayable(c, v);
+      if (selm && S.usel.indexOf(c.id) >= 0) return ucard(c, 'ok usel', ' data-a="ucard" data-id="' + c.id + '"');
       return ucard(c, ok ? 'ok' : '', ' data-a="ucard" data-id="' + c.id + '"');
     }).join('') + '</div>';
+    if (S.useven) {
+      h += '<div class="ov"><div class="card"><h2>Trocar de mão com quem?</h2><div class="row">' + v.names.map(function (nm2, j) {
+        return j === v.you ? '' : '<button data-a="useven" data-i="' + j + '" class="pri">' + esc(nm2) + ' (' + v.counts[j] + ')</button>';
+      }).join('') + '</div><button data-a="ucancel">Cancelar</button></div></div>';
+    }
     if (S.uwild != null) {
       h += '<div class="ov"><div class="card"><h2>Escolha a cor</h2><div class="row cpick">' + UCOL.map(function (c) {
         return '<button data-a="ucol" data-c="' + c + '" style="background:' + UHEX[c] + '" title="' + UCN[c] + '"></button>';
@@ -1574,6 +1615,20 @@
     if (v.over) h += '<div class="ov late"><div class="card"><h2>' + esc(v.names[v.over.winner]) + ' venceu a rodada! +' + v.over.pts + ' pts</h2>' +
       '<p class="mut">' + v.names.map(function (n, i) { return esc(n) + ': ' + v.scores[i]; }).join(' · ') + '</p>' + nextBtn('Próxima rodada') + '</div></div>';
     return h;
+  }
+  function uPlayable(c, v) {
+    if (!v.my || v.over) return false;
+    if (v.pend > 0) return unoCanStack(c, v.pendType);
+    return unoOk(c, v.top, v.color) && (!v.drew || c.id === v.drawnId);
+  }
+  function unoPlay(ids, color) {
+    var v = S.view, last = v.hand.filter(function (x) { return x.id === ids[ids.length - 1]; })[0]; if (!last) return;
+    if (last.c === 'w' && !color) { S.uwild = ids; render(); return; }
+    if (v.rules && v.rules.seven && last.v === '7' && v.hand.length > ids.length && v.names.length > 1) {
+      if (v.names.length === 2) { send({ t: 'play', ids: ids, color: color, target: 1 - v.you }); return; }
+      S.useven = { ids: ids, color: color }; render(); return;
+    }
+    send({ t: 'play', ids: ids, color: color });
   }
   function unoAnim(f) {
     var tbl = mainEl.querySelector('.utable'); if (!tbl || !S.view) return;
@@ -1612,7 +1667,7 @@
       if (x.victim != null) fly(seat(x.victim), x.n, 750);
       if (x.penalty) fly(seat(x.who), 2, 750);
     } else if (f.k === 'draw') {
-      fly(seat(x.who), 1, 0);
+      fly(seat(x.who), x.n || 1, 0);
       if (x.who === you) {
         var cs = mainEl.querySelectorAll('.uh .uc'), lc = cs[cs.length - 1];
         if (lc) lc.animate([{ transform: 'translateY(-50px) scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 500, delay: 450, easing: 'ease-out', fill: 'backwards' });
@@ -1787,7 +1842,18 @@
       UCOL.forEach(function (c) { if (cnt[c] > cnt[best]) best = c; });
       return best;
     }
-    function play(c) { return { t: 'play', id: c.id, color: c.c === 'w' ? colorFor() : undefined }; }
+    var R = U.rules || {};
+    function play(c) {
+      var ids = [c.id];
+      if (R.multi && L !== 'facil' && !U.drew && !(U.pend > 0) && /^\d$/.test(c.v)) h.forEach(function (x) { if (x.id !== c.id && x.v === c.v) ids.push(x.id); });
+      var tg; if (R.seven && c.v === '7') { U.hands.forEach(function (hh, x) { if (x !== t && (tg == null || hh.length < U.hands[tg].length)) tg = x; }); }
+      return { t: 'play', ids: ids, color: c.c === 'w' ? colorFor() : undefined, target: tg };
+    }
+    if (U.pend > 0) {
+      var st = h.filter(function (c) { return unoCanStack(c, U.pendType); });
+      if (st.length && !(L === 'facil' && Math.random() < 0.3)) return play(st[0]);
+      return { t: 'draw' };
+    }
     if (U.drew) {
       var dc = null; h.forEach(function (c) { if (c.id === U.drawnId) dc = c; });
       if (dc && unoOk(dc, top, U.color)) {
@@ -2112,11 +2178,12 @@
     v.hand.forEach(function (x) { if (x.id === d.id) c = x; });
     var felt = mainEl.querySelector('.felt'), fr = felt && felt.getBoundingClientRect();
     var onTable = e.type === 'pointerup' && fr && e.clientX >= fr.left - 20 && e.clientX <= fr.right + 20 && e.clientY >= fr.top - 20 && e.clientY <= fr.bottom + 20;
-    var valid = onTable && c && v.my && unoOk(c, v.top, v.color) && (!v.drew || c.id === v.drawnId);
+    var valid = onTable && c && uPlayable(c, v);
     if (valid) {
       d.ghost.remove();
       S.dropFrom = { x: e.clientX, y: e.clientY };
-      if (c.c === 'w') { S.uwild = c.id; render(); } else send({ t: 'play', id: c.id });
+      var sel = S.usel && S.usel.indexOf(c.id) >= 0 ? S.usel : [c.id]; S.usel = null;
+      unoPlay(sel);
       return;
     }
     var an = d.ghost.animate([{ transform: d.ghost.style.transform }, { transform: 'translate(0px,0px)' }], { duration: 200, easing: 'ease-out' });
@@ -2228,14 +2295,14 @@
       if (i === 0 || !p.conn) return;
       try { p.conn.send(viewFor(i)); } catch (e) {}
     });
-    var pv = S.view; S.qPlaced = false; S.qCue = null; S.qRemote = null; S.qCharge = null; S.view = viewFor(S.local ? localTurn() : 0); handleFx(S.view, pv); S.screen = 'game'; S.sel = null; S.dsel = null; S.uwild = null; S.xsel = null; S.xpromo = null; S.xmsg = ''; render();
+    var pv = S.view; S.qPlaced = false; S.qCue = null; S.qRemote = null; S.qCharge = null; S.view = viewFor(S.local ? localTurn() : 0); handleFx(S.view, pv); S.screen = 'game'; S.sel = null; S.dsel = null; S.uwild = null; S.usel = null; S.useven = null; S.xsel = null; S.xpromo = null; S.xmsg = ''; render();
     botSchedule();
   }
   function broadcastLobby() {
     S.names = pnames();
     S.players.forEach(function (p, i) {
       if (i === 0 || !p.conn) return;
-      try { p.conn.send({ t: 'lobby', names: S.names, code: S.code, game: S.game }); } catch (e) {}
+      try { p.conn.send({ t: 'lobby', names: S.names, code: S.code, game: S.game, rules: S.urules }); } catch (e) {}
     });
     S.screen = 'lobby'; S.view = null; render();
   }
@@ -2478,8 +2545,8 @@
   function setGame(g) { if (GAMES[g] && S.game !== g) { S.game = g; store('dominoBR.game', g); } }
   function clientRecv(d) {
     if (!d || typeof d !== 'object') return;
-    if (d.t === 'lobby') { setGame(d.game || 'domino'); S.names = d.names; S.screen = 'lobby'; S.view = null; render(); }
-    else if (d.t === 'state') { setGame(d.game || 'domino'); var pv = S.view; S.qPlaced = false; S.qCue = null; S.qRemote = null; S.qCharge = null; S.view = d; handleFx(d, pv); S.screen = 'game'; S.sel = null; S.dsel = null; S.uwild = null; S.xsel = null; S.xpromo = null; render(); }
+    if (d.t === 'lobby') { setGame(d.game || 'domino'); S.names = d.names; if (d.rules) S.urules = d.rules; S.screen = 'lobby'; S.view = null; render(); }
+    else if (d.t === 'state') { setGame(d.game || 'domino'); var pv = S.view; S.qPlaced = false; S.qCue = null; S.qRemote = null; S.qCharge = null; S.view = d; handleFx(d, pv); S.screen = 'game'; S.sel = null; S.dsel = null; S.uwild = null; S.usel = null; S.useven = null; S.xsel = null; S.xpromo = null; render(); }
     else if (d.t === 'qaim') S.qRemote = d;
     else if (d.t === 'err') fail(d.m);
   }
@@ -2519,6 +2586,9 @@
     var n = S.names.length, g = GAMES[S.game], hasBot = S.isHost && S.players.some(function (p) { return p.bot; });
     return '<div class="card">' + (S.offline ? '<h2>' + g.icon + ' ' + g.name + ' contra a máquina</h2>'
       : '<div class="mut" style="text-align:center">Sala de ' + g.name + ' — código</div><div class="big">' + esc(S.code) + '</div><button data-a="copy">Copiar convite</button>') +
+      (S.game === 'uno' ? '<div class="urules"><b>Regras da casa</b>' + URULES.map(function (r) {
+        return '<label><input type="checkbox" data-a="urule" data-k="' + r[0] + '"' + (S.urules && S.urules[r[0]] ? ' checked' : '') + (S.isHost ? '' : ' disabled') + '> ' + r[1] + '</label>';
+      }).join('') + (S.isHost ? '' : '<span class="mut">Quem criou a sala escolhe as regras.</span>') + '</div>' : '') +
       '<h3>Jogadores (' + n + '/' + g.max + ')</h3><ul>' + S.names.map(function (x, i) {
         return '<li>' + esc(x) + (i === 0 ? ' 👑' : '') + (S.isHost && S.players[i] && S.players[i].bot ? ' <button data-a="rmbot" data-i="' + i + '" style="padding:1px 8px;font-size:12px" title="Remover">✕</button>' : '') + '</li>';
       }).join('') + '</ul>' +
@@ -2703,17 +2773,35 @@
     else if (a === 'xcancel') { S.xpromo = null; render(); }
     else if (a === 'resign') { if (confirm('Desistir da partida?')) send({ t: 'resign' }); }
     /* uno */
-    else if (a === 'udraw' && v && v.my && !v.drew) send({ t: 'draw' });
+    else if (a === 'udraw' && v && v.my && (!v.drew || v.pend > 0)) { S.usel = null; send({ t: 'draw' }); }
     else if (a === 'upass') send({ t: 'pass' });
     else if (a === 'uuno') send({ t: 'uno' });
     else if (a === 'ucard' && v && v.my) {
       var id = +el.getAttribute('data-id'), c = null;
       v.hand.forEach(function (x) { if (x.id === id) c = x; });
-      if (!c || !unoOk(c, v.top, v.color) || (v.drew && c.id !== v.drawnId)) return;
-      if (c.c === 'w') { S.uwild = id; render(); } else send({ t: 'play', id: id });
+      if (!c) return;
+      if (S.usel && S.usel.length) {
+        var f1 = v.hand.filter(function (x) { return x.id === S.usel[0]; })[0];
+        if (f1 && c.v === f1.v) {
+          var pos = S.usel.indexOf(id);
+          if (pos < 0) S.usel.push(id); else if (pos > 0) S.usel.splice(pos, 1); else if (S.usel.length === 1) { S.usel = null; unoPlay([id]); return; }
+          render(); return;
+        }
+        S.usel = null;
+      }
+      if (!uPlayable(c, v)) return;
+      if (v.rules && v.rules.multi && !v.drew && !(v.pend > 0) && /^\d$/.test(c.v) && v.hand.some(function (x) { return x.id !== c.id && x.v === c.v; })) { S.usel = [id]; render(); return; }
+      unoPlay([id]);
     }
-    else if (a === 'ucol' && S.uwild != null) { var wid = S.uwild; S.uwild = null; send({ t: 'play', id: wid, color: el.getAttribute('data-c') }); }
-    else if (a === 'ucancel') { S.uwild = null; S.dropFrom = null; render(); }
+    else if (a === 'uplaysel' && S.usel && S.usel.length) { var us = S.usel; S.usel = null; unoPlay(us); }
+    else if (a === 'uselx') { S.usel = null; render(); }
+    else if (a === 'useven' && S.useven) { var sv = S.useven; S.useven = null; send({ t: 'play', ids: sv.ids, color: sv.color, target: +el.getAttribute('data-i') }); }
+    else if (a === 'urule') {
+      if (S.isHost && !inGame()) { S.urules = S.urules || {}; S.urules[el.getAttribute('data-k')] = el.checked; store('dominoBR.urules', JSON.stringify(S.urules)); broadcastLobby(); }
+      else { e.preventDefault(); }
+    }
+    else if (a === 'ucol' && S.uwild != null) { var wid = S.uwild; S.uwild = null; unoPlay(wid, el.getAttribute('data-c')); }
+    else if (a === 'ucancel') { S.uwild = null; S.useven = null; S.usel = null; S.dropFrom = null; render(); }
   });
 
   window.__dominoBR = { v: 3, show: function () { MINI = false; place(); } };
