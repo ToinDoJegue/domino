@@ -1428,6 +1428,85 @@
     });
     S.screen = 'lobby'; S.view = null; render();
   }
+  /* ---------- conexão reserva: MQTT mínimo sobre WebSocket (servidores públicos) ---------- */
+  var BROKERS = window.__jogosBrokers || ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+  var TOPIC = 'jogosbr/v1/';
+  function mqttConnect(url, onReady, onMsg, onEnd) {
+    var ws, buf = new Uint8Array(0), ok = false, ping = null, ended = false, pid = 1;
+    var enc = new TextEncoder(), dec = new TextDecoder();
+    function vlen(n) { var o = []; do { var b = n % 128; n = Math.floor(n / 128); if (n > 0) b |= 128; o.push(b); } while (n > 0); return o; }
+    function str(s) { var b = enc.encode(s), o = [b.length >> 8, b.length & 255]; for (var i = 0; i < b.length; i++) o.push(b[i]); return o; }
+    function pkt(first, body) { if (ws.readyState === 1) ws.send(new Uint8Array([first].concat(vlen(body.length), body))); }
+    function end() { if (ended) return; ended = true; clearInterval(ping); try { ws.close(); } catch (e) {} onEnd(ok); }
+    var api = {
+      sub: function (t) { pkt(0x82, [pid >> 8, pid & 255].concat(str(t), [0])); pid = pid % 60000 + 1; },
+      pub: function (t, s) { var p = str(t), b = enc.encode(s); for (var i = 0; i < b.length; i++) p.push(b[i]); pkt(0x30, p); },
+      close: function () { ended = true; clearInterval(ping); try { ws.close(); } catch (e) {} }
+    };
+    try { ws = new WebSocket(url, ['mqtt']); } catch (e) { setTimeout(function () { onEnd(false); }, 0); return api; }
+    ws.binaryType = 'arraybuffer';
+    var to = setTimeout(function () { if (!ok) end(); }, 8000);
+    ws.onopen = function () { pkt(0x10, str('MQTT').concat([4, 2, 0, 60], str('jg' + Math.random().toString(36).slice(2, 14)))); };
+    ws.onmessage = function (e) {
+      var d = new Uint8Array(e.data), nb = new Uint8Array(buf.length + d.length); nb.set(buf); nb.set(d, buf.length); buf = nb;
+      while (buf.length >= 2) {
+        var mul = 1, val = 0, i = 1, b;
+        do { if (i >= buf.length) return; b = buf[i++]; val += (b & 127) * mul; mul *= 128; } while (b & 128);
+        if (buf.length < i + val) return;
+        var first = buf[0], body = buf.slice(i, i + val); buf = buf.slice(i + val);
+        var type = first >> 4;
+        if (type === 2) {
+          if (body[1] === 0) { ok = true; clearTimeout(to); ping = setInterval(function () { try { ws.send(new Uint8Array([0xC0, 0])); } catch (x) {} }, 25000); onReady(api); }
+          else end();
+        } else if (type === 3) {
+          var tl = (body[0] << 8) | body[1], q = (first >> 1) & 3, off = 2 + tl + (q ? 2 : 0);
+          try { onMsg(dec.decode(body.subarray(2, 2 + tl)), JSON.parse(dec.decode(body.subarray(off)))); } catch (x) {}
+        }
+      }
+    };
+    ws.onerror = end; ws.onclose = end;
+    return api;
+  }
+  /* conexão de um convidado que chegou pela reserva, com a mesma cara de uma conexão do PeerJS */
+  function RelayConn(mq, topic) { this.h = {}; this.mq = mq; this.topic = topic; this.last = Date.now(); }
+  RelayConn.prototype.on = function (e, f) { (this.h[e] = this.h[e] || []).push(f); };
+  RelayConn.prototype.emit = function (e, a) { (this.h[e] || []).forEach(function (f) { f(a); }); };
+  RelayConn.prototype.send = function (d) { if (!this.closed) this.mq.pub(this.topic, JSON.stringify(d)); };
+  RelayConn.prototype.close = function () { if (this.closed) return; try { this.mq.pub(this.topic, '{"t":"bye"}'); } catch (e) {} this.closed = true; this.emit('close'); };
+
+  function hostRelayStart(tok) {
+    var base = TOPIC + S.code, conns = {};
+    S.relays = [];
+    BROKERS.forEach(function (url) {
+      var mq = mqttConnect(url, function (api) {
+        if (S.tok !== tok) return api.close();
+        api.sub(base + '/h');
+      }, function (topic, m) {
+        if (S.tok !== tok || !m || !m.f) return;
+        var key = url + '|' + m.f, c = conns[key], d = m.d || {};
+        if (!c) {
+          if (d.t !== 'join') { mq.pub(base + '/c/' + m.f, '{"t":"bye"}'); return; }
+          c = conns[key] = new RelayConn(mq, base + '/c/' + m.f);
+          c.on('data', function (x) { hostRecv(c, x); });
+          c.on('close', function () { delete conns[key]; hostLeft(c); });
+        }
+        c.last = Date.now();
+        if (d.t === 'hb') return;
+        if (d.t === 'bye') { c.closed = true; c.emit('close'); return; }
+        c.emit('data', d);
+      }, function () {});
+      S.relays.push(mq);
+    });
+    clearInterval(S.hbT);
+    S.hbT = setInterval(function () {
+      if (S.tok !== tok) return clearInterval(S.hbT);
+      Object.keys(conns).forEach(function (k) {
+        var c = conns[k];
+        if (Date.now() - c.last > 20000) c.close(); else c.send({ t: 'hb' });
+      });
+    }, 5000);
+  }
+
   var FATAL = ['browser-incompatible', 'network', 'server-error', 'socket-error', 'socket-closed', 'ssl-unavailable', 'invalid-id', 'invalid-key'];
   function genCode() {
     var c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', s = '';
@@ -1435,19 +1514,27 @@
     return s;
   }
   function createRoom() {
-    S.code = genCode(); S.isHost = true; S.local = false; S.err = '';
+    var tok = S.tok = (S.tok || 0) + 1;
+    S.code = genCode(); S.isHost = true; S.local = false; S.err = ''; S.room = true;
     S.screen = 'wait'; S.msg = 'Criando sala…'; render();
+    var opened = false;
+    function ready() {
+      if (opened || S.tok !== tok) return; opened = true;
+      S.players = [{ name: S.name, conn: null }]; hostRelayStart(tok); broadcastLobby();
+    }
+    if (!window.Peer) { ready(); return; }
     var p = new Peer(PREFIX + S.code); S.peer = p;
-    p.on('open', function () { S.players = [{ name: S.name, conn: null }]; broadcastLobby(); });
+    p.on('open', ready);
     p.on('error', function (e) {
-      if (S.peer !== p) return;
-      if (e.type === 'unavailable-id') { S.peer = null; try { p.destroy(); } catch (x) {} createRoom(); return; }
-      if (FATAL.indexOf(e.type) >= 0) fail('Erro de conexão (' + e.type + ').');
+      if (S.tok !== tok) return;
+      if (e.type === 'unavailable-id' && !opened) { try { p.destroy(); } catch (x) {} S.peer = null; createRoom(); return; }
+      if (FATAL.indexOf(e.type) >= 0 && !opened) ready(); /* sem o servidor do PeerJS: a sala funciona só pela reserva */
     });
     p.on('connection', function (c) {
       c.on('data', function (d) { hostRecv(c, d); });
       c.on('close', function () { hostLeft(c); });
     });
+    setTimeout(function () { if (!opened) ready(); }, 8000);
   }
   function idxOf(c) { for (var i = 1; i < S.players.length; i++) if (S.players[i].conn === c) return i; return -1; }
   function hostRecv(c, d) {
@@ -1467,25 +1554,70 @@
     if (i > 0) act(i, d);
   }
   function hostLeft(c) {
-    var i = idxOf(c); if (i < 0 || !S.peer) return;
+    var i = idxOf(c); if (i < 0 || !S.room) return;
     var name = S.players[i].name;
     S.players.splice(i, 1);
     if (inGame()) { G = null; D = null; U = null; X = null; S.err = name + ' saiu. A partida foi encerrada.'; }
     broadcastLobby();
   }
   function joinRoom(code) {
-    S.code = code; S.isHost = false; S.local = false; S.err = '';
+    var tok = S.tok = (S.tok || 0) + 1;
+    S.code = code; S.isHost = false; S.local = false; S.err = ''; S.room = true; S.joined = false;
     S.screen = 'wait'; S.msg = 'Entrando na sala ' + code + '…'; render();
+    var switched = false;
+    function viaRelay(why) {
+      if (switched || S.tok !== tok || S.joined) return; switched = true;
+      if (S.peer) { var op = S.peer; S.peer = null; try { op.destroy(); } catch (x) {} }
+      S.conn = null; S.msg = why + ' Tentando pelo servidor de apoio…'; render();
+      clientRelay(code, tok, 0);
+    }
+    if (!window.Peer) { viaRelay('Conexão direta indisponível.'); return; }
     var p = new Peer(); S.peer = p;
     p.on('open', function () {
+      if (S.tok !== tok || switched) return;
       var c = p.connect(PREFIX + code, { reliable: true }); S.conn = c;
-      c.on('open', function () { c.send({ t: 'join', name: S.name }); });
-      c.on('data', clientRecv);
-      c.on('close', function () { if (S.peer === p) fail('A conexão com a sala caiu.'); });
+      c.on('open', function () { if (S.tok === tok && !switched) c.send({ t: 'join', name: S.name }); });
+      c.on('data', function (d) { if (S.tok === tok && !switched) { S.joined = true; clientRecv(d); } });
+      c.on('close', function () { if (S.tok === tok && !switched && S.joined) fail('A conexão com a sala caiu.'); });
     });
     p.on('error', function (e) {
-      if (S.peer !== p) return;
-      fail(e.type === 'peer-unavailable' ? 'Sala não encontrada. Confira o código.' : 'Erro de conexão (' + e.type + ').');
+      if (S.tok !== tok || switched) return;
+      if (S.joined) { if (FATAL.indexOf(e.type) >= 0) fail('A conexão com a sala caiu.'); return; }
+      viaRelay(e.type === 'peer-unavailable' ? 'Sala não achada pela conexão direta.' : 'A conexão direta falhou.');
+    });
+    setTimeout(function () { viaRelay('A conexão direta está bloqueada nesta rede.'); }, 7000);
+  }
+  function clientRelay(code, tok, bi) {
+    if (S.tok !== tok) return;
+    if (bi >= BROKERS.length) { fail('Não consegui entrar na sala ' + code + '. Confira o código e se quem criou a sala ainda está com ela aberta.'); return; }
+    var base = TOPIC + code, cid = Math.random().toString(36).slice(2, 12), got = false, last = Date.now(), hb = null, wd = null;
+    var mq = mqttConnect(BROKERS[bi], function (api) {
+      if (S.tok !== tok) return api.close();
+      api.sub(base + '/c/' + cid);
+      function up(d) { api.pub(base + '/h', JSON.stringify({ f: cid, d: d })); }
+      S.conn = { send: up };
+      S.relayEnd = function () { clearInterval(hb); clearTimeout(wd); try { up({ t: 'bye' }); } catch (x) {} api.close(); };
+      setTimeout(function () { up({ t: 'join', name: S.name }); }, 300);
+      hb = setInterval(function () {
+        if (S.tok !== tok) { clearInterval(hb); return api.close(); }
+        up({ t: 'hb' });
+        if (got && Date.now() - last > 20000) { clearInterval(hb); fail('A conexão com a sala caiu.'); }
+      }, 5000);
+      wd = setTimeout(function () {
+        if (got || S.tok !== tok) return;
+        clearInterval(hb); S.relayEnd = null; api.close();
+        clientRelay(code, tok, bi + 1);
+      }, 9000);
+    }, function (topic, d) {
+      if (S.tok !== tok) return;
+      last = Date.now();
+      if (!d || d.t === 'hb') return;
+      if (d.t === 'bye') { if (got) fail('A conexão com a sala caiu.'); return; }
+      got = true; S.joined = true; clientRecv(d);
+    }, function (wasOk) {
+      if (S.tok !== tok) return;
+      clearInterval(hb); clearTimeout(wd);
+      if (!got) clientRelay(code, tok, bi + 1); else fail('A conexão com a sala caiu.');
     });
   }
   function setGame(g) { if (GAMES[g] && S.game !== g) { S.game = g; store('dominoBR.game', g); } }
@@ -1500,13 +1632,17 @@
     else if (S.conn) try { S.conn.send(d); } catch (e) {}
   }
   function cleanup() {
+    S.tok = (S.tok || 0) + 1; S.room = false;
+    (S.players || []).forEach(function (pl) { if (pl.conn instanceof RelayConn) try { pl.conn.close(); } catch (e) {} });
     var p = S.peer; S.peer = null; S.conn = null; G = null; D = null; U = null; X = null; S.view = null; S.players = []; S.names = [];
-    S.code = ''; S.sel = null; S.dsel = null; S.uwild = null; S.local = false; S.isHost = false; S.offline = false;
-    clearTimeout(S.botT); S.botT = null; S.lastFx = 0; S.anim = null;
+    S.code = ''; S.sel = null; S.dsel = null; S.uwild = null; S.local = false; S.isHost = false; S.offline = false; S.room = false; S.joined = false;
+    clearTimeout(S.botT); S.botT = null; S.lastFx = 0; S.anim = null; clearInterval(S.hbT);
+    if (S.relayEnd) { try { S.relayEnd(); } catch (e) {} S.relayEnd = null; }
+    (S.relays || []).forEach(function (m) { try { m.close(); } catch (e) {} }); S.relays = [];
     if (p) try { p.destroy(); } catch (e) {}
   }
   function fail(m) { cleanup(); S.screen = 'menu'; S.err = m; render(); }
-  function inRoom() { return !!(S.peer || S.local || S.offline); }
+  function inRoom() { return !!(S.room || S.local || S.offline); }
 
   /* ---------- telas ---------- */
   function menuH() {
@@ -1561,9 +1697,8 @@
 
   /* ---------- eventos ---------- */
   function saveName() { S.name = clean(S.name); store('dominoBR.name', S.name); }
-  function doCreate() { if (!S.ready) return; saveName(); createRoom(); }
+  function doCreate() { saveName(); createRoom(); }
   function doJoin() {
-    if (!S.ready) return;
     var c = S.jc.trim().toUpperCase();
     if (c.length !== 5) { S.err = 'O código tem 5 caracteres.'; render(); return; }
     saveName(); joinRoom(c);
@@ -1705,7 +1840,7 @@
     var done = false, scr = document.createElement('script');
     var bad = function () {
       if (done) return; done = true;
-      S.err = 'Este site bloqueia scripts externos. Abra uma aba em branco (digite about:blank na barra de endereço) e clique no favorito de novo.';
+      S.ready = true; S.err = 'A conexão direta não carregou nesta página; as salas vão usar o servidor de apoio. Se não funcionar, abra uma aba about:blank e clique no favorito de novo.';
       render();
     };
     scr.src = PEERJS;
