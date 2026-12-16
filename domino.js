@@ -114,7 +114,7 @@
     '.seat.on{border-color:#f2c14e;box-shadow:0 0 16px rgba(242,193,78,.75);animation:seatp 1.4s ease-in-out infinite}@keyframes seatp{50%{box-shadow:0 0 4px rgba(242,193,78,.4)}}' +
     '.seat small{opacity:.8;font-size:11px}.seat em{color:#f2c14e;font-style:normal;font-weight:700}' +
     '.fan{display:flex;height:19px;padding-left:8px}.mb{width:13px;height:19px;border-radius:3px;background:#1e1f25;border:1px solid rgba(255,255,255,.7);margin-left:-8px;display:block}' +
-    '.sact{position:absolute;top:-20px;background:#f2c14e;color:#2a2000;font-size:11px;font-weight:700;border-radius:8px;padding:1px 7px;animation:sact 2.2s ease forwards}.seat.me .sact{top:auto;bottom:-20px}' +
+    '.sact{position:absolute;top:-20px;background:#f2c14e;color:#2a2000;font-size:11px;font-weight:700;border-radius:8px;padding:1px 7px;animation:sact 2.2s ease forwards}.seat.me .sact,.seat.stop .sact{top:auto;bottom:-20px}' +
     '@keyframes sact{0%{opacity:0;transform:translateY(6px)}12%,75%{opacity:1;transform:none}100%{opacity:0}}' +
     '.ucenter{position:absolute;left:50%;top:48%;transform:translate(-50%,-50%);display:flex;gap:22px;align-items:center;z-index:1}' +
     '.ucenter .uc{--uw:60px}.uc.deck{cursor:default}.uc.deck.ok{cursor:pointer;box-shadow:0 0 0 3px #f2c14e,0 0 18px rgba(242,193,78,.6)}' +
@@ -128,6 +128,8 @@
     '.dfelt{background:radial-gradient(ellipse at 50% 40%,#3a8a5c,#1c5a3a)}.dboard{position:absolute;left:21%;right:21%;top:27%;bottom:27%;display:flex;flex-wrap:wrap;align-content:center;align-items:center;justify-content:center;gap:2px;z-index:1;overflow:hidden}' +
     '.dfan{display:flex;height:17px;padding-left:4px}.dmb{display:block;width:9px;height:17px;border-radius:2px;background:#f4efe2;border:1px solid #333;margin-left:-3px}' +
     '.dstock{position:absolute;left:50%;top:76%;transform:translateX(-50%);display:flex;gap:5px;align-items:center;font-size:12px;background:rgba(0,0,0,.3);border-radius:10px;padding:2px 8px;z-index:1}.dfly{position:absolute;z-index:8;pointer-events:none}' +
+    '.toast{position:absolute;left:50%;top:38%;z-index:45;background:rgba(20,20,24,.92);color:#fff;border:2px solid #e2453c;border-radius:14px;padding:12px 18px;font-size:16px;box-shadow:0 10px 30px rgba(0,0,0,.45);pointer-events:none;white-space:nowrap}' +
+    '.sact.spass{background:#e2453c;color:#fff;animation-duration:3.5s}' +
     '.uc.fly{position:absolute;--uw:46px;z-index:8;pointer-events:none}' +
     '.uh{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;padding:14px 6px 6px}.uh.tight{gap:0}.uh.tight .uc+.uc{margin-left:-12px}' +
     '.uh .uc{filter:brightness(.6) saturate(.7);transition:transform .15s,filter .2s}.uh:not(.my) .uc{filter:none}' +
@@ -290,6 +292,15 @@
 
   var FX = null, FXSEQ = 0;
   function fx(k, x) { FX = { n: ++FXSEQ, k: k, x: x || {} }; }
+  function toast(html, delay, dur) {
+    setTimeout(function () {
+      var el = document.createElement('div'); el.className = 'toast'; el.innerHTML = html;
+      wrapEl.appendChild(el);
+      var an = el.animate([{ opacity: 0, transform: 'translate(-50%,-14px) scale(.9)' }, { opacity: 1, transform: 'translate(-50%,0) scale(1)', offset: 0.1 },
+        { opacity: 1, transform: 'translate(-50%,0) scale(1)', offset: 0.85 }, { opacity: 0, transform: 'translate(-50%,-8px)' }], { duration: dur || 2800, easing: 'ease-out', fill: 'both' });
+      an.onfinish = function () { el.remove(); };
+    }, delay || 0);
+  }
   /* explosão de confete quando alguém vence */
   function confetti(big) {
     var cv = document.createElement('canvas'), dpr = window.devicePixelRatio || 1;
@@ -342,7 +353,17 @@
       var steps = x.path.length - 1, per = 0.26;
       sfx('wood', per * steps - 0.12);
       (x.caps || []).forEach(function (c, i) { knock(per * (i + 1) - 0.12 + 0.05, 1500, 0.06, 0.45, 3, 240); });
-    } else if (g === 'domino') { if (f.k === 'draw') sfx('draw'); else { swish(0.05, 0.5, 0.25, 1500, 700); sfx('tile', 0.72); } }
+    } else if (g === 'domino') {
+      if (f.k === 'draw') sfx('draw'); else if (f.k === 'play') { swish(0.05, 0.5, 0.25, 1500, 700); sfx('tile', 0.72); }
+      if (x.passed && x.passed.length) {
+        var dl = f.k === 'play' ? 1000 : 600;
+        x.passed.forEach(function (pi, k) {
+          var who = pi === v.you ? 'Você' : esc(v.names[pi]);
+          toast('🚫 <b>' + who + '</b> ' + (pi === v.you ? 'não tem pedra e passou a vez' : 'não tem pedra e passou a vez'), dl + k * 1300, 2600);
+          tone((dl + k * 1300) / 1000, 330, 0.16, 0.08, 'triangle', 220);
+        });
+      }
+    }
     else if (g === 'uno') {
       if (f.k === 'play') {
         swish(0.05, 0.5, 0.45, 2600, 900); knock(0.66, 2800, 0.04, 0.5, 5, 420);
@@ -454,8 +475,9 @@
     }
     G = { hands: hands, stock: tiles, board: [], turn: start, passes: 0, over: null, scores: scores,
       lastWinner: G && !fresh ? G.lastWinner : null, log: S.players[start].name + ' começa' };
+    G.passedNow = [];
     domSettle();
-    fx('start');
+    fx('start', { passed: G.passedNow.slice() });
     broadcast();
   }
   function domSettle() {
@@ -464,7 +486,7 @@
       var h = G.hands[G.turn];
       if (hasMove(G.board, h) || G.stock.length) return;
       G.passes++;
-      G.log = S.players[G.turn].name + ' passou';
+      G.log = S.players[G.turn].name + ' não tem pedra e passou a vez'; (G.passedNow = G.passedNow || []).push(G.turn);
       if (G.passes >= n) { domBlocked(); return; }
       G.turn = (G.turn + 1) % n;
     }
@@ -482,6 +504,7 @@
   }
   function domAct(i, d) {
     if (!G || G.over || G.turn !== i) return;
+    G.passedNow = [];
     var h = G.hands[i], name = S.players[i].name;
     if (d.t === 'play') {
       var k = -1;
@@ -497,14 +520,14 @@
       G.log = name + ' jogou ' + t[0] + '|' + t[1];
       if (!h.length) domFinish(i, 'bateu', G.hands.reduce(function (s, hh, x) { return x === i ? s : s + pips(hh); }, 0));
       else { G.turn = (G.turn + 1) % S.players.length; domSettle(); }
-      fx('play', { side: G.board.length === 1 ? 'R' : side, who: i });
+      fx('play', { side: G.board.length === 1 ? 'R' : side, who: i, passed: G.passedNow.slice() });
       broadcast();
     } else if (d.t === 'draw') {
       if (hasMove(G.board, h) || !G.stock.length) return;
       h.push(G.stock.pop());
       G.log = name + ' comprou uma pedra';
       domSettle();
-      fx('draw', { who: i });
+      fx('draw', { who: i, passed: G.passedNow.slice() });
       broadcast();
     }
   }
@@ -521,8 +544,9 @@
       var j = (i - v.you + n) % n, ang = (90 + j * 360 / n) * Math.PI / 180;
       var x = 50 + 40 * Math.cos(ang), y = 50 + 43 * Math.sin(ang), cnt = v.counts[i], mini = '';
       for (var k = 0; k < Math.min(cnt, 7); k++) mini += '<i class="dmb"></i>';
-      var act = v.fx && v.fx.x && v.fx.x.who === i && DACT[v.fx.k] ? '<span class="sact">' + DACT[v.fx.k] + '</span>' : '';
-      h += '<div class="seat' + (i === v.turn && !v.over ? ' on' : '') + (i === v.you ? ' me' : '') + '" data-i="' + i + '" style="left:' + x + '%;top:' + y + '%">' + act +
+      var act = v.fx && v.fx.x && v.fx.x.passed && v.fx.x.passed.indexOf(i) >= 0 ? '<span class="sact spass">passou</span>'
+        : v.fx && v.fx.x && v.fx.x.who === i && DACT[v.fx.k] ? '<span class="sact">' + DACT[v.fx.k] + '</span>' : '';
+      h += '<div class="seat' + (i === v.turn && !v.over ? ' on' : '') + (i === v.you ? ' me' : '') + (y < 20 ? ' stop' : '') + '" data-i="' + i + '" style="left:' + x + '%;top:' + y + '%">' + act +
         '<b>' + (i === v.you ? 'Você' : esc(nm)) + '</b>' + (i === v.you ? '' : '<span class="dfan">' + mini + '</span>') +
         '<small>' + cnt + (cnt === 1 ? ' pedra' : ' pedras') + ' · ' + v.scores[i] + ' pts</small></div>';
     });
@@ -1662,7 +1686,7 @@
       var x = 50 + 38 * Math.cos(ang), y = 50 + 40 * Math.sin(ang), cnt = v.counts[i], fan = '';
       for (var k = 0; k < Math.min(cnt, 8); k++) fan += '<i class="mb"></i>';
       var act = v.fx && v.fx.x && v.fx.x.who === i && UACT[v.fx.k] ? '<span class="sact">' + UACT[v.fx.k] + '</span>' : '';
-      h += '<div class="seat' + (i === v.turn && !v.over ? ' on' : '') + (i === v.you ? ' me' : '') + '" data-i="' + i + '" style="left:' + x + '%;top:' + y + '%">' + act +
+      h += '<div class="seat' + (i === v.turn && !v.over ? ' on' : '') + (i === v.you ? ' me' : '') + (y < 20 ? ' stop' : '') + '" data-i="' + i + '" style="left:' + x + '%;top:' + y + '%">' + act +
         '<b>' + (i === v.you ? 'Você' : esc(nm)) + '</b>' + (i === v.you ? '' : '<span class="fan">' + fan + '</span>') +
         '<small>' + cnt + (cnt === 1 ? ' carta' : ' cartas') + ' · ' + v.scores[i] + ' pts' + (cnt === 1 ? ' · <em>UNO!</em>' : '') + '</small></div>';
     });
@@ -1827,7 +1851,7 @@
       return;
     }
     var t = curTurn();
-    if (t != null && S.players[t] && S.players[t].bot) S.botT = setTimeout(botTick, (S.game === 'sinuca' ? Q.steps / 120 * 1000 + 1300 : S.game === 'uno' ? 1700 + (FX && FX.x && FX.x.pairs ? 2600 : 0) : S.game === 'xadrez' || S.game === 'damas' ? 1000 : S.game === 'domino' ? 1700 : 700) + Math.random() * 500);
+    if (t != null && S.players[t] && S.players[t].bot) S.botT = setTimeout(botTick, (S.game === 'sinuca' ? Q.steps / 120 * 1000 + 1300 : S.game === 'uno' ? 1700 + (FX && FX.x && FX.x.pairs ? 2600 : 0) : S.game === 'xadrez' || S.game === 'damas' ? 1000 : S.game === 'domino' ? 1700 + (FX && FX.x && FX.x.passed ? FX.x.passed.length * 1300 : 0) : 700) + Math.random() * 500);
   }
   function botTick() {
     S.botT = null;
