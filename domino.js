@@ -1088,7 +1088,7 @@
     broadcast();
   }
   function qRelayAim(i, d) {
-    var m = { t: 'qaim', a: +d.a, p: +d.p || 0, cx: +d.cx, cy: +d.cy };
+    var m = { t: 'qaim', a: +d.a, p: +d.p || 0, cx: +d.cx, cy: +d.cy, bih: d.bih ? 1 : 0, pl: d.pl ? 1 : 0 };
     S.players.forEach(function (pl, j) { if (j !== i && pl.conn) try { pl.conn.send(m); } catch (e) {} });
     if (i !== 0) { S.qRemote = m; }
   }
@@ -1268,6 +1268,7 @@
     B.forEach(function (b, i) {
       if (b.in) return;
       if (b.n === 0 && v.bih && S.qCue && !S.qAnim && v.my) return;
+      if (b.n === 0 && v.bih && !v.my && !S.qAnim && S.qRemote && S.qRemote.bih && isFinite(S.qRemote.cx)) return;
       var x = b.x, y = b.y;
       if (AN && AN.prev && AN.prev[i]) { x = AN.prev[i][0] + (b.x - AN.prev[i][0]) * al; y = AN.prev[i][1] + (b.y - AN.prev[i][1]) * al; }
       qBall(ctx, b.n, x, y);
@@ -1296,8 +1297,11 @@
       qStick(ctx, c, S.qAng, S.qPow || 0);
     } else if (!S.qAnim && !v.over && !v.my && S.qRemote && isFinite(S.qRemote.a)) {
       var rc = { x: isFinite(S.qRemote.cx) ? S.qRemote.cx : B[0].x, y: isFinite(S.qRemote.cy) ? S.qRemote.cy : B[0].y };
-      if (v.guide !== false) qAimDraw(ctx, B, rc, S.qRemote.a, false);
-      qStick(ctx, rc, S.qRemote.a, S.qRemote.p || 0);
+      if (v.bih && S.qRemote.bih) qBall(ctx, 0, rc.x, rc.y, S.qRemote.pl ? 0.7 : 1);
+      if (!S.qRemote.pl) {
+        if (v.guide !== false) qAimDraw(ctx, B, rc, S.qRemote.a, false);
+        qStick(ctx, rc, S.qRemote.a, S.qRemote.p || 0);
+      }
     }
   }
   function qPlaySnd(list) {
@@ -1384,7 +1388,7 @@
   function qSendAim(force) {
     var v = S.view; if (!v || v.local || !S.room || !qCanAim()) return;
     var now = Date.now(); if (!force && now - QAIMT < 90) return; QAIMT = now;
-    var B = qBallsOf(v), c = qCuePos(B), m = { t: 'qaim', a: S.qAng, p: S.qPow || 0, cx: c.x, cy: c.y };
+    var B = qBallsOf(v), c = qCuePos(B), m = { t: 'qaim', a: S.qAng, p: S.qPow || 0, cx: c.x, cy: c.y, bih: v.bih ? 1 : 0, pl: qPlacing() ? 1 : 0 };
     if (S.isHost) qRelayAim(0, m); else send(m);
   }
   function qSetPow(p) {
@@ -1430,7 +1434,7 @@
     if (cv) S.qMouse = qPt(e, cv);
     if (!cv || !qCanAim()) return;
     var p = qPt(e, cv);
-    if (qPlacing()) { S.qCue = { x: Math.max(QR, Math.min(QW - QR, p.x)), y: Math.max(QR, Math.min(QH - QR, p.y)) }; return; }
+    if (qPlacing()) { S.qCue = { x: Math.max(QR, Math.min(QW - QR, p.x)), y: Math.max(QR, Math.min(QH - QR, p.y)) }; qSendAim(); return; }
     var cp = qCuePos(qBallsOf(S.view));
     if (Math.abs(p.x - cp.x) + Math.abs(p.y - cp.y) > 4) { S.qAng = Math.atan2(p.y - cp.y, p.x - cp.x); qSendAim(); }
   });
@@ -1448,7 +1452,7 @@
     var cv = e.target.closest && e.target.closest('canvas.pool'); if (!cv || !qCanAim()) return;
     var p = qPt(e, cv), B = qBallsOf(S.view);
     if (qPlacing()) {
-      if (qValidCue(B, p.x, p.y, S.view.kitchen)) { S.qCue = { x: p.x, y: p.y }; S.qPlaced = true; knock(0, 1800, 0.04, 0.4, 4, 300); render(); }
+      if (qValidCue(B, p.x, p.y, S.view.kitchen)) { S.qCue = { x: p.x, y: p.y }; S.qPlaced = true; knock(0, 1800, 0.04, 0.4, 4, 300); render(); qSendAim(true); }
       else sfx('nope');
       return;
     }
