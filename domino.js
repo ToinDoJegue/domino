@@ -1,7 +1,7 @@
 /* Jogos entre amigos: Dominó, Damas, Xadrez, Uno (online, por código de sala) e Paciência (solo). */
 (function () {
   if (window.__dominoBR && window.__dominoBR.v >= 3) { window.__dominoBR.show(); return; }
-  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.15b';
+  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.16';
   /* armazenamento: usa o do navegador; onde ele é bloqueado (ex.: aba about:blank), guarda na memória da aba */
   var MEM = window.__jogosMem = window.__jogosMem || {};
   function lsGet(k) { try { var v = lsGet(k); if (v != null) return v; } catch (e) {} return Object.prototype.hasOwnProperty.call(MEM, k) ? MEM[k] : null; }
@@ -13,10 +13,11 @@
     damas: { name: 'Damas', icon: '⛂', min: 2, max: 2, local: true, desc: '2 jogadores — online ou no mesmo computador' },
     xadrez: { name: 'Xadrez', icon: '♞', min: 2, max: 2, local: true, desc: '2 jogadores — online ou no mesmo computador' },
     sinuca: { name: 'Sinuca', icon: '🎱', min: 2, max: 2, local: true, desc: 'bola 8 com mira assistida — 2 jogadores online, no mesmo computador ou contra a máquina' },
+    ludo: { name: 'Ludo', icon: '🎲', min: 2, max: 4, desc: '2 a 4 jogadores — online ou contra a máquina' },
     uno: { name: 'Uno', icon: '🃏', min: 2, max: 6, desc: '2 a 6 jogadores online' },
     paciencia: { name: 'Paciência', icon: '♠', solo: true, desc: '1 jogador' }
   };
-  var ORDER = ['domino', 'damas', 'xadrez', 'sinuca', 'uno', 'paciencia'];
+  var ORDER = ['domino', 'damas', 'xadrez', 'sinuca', 'ludo', 'uno', 'paciencia'];
 
   var CSS = ':host{all:initial}*{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}' +
     '.wrap{position:absolute;inset:0;background:radial-gradient(circle at 50% 30%,#1f6b45,#0d3a25);color:#f3f1e8;display:flex;flex-direction:column;overflow:hidden;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.18)}' +
@@ -130,6 +131,9 @@
     '.dstock{position:absolute;left:50%;top:76%;transform:translateX(-50%);display:flex;gap:5px;align-items:center;font-size:12px;background:rgba(0,0,0,.3);border-radius:10px;padding:2px 8px;z-index:1}.dfly{position:absolute;z-index:8;pointer-events:none}' +
     '.toast{position:absolute;left:50%;top:38%;z-index:45;background:rgba(20,20,24,.92);color:#fff;border:2px solid #e2453c;border-radius:14px;padding:12px 18px;font-size:16px;box-shadow:0 10px 30px rgba(0,0,0,.45);pointer-events:none;white-space:nowrap}' +
     '.sact.spass{background:#e2453c;color:#fff;animation-duration:3.5s}' +
+    '.ltable{aspect-ratio:1.35}.lfelt{inset:2% 9%;background:radial-gradient(ellipse at 50% 40%,#3a8a5c,#1c5a3a)}' +
+    '.ltable .seat{width:19%;white-space:normal;text-align:center;font-size:11px;padding:4px 5px}.ltable .seat small{font-size:10px;line-height:1.25}' +
+    'canvas.ludo{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:80%;aspect-ratio:1;border-radius:8px;box-shadow:0 10px 28px rgba(0,0,0,.45);cursor:pointer;z-index:1}' +
     '.uc.fly{position:absolute;--uw:46px;z-index:8;pointer-events:none}' +
     '.uh{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;padding:14px 6px 6px}.uh.tight{gap:0}.uh.tight .uc+.uc{margin-left:-12px}' +
     '.uh .uc{filter:brightness(.6) saturate(.7);transition:transform .15s,filter .2s}.uh:not(.my) .uc{filter:none}' +
@@ -376,6 +380,7 @@
       else if (f.k === 'uno') sfx('uno');
       else if (f.k === 'pass') swish(0, 0.08, 0.2, 2000, 1500);
     }
+    if (g === 'ludo') { lStartFx(f, v); if (f.k === 'start') sfx('clatter'); if (f.k === 'resign') overSound(v); S.anim = f; return; }
     if (g === 'sinuca') {
       if (f.k === 'shot') {
         var AB = x.start.map(function (b) { return { n: b[0], x: b[1], y: b[2], vx: 0, vy: 0, in: !!b[3] }; });
@@ -1551,6 +1556,343 @@
   }
 
   /* =====================================================================
+     LUDO (jogo tradicional) — tabuleiro próprio, dado arremessado, peões pulando
+     ===================================================================== */
+  var LCOL = ['#e2453c', '#2b9d57', '#f0b400', '#2c7be0'], LCN = ['vermelho', 'verde', 'amarelo', 'azul'];
+  var LTRACK = (function () {
+    var t = [], x, y;
+    for (x = 0; x <= 5; x++) t.push([x, 6]);
+    for (y = 5; y >= 0; y--) t.push([6, y]);
+    t.push([7, 0]);
+    for (y = 0; y <= 5; y++) t.push([8, y]);
+    for (x = 9; x <= 14; x++) t.push([x, 6]);
+    t.push([14, 7]);
+    for (x = 14; x >= 9; x--) t.push([x, 8]);
+    for (y = 9; y <= 14; y++) t.push([8, y]);
+    t.push([7, 14]);
+    for (y = 14; y >= 9; y--) t.push([6, y]);
+    for (x = 5; x >= 0; x--) t.push([x, 8]);
+    t.push([0, 7]);
+    return t;
+  })();
+  var LSTART = [1, 14, 27, 40], LSAFE = [1, 9, 14, 22, 27, 35, 40, 48];
+  var LHOMEC = [
+    [[1, 7], [2, 7], [3, 7], [4, 7], [5, 7]], [[7, 1], [7, 2], [7, 3], [7, 4], [7, 5]],
+    [[13, 7], [12, 7], [11, 7], [10, 7], [9, 7]], [[7, 13], [7, 12], [7, 11], [7, 10], [7, 9]]];
+  var LBASE = [[0, 0], [9, 0], [9, 9], [0, 9]];
+  var LGOAL = [[6.35, 7.5], [7.5, 6.35], [8.65, 7.5], [7.5, 8.65]];
+  function lColors(n) { return n === 2 ? [0, 2] : n === 3 ? [0, 1, 2] : [0, 1, 2, 3]; }
+  /* centro (em unidades de casa) de um peão do jogador de cor c, passo p, peça k */
+  function lPt(c, p, k) {
+    if (p < 0) { var b = LBASE[c]; return [b[0] + (k % 2 ? 4.25 : 1.75), b[1] + (k > 1 ? 4.25 : 1.75)]; }
+    if (p <= 50) { var t = LTRACK[(LSTART[c] + p) % 52]; return [t[0] + 0.5, t[1] + 0.5]; }
+    if (p <= 55) { var h = LHOMEC[c][p - 51]; return [h[0] + 0.5, h[1] + 0.5]; }
+    var g = LGOAL[c], o = [[-0.28, -0.28], [0.28, -0.28], [-0.28, 0.28], [0.28, 0.28]][k];
+    return [g[0] + o[0] * 0.8, g[1] + o[1] * 0.8];
+  }
+  function lTrackIdx(c, p) { return p >= 0 && p <= 50 ? (LSTART[c] + p) % 52 : -1; }
+  var L = null;
+  function lMoves(pl, die) {
+    var out = [];
+    if (!L || die == null) return out;
+    L.pos[pl].forEach(function (p, k) {
+      if (p === 56) return;
+      if (p < 0) { if (die === 6) out.push(k); return; }
+      if (p + die <= 56) out.push(k);
+    });
+    return out;
+  }
+  function lNew() {
+    var n = S.players.length;
+    L = { pos: S.players.map(function () { return [-1, -1, -1, -1]; }), colors: lColors(n), turn: 0, die: null, rolled: false,
+      over: null, log: S.players[0].name + ' começa: jogue o dado', moves: 0 };
+    fx('start');
+    broadcast();
+  }
+  function lNext() { L.turn = (L.turn + 1) % S.players.length; L.rolled = false; L.die = null; }
+  function lAct(i, d) {
+    if (!L) return;
+    var nm = pnames();
+    if (d.t === 'resign' && !L.over) {
+      if (S.players.length === 2) { L.over = { winner: 1 - i, why: 'desistiu' }; L.log = nm[i] + ' desistiu'; fx('resign'); broadcast(); }
+      return;
+    }
+    if (L.over || L.turn !== i) return;
+    if (d.t === 'roll') {
+      if (L.rolled) return;
+      var v = 1 + Math.floor(Math.random() * 6);
+      L.die = v;
+      var mv = lMoves(i, v);
+      if (!mv.length) {
+        L.log = nm[i] + ' tirou ' + v + ' e não tem jogada';
+        fx('roll', { who: i, v: v, none: 1 });
+        lNext();
+      } else {
+        L.rolled = true;
+        L.log = nm[i] + ' tirou ' + v + (mv.length === 1 ? '' : ': escolha o peão');
+        fx('roll', { who: i, v: v });
+      }
+      broadcast(); return;
+    }
+    if (d.t === 'move') {
+      if (!L.rolled) return;
+      var k = +d.k, die = L.die;
+      if (lMoves(i, die).indexOf(k) < 0) return;
+      var c = L.colors[i], from = L.pos[i][k], to = from < 0 ? 0 : from + die;
+      L.pos[i][k] = to;
+      var caps = [], ti = lTrackIdx(c, to);
+      if (ti >= 0 && LSAFE.indexOf(ti) < 0) {
+        L.pos.forEach(function (ps, j) {
+          if (j === i) return;
+          var cj = L.colors[j];
+          ps.forEach(function (pp, kk) { if (lTrackIdx(cj, pp) === ti) { caps.push([j, kk, pp]); ps[kk] = -1; } });
+        });
+      }
+      L.moves++;
+      var done = L.pos[i].every(function (p) { return p === 56; });
+      var extra = !done && (die === 6 || caps.length > 0 || to === 56);
+      L.log = nm[i] + (from < 0 ? ' tirou um peão da base' : to === 56 ? ' levou um peão ao centro!' : ' andou ' + die + (die > 1 ? ' casas' : ' casa')) +
+        (caps.length ? ' e capturou ' + caps.map(function (x) { return nm[x[0]]; }).join(' e ') + '!' : '') + (extra ? ' Joga de novo.' : '');
+      fx('move', { who: i, k: k, from: from, to: to, caps: caps, c: c });
+      if (done) { L.over = { winner: i, why: 'levou os 4 peões ao centro' }; L.log = nm[i] + ' levou os 4 peões ao centro!'; }
+      else if (extra) { L.rolled = false; L.die = die; }
+      else lNext();
+      broadcast();
+    }
+  }
+  function lView(i) {
+    var my = !L.over && L.turn === i;
+    return { t: 'state', game: 'ludo', you: i, my: my, names: pnames(), colors: L.colors, pos: L.pos, turn: L.turn, die: L.die, rolled: L.rolled,
+      moves: my && L.rolled ? lMoves(i, L.die) : [], over: L.over, log: L.log, fx: FX };
+  }
+
+  /* ---------- desenho ---------- */
+  function lRot(v) { var c = v.colors[v.you] != null ? v.colors[v.you] : 0; return ((3 - c) % 4 + 4) % 4; }
+  function lRotPt(u, w, r) { for (var q = 0; q < r; q++) { var t = u; u = 15 - w; w = t; } return [u, w]; }
+  function lStar(ctx, x, y, R) {
+    ctx.beginPath();
+    for (var i = 0; i < 10; i++) { var a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? R * 0.45 : R; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+    ctx.closePath();
+  }
+  function lBoard(ctx) {
+    var x, y, i;
+    ctx.fillStyle = '#f6f1e4'; ctx.fillRect(0, 0, 15, 15);
+    LBASE.forEach(function (b, c) {
+      ctx.fillStyle = LCOL[c]; ctx.fillRect(b[0], b[1], 6, 6);
+      ctx.fillStyle = '#fbf8ef'; qRR(ctx, b[0] + 0.7, b[1] + 0.7, 4.6, 4.6, 0.5); ctx.fill();
+      for (var k = 0; k < 4; k++) { var p = lPt(c, -1, k); ctx.fillStyle = LCOL[c]; ctx.globalAlpha = 0.25; ctx.beginPath(); ctx.arc(p[0], p[1], 0.62, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+    });
+    LTRACK.forEach(function (t, idx) {
+      var col = '#ffffff';
+      LSTART.forEach(function (s, c) { if (s === idx) col = LCOL[c]; });
+      ctx.fillStyle = col; ctx.fillRect(t[0], t[1], 1, 1);
+      if (LSAFE.indexOf(idx) >= 0 && LSTART.indexOf(idx) < 0) { ctx.fillStyle = 'rgba(0,0,0,.18)'; lStar(ctx, t[0] + 0.5, t[1] + 0.5, 0.36); ctx.fill(); }
+      if (LSTART.indexOf(idx) >= 0) { ctx.fillStyle = 'rgba(255,255,255,.75)'; lStar(ctx, t[0] + 0.5, t[1] + 0.5, 0.36); ctx.fill(); }
+    });
+    LHOMEC.forEach(function (hc, c) { hc.forEach(function (h) { ctx.fillStyle = LCOL[c]; ctx.fillRect(h[0], h[1], 1, 1); }); });
+    ctx.strokeStyle = 'rgba(0,0,0,.28)'; ctx.lineWidth = 0.035;
+    LTRACK.concat([].concat.apply([], LHOMEC)).forEach(function (t) { ctx.strokeRect(t[0], t[1], 1, 1); });
+    [[6, 6, 9, 6, 7.5, 7.5, 1], [9, 6, 9, 9, 7.5, 7.5, 2], [9, 9, 6, 9, 7.5, 7.5, 3], [6, 9, 6, 6, 7.5, 7.5, 0]].forEach(function (tr) {
+      ctx.fillStyle = LCOL[tr[6]]; ctx.beginPath(); ctx.moveTo(tr[0], tr[1]); ctx.lineTo(tr[2], tr[3]); ctx.lineTo(tr[4], tr[5]); ctx.closePath(); ctx.fill();
+    });
+    ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 0.06; ctx.strokeRect(0, 0, 15, 15);
+  }
+  function lPawn(ctx, x, y, c, hl, lift) {
+    lift = lift || 0;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,' + (0.3 - lift * 0.1) + ')'; ctx.beginPath(); ctx.ellipse(x + 0.06, y + 0.2, 0.32 - lift * 0.05, 0.14, 0, 0, 7); ctx.fill();
+    y -= lift;
+    var g = ctx.createRadialGradient(x - 0.12, y - 0.2, 0.03, x, y, 0.42);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.18, LCOL[c]); g.addColorStop(1, 'rgba(0,0,0,.55)');
+    ctx.fillStyle = LCOL[c]; ctx.beginPath(); ctx.ellipse(x, y + 0.08, 0.32, 0.2, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y - 0.06, 0.3, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 0.04; ctx.stroke();
+    if (hl) {
+      var pulse = 0.45 + 0.08 * Math.sin(performance.now() / 160);
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.09; ctx.beginPath(); ctx.arc(x, y - 0.02, pulse, 0, 7); ctx.stroke();
+      ctx.strokeStyle = '#f2c14e'; ctx.lineWidth = 0.05; ctx.beginPath(); ctx.arc(x, y - 0.02, pulse, 0, 7); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function lDie(ctx, x, y, s, v, ang, squash) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.scale(1 + (1 - squash) * 0.3, squash);
+    var g = ctx.createLinearGradient(-s / 2, -s / 2, s / 2, s / 2); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#d9d4c7');
+    ctx.fillStyle = g; qRR(ctx, -s / 2, -s / 2, s, s, s * 0.2); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = s * 0.04; ctx.stroke();
+    var P = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] }[v] || [];
+    ctx.fillStyle = v === 1 ? '#c62828' : '#1b1b1b';
+    P.forEach(function (q) { ctx.beginPath(); ctx.arc(q[0] * s * 0.25, q[1] * s * 0.25, s * (v === 1 ? 0.12 : 0.085), 0, 7); ctx.fill(); });
+    ctx.restore();
+  }
+  /* posição de descanso do dado: perto do centro, puxado para o canto de quem jogou */
+  function lDieRest(v, pl) {
+    var c = v.colors[pl], b = LBASE[c], cx = b[0] + 3, cy = b[1] + 3;
+    return [7.5 + (cx - 7.5) * 0.3, 7.5 + (cy - 7.5) * 0.3];
+  }
+  function lDraw() {
+    var cv = mainEl.querySelector('canvas.ludo'); if (!cv || !S.view) return;
+    var v = S.view, dpr = window.devicePixelRatio || 1, rw = cv.clientWidth; if (!rw) return;
+    var w = Math.round(rw * dpr); if (cv.width !== w || cv.height !== w) { cv.width = w; cv.height = w; }
+    var ctx = cv.getContext('2d'), sc = w / 15, r = lRot(v), now = performance.now();
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, w, w);
+    ctx.setTransform(sc, 0, 0, sc, 0, 0);
+    ctx.save(); ctx.translate(7.5, 7.5); ctx.rotate(r * Math.PI / 2); ctx.translate(-7.5, -7.5);
+    lBoard(ctx);
+    ctx.restore();
+    /* peões (posições giradas para a tela) */
+    var A = S.lMove, list = [];
+    v.pos.forEach(function (ps, pl) {
+      var c = v.colors[pl];
+      ps.forEach(function (p, k) {
+        var drawP = p, override = null;
+        if (A && A.pl === pl && A.k === k) override = A.cur;
+        if (A && A.caps) A.caps.forEach(function (cp) { if (cp[0] === pl && cp[1] === k && A.capCur && A.capCur[pl + ':' + k]) override = A.capCur[pl + ':' + k]; else if (cp[0] === pl && cp[1] === k && !A.capDone) drawP = cp[2]; });
+        var pt = override ? override : lPt(c, drawP, k);
+        var sp = lRotPt(pt[0], pt[1], r);
+        list.push({ x: sp[0], y: sp[1], c: c, lift: override ? override[2] || 0 : 0, hl: !S.lMove && !S.lDie && v.my && v.rolled && pl === v.you && v.moves.indexOf(k) >= 0, pl: pl, k: k, p: drawP });
+      });
+    });
+    /* empilhados na mesma casa: um pouco deslocados */
+    var seen = {};
+    list.forEach(function (o) { var key = Math.round(o.x * 4) + ',' + Math.round(o.y * 4); var n = seen[key] = (seen[key] || 0) + 1; if (n > 1 && o.p >= 0 && o.p < 56) { o.x += (n - 1) * 0.16; o.y -= (n - 1) * 0.16; } });
+    list.sort(function (a, b) { return a.y - b.y; }).forEach(function (o) { lPawn(ctx, o.x, o.y, o.c, o.hl, o.lift); });
+    S.lHits = list;
+    if (window.__jogosTest) window.__lhl = function () { var h = list.filter(function (o) { return o.hl; })[0]; if (!h) return null; var rc = cv.getBoundingClientRect(), s = rc.width / 15; return [rc.left + h.x * s, rc.top + (h.y - 0.06) * s]; };
+    /* dado */
+    var D = S.lDie;
+    if (D) {
+      var t = Math.min(1, (now - D.t0) / D.dur), e = 1 - Math.pow(1 - t, 2.2);
+      var x = D.sx + (D.ex - D.sx) * e, y = D.sy + (D.ey - D.sy) * e;
+      var hop = Math.abs(Math.sin(t * Math.PI * 3.2)) * (1 - t) * 1.6, squash = 1 - Math.max(0, 0.18 - hop) * 1.2;
+      ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(x + 0.1, y + 0.45, 0.55 - hop * 0.12, 0.22, 0, 0, 7); ctx.fill();
+      var face = t < 0.85 ? 1 + Math.floor((now / 70) % 6) : D.v;
+      lDie(ctx, x, y - hop, 1.05, face, (1 - e) * 9 + D.rot, squash);
+      if (t >= 1) { S.lDie = null; S.lDieRest = { x: D.ex, y: D.ey, v: D.v, rot: D.rot }; lAfterDie(); }
+    } else if (S.lDieRest && v.die != null) {
+      var R0 = S.lDieRest;
+      ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(R0.x + 0.1, R0.y + 0.45, 0.55, 0.22, 0, 0, 7); ctx.fill();
+      lDie(ctx, R0.x, R0.y, 1.05, v.die, R0.rot, 1);
+    }
+  }
+  function lAfterDie() {
+    var v = S.view; if (!v) return;
+    render();
+    /* uma só jogada possível (ou todas iguais): anda sozinho */
+    if (v.my && v.rolled && v.moves.length) {
+      var ps = v.moves.map(function (k) { return v.pos[v.you][k]; });
+      if (ps.every(function (p) { return p === ps[0]; })) setTimeout(function () { if (S.view === v && !S.lMove) send({ t: 'move', k: v.moves[0] }); }, 700);
+    }
+  }
+  function lFrame() {
+    requestAnimationFrame(lFrame);
+    if (S.game !== 'ludo' || S.screen !== 'game' || !S.view || S.view.game !== 'ludo') return;
+    var A = S.lMove;
+    if (A) {
+      var now = performance.now(), tt = now - A.t0, step = Math.floor(tt / A.sd);
+      if (step < A.path.length - 1) {
+        var f = (tt % A.sd) / A.sd, a = A.path[step], b = A.path[step + 1];
+        A.cur = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, Math.sin(f * Math.PI) * 0.45];
+        if (step !== A.lastStep) { A.lastStep = step; knock(0, 1500, 0.03, 0.25, 4, 500); }
+      } else if (A.caps && A.caps.length && !A.capDone) {
+        var ct = tt - (A.path.length - 1) * A.sd, cf = Math.min(1, ct / 650);
+        A.cur = A.path[A.path.length - 1].concat([0]);
+        if (!A.capSnd) { A.capSnd = 1; sfx('attack'); knock(0, 900, 0.06, 0.6, 3, 200); }
+        A.capCur = {};
+        A.caps.forEach(function (cp) {
+          var c2 = S.view.colors[cp[0]], s0 = lPt(c2, cp[2], cp[1]), s1 = lPt(c2, -1, cp[1]);
+          A.capCur[cp[0] + ':' + cp[1]] = [s0[0] + (s1[0] - s0[0]) * cf, s0[1] + (s1[1] - s0[1]) * cf, Math.sin(cf * Math.PI) * 2.2];
+        });
+        if (cf >= 1) A.capDone = true;
+      } else {
+        S.lMove = null; knock(0, 1200, 0.05, 0.45, 3, 300);
+        if (A.home) [523, 659, 784].forEach(function (fq, i2) { tone(i2 * 0.1, fq, 0.2, 0.06, 'triangle'); });
+        render();
+        var v = S.view; if (v.over) overSound(v); else if (v.my && !v.local) sfx('ping', 0.1);
+      }
+    }
+    lDraw();
+  }
+  requestAnimationFrame(lFrame);
+  /* começa as animações a partir do efeito recebido */
+  function lStartFx(f, v) {
+    var x = f.x || {};
+    if (f.k === 'roll') {
+      var r = lRot(v), c = v.colors[x.who], b = LBASE[c], corner = [b[0] + (b[0] ? 6.5 : -0.5), b[1] + (b[1] ? 6.5 : -0.5)];
+      var s0 = lRotPt(corner[0], corner[1], r), rest = lDieRest(v, x.who), e0 = lRotPt(rest[0], rest[1], r);
+      S.lDie = { t0: performance.now(), dur: 1400, sx: s0[0], sy: s0[1], ex: e0[0], ey: e0[1], v: x.v, rot: (Math.random() - 0.5) * 0.6 };
+      S.lDieRest = null;
+      [0.18, 0.55, 0.85, 1.12].forEach(function (t, i) { knock(t, 1600 - i * 150, 0.045, 0.55 - i * 0.1, 3.5, 260); });
+      if (x.none) toast('🎲 <b>' + esc(v.names[x.who]) + '</b> tirou ' + x.v + ' e não tem jogada', 1450, 2200);
+    } else if (f.k === 'move') {
+      var path = [];
+      if (x.from < 0) path = [lPt(x.c, -1, x.k), lPt(x.c, 0, x.k)];
+      else for (var p = x.from; p <= x.to; p++) path.push(lPt(x.c, p, x.k));
+      S.lMove = { t0: performance.now(), sd: x.from < 0 ? 420 : 260, path: path, pl: x.who, k: x.k, caps: x.caps || [], cur: path[0].concat([0]), lastStep: -1, home: x.to === 56 };
+    } else if (f.k === 'start') { S.lDie = null; S.lDieRest = null; S.lMove = null; }
+  }
+  function lH() {
+    var v = S.view, n = v.names.length, r = lRot(v);
+    var CORNER = [[10, 20], [90, 20], [90, 80], [10, 80]];
+    var h = '<div class="utable ltable"><div class="felt lfelt"></div><canvas class="ludo"></canvas>';
+    v.names.forEach(function (nm, i) {
+      var c = v.colors[i], b = LBASE[c], q = lRotPt(b[0] + 3, b[1] + 3, r), ci = (q[0] < 7.5 ? (q[1] < 7.5 ? 0 : 3) : (q[1] < 7.5 ? 1 : 2)), pos = CORNER[ci];
+      var home = v.pos[i].filter(function (p) { return p === 56; }).length, base = v.pos[i].filter(function (p) { return p < 0; }).length;
+      h += '<div class="seat' + (i === v.turn && !v.over ? ' on' : '') + (i === v.you ? ' me' : '') + (pos[1] < 50 ? ' stop' : '') + '" style="left:' + pos[0] + '%;top:' + pos[1] + '%;border-left:5px solid ' + LCOL[c] + '">' +
+        '<b>' + (i === v.you ? 'Você' : esc(nm)) + '</b><small>' + LCN[c] + '<br>' + home + '/4 no centro' + (base ? '<br>' + base + ' na base' : '') + '</small></div>';
+    });
+    h += '</div>';
+    h += '<div class="st">' + esc(v.log) + ' · ' + (v.over ? 'Fim de jogo' : v.my ? '<b>Sua vez!</b>' : 'Vez de ' + esc(v.names[v.turn])) + '</div>';
+    if (v.my && !v.over) h += v.rolled ? '<p class="mut" style="margin:0">Clique no peão que pisca para andar ' + v.die + (v.die > 1 ? ' casas' : ' casa') + '.</p>'
+      : '<button data-a="lroll" class="pri" style="font-size:16px;padding:10px 26px">🎲 Jogar o dado</button>';
+    if (!v.over && n === 2) h += '<button data-a="resign">Desistir</button>';
+    if (v.over && !S.lMove) h += '<div class="ov late"><div class="card"><h2>' + esc(v.names[v.over.winner]) + ' venceu! 🎲</h2><p class="mut">' +
+      esc(v.over.why === 'desistiu' ? 'O adversário desistiu.' : 'Levou os 4 peões ao centro.') + '</p>' + nextBtn('Jogar de novo') + '</div></div>';
+    return h;
+  }
+  /* clique no tabuleiro: escolhe o peão */
+  mainEl.addEventListener('click', function (e) {
+    if (S.game !== 'ludo' || !S.view || S.lMove || S.lDie) return;
+    var cv = e.target.closest && e.target.closest('canvas.ludo'); if (!cv) return;
+    var v = S.view; if (!v.my) return;
+    if (!v.rolled) { send({ t: 'roll' }); return; }
+    var rc = cv.getBoundingClientRect(), s = rc.width / 15, x = (e.clientX - rc.left) / s, y = (e.clientY - rc.top) / s, best = null, bd = 0.7;
+    (S.lHits || []).forEach(function (o) {
+      if (o.pl !== v.you || v.moves.indexOf(o.k) < 0) return;
+      var d = Math.hypot(o.x - x, o.y - 0.06 - y); if (d < bd) { bd = d; best = o; }
+    });
+    if (best) send({ t: 'move', k: best.k }); else sfx('nope');
+  });
+  /* máquina */
+  function lBotDelay() {
+    var f = FX || {}, x = f.x || {};
+    if (f.k === 'roll') return 1400 + 900;
+    if (f.k === 'move') return (x.from < 0 ? 420 : (x.to - x.from) * 260) + (x.caps && x.caps.length ? 700 : 0) + 900;
+    return 1000;
+  }
+  function botLudo(t, Lv) {
+    if (!L.rolled) return { t: 'roll' };
+    var mv = lMoves(t, L.die); if (!mv.length) return null;
+    if (Lv === 'facil') return { t: 'move', k: mv[Math.floor(Math.random() * mv.length)] };
+    var c = L.colors[t];
+    var best = pickBest(mv, function (k) {
+      var from = L.pos[t][k], to = from < 0 ? 0 : from + L.die, ti = lTrackIdx(c, to), s = 0;
+      if (from < 0) s += 50;
+      if (to === 56) s += 80;
+      if (to > 50 && from <= 50) s += 40;
+      if (ti >= 0) {
+        L.pos.forEach(function (ps, j) { if (j === t) return; ps.forEach(function (pp) { if (lTrackIdx(L.colors[j], pp) === ti && LSAFE.indexOf(ti) < 0) s += 100; }); });
+        if (LSAFE.indexOf(ti) >= 0) s += 20;
+        /* perigo: adversário até 6 casas atrás */
+        L.pos.forEach(function (ps, j) { if (j === t) return; ps.forEach(function (pp) { var oi = lTrackIdx(L.colors[j], pp); if (oi >= 0 && LSAFE.indexOf(ti) < 0) { var dd = (ti - oi + 52) % 52; if (dd > 0 && dd <= 6) s -= Lv === 'dificil' ? 35 : 20; } }); });
+      }
+      var fi = lTrackIdx(c, from);
+      if (fi >= 0 && LSAFE.indexOf(fi) < 0) L.pos.forEach(function (ps, j) { if (j === t) return; ps.forEach(function (pp) { var oi = lTrackIdx(L.colors[j], pp); if (oi >= 0) { var dd = (fi - oi + 52) % 52; if (dd > 0 && dd <= 6) s += Lv === 'dificil' ? 25 : 10; } }); });
+      return s + (from < 0 ? 0 : from) / 10;
+    });
+    return { t: 'move', k: best };
+  }
+
+  /* =====================================================================
      UNO
      ===================================================================== */
   var UCOL = ['r', 'y', 'g', 'b'], UCN = { r: 'vermelho', y: 'amarelo', g: 'verde', b: 'azul' };
@@ -1840,6 +2182,7 @@
     if (S.game === 'xadrez') return X.over ? null : xTurnIdx();
     if (S.game === 'uno') return U.over ? null : U.turn;
     if (S.game === 'sinuca') return Q.over ? null : Q.turn;
+    if (S.game === 'ludo') return L.over ? null : L.turn;
     return null;
   }
   function botSchedule() {
@@ -1855,7 +2198,7 @@
       return;
     }
     var t = curTurn();
-    if (t != null && S.players[t] && S.players[t].bot) S.botT = setTimeout(botTick, (S.game === 'sinuca' ? Q.steps / 120 * 1000 + 1300 : S.game === 'uno' ? 1700 + (FX && FX.x && FX.x.pairs ? 2600 : 0) : S.game === 'xadrez' || S.game === 'damas' ? 1000 : S.game === 'domino' ? 1700 + (FX && FX.x && FX.x.passed ? FX.x.passed.length * 1300 : 0) : 700) + Math.random() * 500);
+    if (t != null && S.players[t] && S.players[t].bot) S.botT = setTimeout(botTick, (S.game === 'ludo' ? lBotDelay() : S.game === 'sinuca' ? Q.steps / 120 * 1000 + 1300 : S.game === 'uno' ? 1700 + (FX && FX.x && FX.x.pairs ? 2600 : 0) : S.game === 'xadrez' || S.game === 'damas' ? 1000 : S.game === 'domino' ? 1700 + (FX && FX.x && FX.x.passed ? FX.x.passed.length * 1300 : 0) : 700) + Math.random() * 500);
   }
   function botTick() {
     S.botT = null;
@@ -1867,6 +2210,7 @@
       else if (S.game === 'xadrez') { var xm = botChess(L); if (xm) a = { t: 'move', f: xm.f, to: xm.t, pr: xm.pr }; }
       else if (S.game === 'uno') a = botUno(t, L);
       else if (S.game === 'sinuca') a = botSinuca(t, L);
+      else if (S.game === 'ludo') a = botLudo(t, L);
     } catch (e) { a = null; }
     if (a) act(t, a);
   }
@@ -2421,7 +2765,7 @@
   /* =====================================================================
      SALA / REDE (genérico)
      ===================================================================== */
-  function inGame() { return !!({ domino: G, damas: D, uno: U, xadrez: X, sinuca: Q })[S.game]; }
+  function inGame() { return !!({ domino: G, damas: D, uno: U, xadrez: X, sinuca: Q, ludo: L })[S.game]; }
   function localTurn() { return S.game === 'xadrez' ? xTurnIdx() : S.game === 'sinuca' ? Q.turn : dmTurnIdx(); }
   function act(i, d) {
     if (S.game === 'domino') domAct(i, d);
@@ -2429,15 +2773,17 @@
     else if (S.game === 'uno') unoAct(i, d);
     else if (S.game === 'xadrez') xAct(i, d);
     else if (S.game === 'sinuca') qAct(i, d);
+    else if (S.game === 'ludo') lAct(i, d);
   }
-  function viewFor(i) { return S.game === 'domino' ? domView(i) : S.game === 'damas' ? dmView(i) : S.game === 'xadrez' ? xView(i) : S.game === 'sinuca' ? qView(i) : unoView(i); }
+  function viewFor(i) { return S.game === 'domino' ? domView(i) : S.game === 'damas' ? dmView(i) : S.game === 'xadrez' ? xView(i) : S.game === 'sinuca' ? qView(i) : S.game === 'ludo' ? lView(i) : unoView(i); }
   function startGame(fresh) {
-    if (fresh) { G = null; D = null; U = null; X = null; Q = null; }
+    if (fresh) { G = null; D = null; U = null; X = null; Q = null; L = null; }
     if (S.game === 'domino') domNew(fresh);
     else if (S.game === 'damas') dmNew();
     else if (S.game === 'uno') unoNew(fresh);
     else if (S.game === 'xadrez') xNew();
     else if (S.game === 'sinuca') qNew();
+    else if (S.game === 'ludo') lNew();
   }
   function broadcast() {
     S.players.forEach(function (p, i) {
@@ -2682,7 +3028,7 @@
     var i = idxOf(c); if (i < 0 || !S.room) return;
     var name = S.players[i].name;
     S.players.splice(i, 1);
-    if (inGame()) { G = null; D = null; U = null; X = null; Q = null; S.err = name + ' saiu. A partida foi encerrada.'; }
+    if (inGame()) { G = null; D = null; U = null; X = null; Q = null; L = null; S.err = name + ' saiu. A partida foi encerrada.'; }
     broadcastLobby();
   }
   function joinRoom(code) {
@@ -2762,7 +3108,7 @@
     S.pubRoom = false;
     S.tok = (S.tok || 0) + 1; S.room = false;
     (S.players || []).forEach(function (pl) { if (pl.conn instanceof RelayConn) try { pl.conn.close(); } catch (e) {} });
-    var p = S.peer; S.peer = null; S.conn = null; G = null; D = null; U = null; X = null; Q = null; S.qAnim = null; S.view = null; S.players = []; S.names = [];
+    var p = S.peer; S.peer = null; S.conn = null; G = null; D = null; U = null; X = null; Q = null; L = null; S.qAnim = null; S.lMove = null; S.lDie = null; S.lDieRest = null; S.view = null; S.players = []; S.names = [];
     S.code = ''; S.sel = null; S.dsel = null; S.uwild = null; S.local = false; S.isHost = false; S.offline = false; S.room = false; S.joined = false;
     clearTimeout(S.botT); S.botT = null; S.lastFx = 0; S.anim = null; clearInterval(S.hbT);
     if (S.relayEnd) { try { S.relayEnd(); } catch (e) {} S.relayEnd = null; }
@@ -2832,7 +3178,7 @@
     else if (S.screen === 'localnames') h = localNamesH();
     else if (S.screen === 'wait') h = '<div class="card"><p>' + esc(S.msg) + '</p></div>';
     else if (S.screen === 'lobby') h = lobbyH();
-    else h = S.game === 'domino' ? domH() : S.game === 'damas' ? dmH() : S.game === 'xadrez' ? xH() : S.game === 'sinuca' ? qH() : unoH();
+    else h = S.game === 'domino' ? domH() : S.game === 'damas' ? dmH() : S.game === 'xadrez' ? xH() : S.game === 'sinuca' ? qH() : S.game === 'ludo' ? lH() : unoH();
     mainEl.innerHTML = h;
     if (S.screen === 'menu' && !g.solo) pubWatchStart(); else pubWatchStop();
     mainEl.scrollTop = sc;
@@ -2927,6 +3273,7 @@
       }
     }
     else if (a === 'qmode') { S.qMode = el.value; store('dominoBR.qmode', S.qMode); if (S.qCharge) qChargeEnd(false); render(); }
+    else if (a === 'lroll') { if (v && v.my && !v.rolled && !S.lDie && !S.lMove) send({ t: 'roll' }); }
     else if (a === 'qfine') { S.qAng = (S.qAng || 0) + (+el.getAttribute('data-d')) * 0.0035; qSendAim(true); }
     else if (a === 'xoffer') send({ t: 'offer' });
     else if (a === 'xdrawok') send({ t: 'offerans', ok: true });
