@@ -121,6 +121,7 @@
     '.upile{position:relative;width:60px;height:90px}.upile .uc{position:absolute;left:0;top:0}' +
     '.ucolor{position:absolute;left:50%;top:70%;transform:translateX(-50%);font-size:12px;background:rgba(0,0,0,.3);border-radius:10px;padding:2px 9px;z-index:1}' +
     '.qtogg{display:flex;gap:7px;align-items:center;cursor:pointer;font-size:13px}.qtogg input{width:auto;margin:0;accent-color:#f2c14e}' +
+    '.pubr{display:flex;align-items:center;justify-content:space-between;gap:10px;background:rgba(0,0,0,.2);border-radius:10px;padding:7px 10px}.pubr span{display:flex;flex-direction:column}.pubr small{opacity:.75;font-size:12px}.publist{display:flex;flex-direction:column;gap:6px}' +
     '.urules{display:flex;flex-direction:column;gap:5px;background:rgba(0,0,0,.2);border-radius:10px;padding:8px 10px;font-size:13px}.urules label{display:flex;gap:7px;align-items:flex-start;cursor:pointer}.urules input{width:auto;margin:2px 0 0;accent-color:#f2c14e}' +
     '.upend{background:#e2453c;color:#fff;border-radius:10px;padding:5px 12px;font-weight:700;font-size:13px}.uh .uc.usel{transform:translateY(-16px);box-shadow:0 0 0 3px #f2c14e,0 6px 12px rgba(0,0,0,.4)}' +
     '.ufan{position:absolute;z-index:7;pointer-events:none;width:46px;height:69px}.ufan .uc.ufc{--uw:46px;height:69px;position:absolute;left:0;top:0;transform-origin:50% 90%;box-shadow:0 3px 8px rgba(0,0,0,.45)}' +
@@ -159,7 +160,7 @@
   } catch (e) {}
   if (!GAMES[savedGame]) savedGame = 'domino';
   var S = { game: savedGame, screen: 'menu', err: '', msg: '', code: '', name: saved, jc: '', isHost: false, local: false,
-    ready: !!window.Peer, peer: null, conn: null, players: [], names: [], view: null, sel: null, dsel: null, uwild: null, ps: null, xsel: null, xpromo: null, offline: false, botT: null, level: savedLevel, ln1: '', ln2: savedLn2 || '', qAng: Math.PI, qPow: 0, qGuide: lsGet('dominoBR.qguide') !== '0', urules: (function () { try { return JSON.parse(lsGet('dominoBR.urules') || '{}') || {}; } catch (e) { return {}; } })(), qMode: ({ hold: 1, key: 1, drag: 1, bar: 1 })[lsGet('dominoBR.qmode')] ? lsGet('dominoBR.qmode') : 'hold' };
+    ready: !!window.Peer, peer: null, conn: null, players: [], names: [], view: null, sel: null, dsel: null, uwild: null, ps: null, xsel: null, xpromo: null, offline: false, botT: null, level: savedLevel, ln1: '', ln2: savedLn2 || '', qAng: Math.PI, qPow: 0, mkPub: lsGet('dominoBR.mkpub') === '1', qGuide: lsGet('dominoBR.qguide') !== '0', urules: (function () { try { return JSON.parse(lsGet('dominoBR.urules') || '{}') || {}; } catch (e) { return {}; } })(), qMode: ({ hold: 1, key: 1, drag: 1, bar: 1 })[lsGet('dominoBR.qmode')] ? lsGet('dominoBR.qmode') : 'hold' };
   var G = null, D = null, U = null, P = null, X = null;
 
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
@@ -2334,7 +2335,7 @@
       try { p.conn.send(viewFor(i)); } catch (e) {}
     });
     var pv = S.view; S.qPlaced = false; S.qCue = null; S.qRemote = null; S.qCharge = null; S.view = viewFor(S.local ? localTurn() : 0); handleFx(S.view, pv); S.screen = 'game'; S.sel = null; S.dsel = null; S.uwild = null; S.usel = null; S.useven = null; S.xsel = null; S.xpromo = null; S.xmsg = ''; render();
-    botSchedule();
+    botSchedule(); pubStatus();
   }
   function broadcastLobby() {
     S.names = pnames();
@@ -2343,6 +2344,7 @@
       try { p.conn.send({ t: 'lobby', names: S.names, code: S.code, game: S.game, rules: S.urules, qguide: S.qGuide !== false }); } catch (e) {}
     });
     S.screen = 'lobby'; S.view = null; render();
+    pubStatus();
   }
   /* ---------- conexão reserva: MQTT mínimo sobre WebSocket (servidores públicos) ---------- */
   var BROKERS = window.__jogosBrokers || ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
@@ -2353,11 +2355,13 @@
     function vlen(n) { var o = []; do { var b = n % 128; n = Math.floor(n / 128); if (n > 0) b |= 128; o.push(b); } while (n > 0); return o; }
     function str(s) { var b = enc.encode(s), o = [b.length >> 8, b.length & 255]; for (var i = 0; i < b.length; i++) o.push(b[i]); return o; }
     function pkt(first, body) { if (ws.readyState === 1) ws.send(new Uint8Array([first].concat(vlen(body.length), body))); }
-    function end() { if (ended) return; ended = true; clearInterval(ping); try { ws.close(); } catch (e) {} onEnd(ok); }
+    function end() { if (ended) return; ended = true; api.ok = false; clearInterval(ping); try { ws.close(); } catch (e) {} onEnd(ok); }
     var api = {
       sub: function (t) { pkt(0x82, [pid >> 8, pid & 255].concat(str(t), [0])); pid = pid % 60000 + 1; },
       pub: function (t, s) { var p = str(t), b = enc.encode(s); for (var i = 0; i < b.length; i++) p.push(b[i]); pkt(0x30, p); },
-      close: function () { ended = true; clearInterval(ping); try { ws.close(); } catch (e) {} }
+      pubR: function (t, s) { var p = str(t), b = enc.encode(s); for (var i = 0; i < b.length; i++) p.push(b[i]); pkt(0x31, p); },
+      clearR: function (t) { pkt(0x31, str(t)); },
+      close: function () { ended = true; api.ok = false; clearInterval(ping); try { ws.close(); } catch (e) {} }
     };
     try { ws = new WebSocket(url, ['mqtt']); } catch (e) { setTimeout(function () { onEnd(false); }, 0); return api; }
     ws.binaryType = 'arraybuffer';
@@ -2372,11 +2376,11 @@
         var first = buf[0], body = buf.slice(i, i + val); buf = buf.slice(i + val);
         var type = first >> 4;
         if (type === 2) {
-          if (body[1] === 0) { ok = true; clearTimeout(to); ping = setInterval(function () { try { ws.send(new Uint8Array([0xC0, 0])); } catch (x) {} }, 25000); onReady(api); }
+          if (body[1] === 0) { ok = true; api.ok = true; clearTimeout(to); ping = setInterval(function () { try { ws.send(new Uint8Array([0xC0, 0])); } catch (x) {} }, 25000); onReady(api); }
           else end();
         } else if (type === 3) {
           var tl = (body[0] << 8) | body[1], q = (first >> 1) & 3, off = 2 + tl + (q ? 2 : 0);
-          try { onMsg(dec.decode(body.subarray(2, 2 + tl)), JSON.parse(dec.decode(body.subarray(off)))); } catch (x) {}
+          try { var raw = body.subarray(off), tp = dec.decode(body.subarray(2, 2 + tl)); onMsg(tp, raw.length ? JSON.parse(dec.decode(raw)) : null, first & 1); } catch (x) {}
         }
       }
     };
@@ -2397,6 +2401,7 @@
       var mq = mqttConnect(url, function (api) {
         if (S.tok !== tok) return api.close();
         api.sub(base + '/h');
+        pubStatus(true);
       }, function (topic, m) {
         if (S.tok !== tok || !m || !m.f) return;
         var key = url + '|' + m.f, c = conns[key], d = m.d || {};
@@ -2425,6 +2430,7 @@
         var c = conns[k];
         if (Date.now() - c.last > 20000) c.close(); else c.send({ t: 'hb' });
       });
+      pubStatus(true);
     }, 5000);
   }
 
@@ -2467,6 +2473,55 @@
         : 'Sua rede bloqueou tudo. Tente outra rede (por exemplo, trocar o Wi-Fi pelo 4G ou vice-versa).') + '</p>') +
       '<p class="mut">Versão do jogo: ' + VERSION + '</p><button data-a="diagback">Voltar</button></div>';
   }
+  /* ---------- salas públicas: o anfitrião anuncia a sala; o menu lista as salas abertas ---------- */
+  function pubStatus(force) {
+    if (!S.pubRoom || !S.isHost || !S.room || !S.code || !S.players.length) return;
+    var st = { code: S.code, host: S.players[0].name, n: S.players.length, max: GAMES[S.game].max, st: inGame() ? 'jogando' : 'lobby', ts: Date.now(), v: VERSION };
+    var key = st.n + '|' + st.st; if (!force && key === S.pubKey) return; S.pubKey = key;
+    var m = JSON.stringify(st), t = TOPIC + 'pub/' + S.pubGame + '/' + S.code;
+    (S.relays || []).forEach(function (q) { if (q.ok) try { q.pubR(t, m); } catch (e) {} });
+  }
+  function pubWatchStop() { var w = S.pw; S.pw = null; if (w) { clearInterval(w.t); if (w.mq) w.mq.close(); } }
+  function pubWatchStart() {
+    var g = S.game; if (S.pw && S.pw.g === g) return;
+    pubWatchStop();
+    var w = S.pw = { g: g, rooms: {}, ok: false, err: false, mq: null };
+    function conn(bi) {
+      if (S.pw !== w) return;
+      w.mq = mqttConnect(BROKERS[bi % BROKERS.length], function (api) {
+        if (S.pw !== w) return api.close();
+        api.sub(TOPIC + 'pub/' + g + '/+'); w.ok = true; w.err = false; pubListRender();
+      }, function (topic, m, ret) {
+        if (S.pw !== w) return;
+        var code = topic.split('/').pop();
+        if (!m) delete w.rooms[code]; else { m.live = ret ? 0 : Date.now(); w.rooms[code] = m; }
+        pubListRender();
+      }, function () {
+        if (S.pw !== w) return;
+        w.ok = false; if (bi + 1 >= BROKERS.length) w.err = true; pubListRender();
+        setTimeout(function () { conn(bi + 1); }, 2500);
+      });
+    }
+    conn(0);
+    w.t = setInterval(pubListRender, 4000);
+  }
+  function pubFresh(m) { var now = Date.now(); return (m.live && now - m.live < 20000) || Math.abs(now - m.ts) < 25000; }
+  function pubListH() {
+    var w = S.pw;
+    if (!w || (!w.ok && !w.err)) return '<p class="mut">Procurando salas…</p>';
+    if (!w.ok && w.err) return '<p class="mut">Não consegui carregar a lista agora (servidor de apoio indisponível). Tentando de novo…</p>';
+    var list = Object.keys(w.rooms).map(function (k) { return w.rooms[k]; }).filter(function (m) { return m && /^[A-Z0-9]{5}$/.test(m.code) && pubFresh(m); })
+      .sort(function (a, b) { return b.ts - a.ts; });
+    if (!list.length) return '<p class="mut">Nenhuma sala pública aberta agora. Crie uma marcando “Sala pública” acima.</p>';
+    return list.map(function (m) {
+      var full = m.n >= m.max, playing = m.st === 'jogando';
+      return '<div class="pubr"><span><b>Sala de ' + esc(m.host || '?') + '</b><small>' + m.n + '/' + m.max + ' jogadores · ' +
+        (playing ? 'em jogo' : full ? 'cheia' : 'aguardando') + (m.v !== VERSION ? ' · versão diferente' : '') + '</small></span>' +
+        '<button data-a="pubjoin" data-c="' + m.code + '"' + (playing || full ? ' disabled' : ' class="pri"') + '>Entrar</button></div>';
+    }).join('');
+  }
+  function pubListRender() { var el = mainEl.querySelector('.publist'); if (el) el.innerHTML = pubListH(); }
+
   var FATAL = ['browser-incompatible', 'network', 'server-error', 'socket-error', 'socket-closed', 'ssl-unavailable', 'invalid-id', 'invalid-key'];
   function genCode() {
     var c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', s = '';
@@ -2475,7 +2530,7 @@
   }
   function createRoom() {
     var tok = S.tok = (S.tok || 0) + 1;
-    S.code = genCode(); S.isHost = true; S.local = false; S.err = ''; S.room = true;
+    S.code = genCode(); S.isHost = true; S.local = false; S.err = ''; S.room = true; S.pubRoom = !!S.mkPub; S.pubGame = S.game; S.pubKey = '';
     S.screen = 'wait'; S.msg = 'Criando sala…'; render();
     var opened = false;
     function ready() {
@@ -2593,6 +2648,8 @@
     else if (S.conn) try { S.conn.send(d); } catch (e) {}
   }
   function cleanup() {
+    if (S.pubRoom && S.isHost && S.code) { var pt = TOPIC + 'pub/' + S.pubGame + '/' + S.code; (S.relays || []).forEach(function (q) { if (q.ok) try { q.clearR(pt); } catch (e) {} }); }
+    S.pubRoom = false;
     S.tok = (S.tok || 0) + 1; S.room = false;
     (S.players || []).forEach(function (pl) { if (pl.conn instanceof RelayConn) try { pl.conn.close(); } catch (e) {} });
     var p = S.peer; S.peer = null; S.conn = null; G = null; D = null; U = null; X = null; Q = null; S.qAnim = null; S.view = null; S.players = []; S.names = [];
@@ -2610,6 +2667,7 @@
     var g = GAMES[S.game], dis = S.ready ? '' : ' disabled';
     return '<div class="card"><h2>' + g.icon + ' ' + g.name + '</h2><p class="mut">' + g.desc + '</p>' +
       '<label class="mut">Seu nome</label><input id="nm" maxlength="14" placeholder="Ex.: Ana" value="' + esc(S.name) + '">' +
+      '<label class="qtogg"><input type="checkbox" data-a="mkpub"' + (S.mkPub ? ' checked' : '') + '> 🌐 Sala pública <span class="mut">(aparece na lista para qualquer pessoa entrar)</span></label>' +
       '<button data-a="create" class="pri"' + dis + '>Criar sala</button>' +
       '<div class="or">ou entre na sala de um amigo</div>' +
       '<div class="row"><input id="cd" maxlength="5" placeholder="CÓDIGO" style="text-transform:uppercase;letter-spacing:3px" value="' + esc(S.jc) + '">' +
@@ -2618,7 +2676,8 @@
       (g.local ? '<button data-a="local">Jogar a dois neste computador</button><button data-a="rank">🏆 Ranking de confrontos</button>' : '') +
       (S.ready ? '' : '<p class="mut">Carregando conexão…</p>') +
       (S.err ? '<p class="err">' + esc(S.err) + '</p>' : '') +
-      '<div class="row" style="justify-content:space-between"><button data-a="diag" style="padding:5px 10px;font-size:12px">🔧 Testar conexão</button><span class="mut">versão ' + VERSION + '</span></div></div>';
+      '<div class="row" style="justify-content:space-between"><button data-a="diag" style="padding:5px 10px;font-size:12px">🔧 Testar conexão</button><span class="mut">versão ' + VERSION + '</span></div></div>' +
+      '<div class="card"><h3 style="margin:0">🌐 Salas públicas de ' + g.name + '</h3><div class="publist">' + pubListH() + '</div></div>';
   }
   function qGuideBox(editable) {
     var on = S.isHost || S.screen === 'localnames' ? S.qGuide !== false : S.qGuideRoom !== false;
@@ -2628,7 +2687,8 @@
   function lobbyH() {
     var n = S.names.length, g = GAMES[S.game], hasBot = S.isHost && S.players.some(function (p) { return p.bot; });
     return '<div class="card">' + (S.offline ? '<h2>' + g.icon + ' ' + g.name + ' contra a máquina</h2>'
-      : '<div class="mut" style="text-align:center">Sala de ' + g.name + ' — código</div><div class="big">' + esc(S.code) + '</div><button data-a="copy">Copiar convite</button>') +
+      : '<div class="mut" style="text-align:center">Sala de ' + g.name + ' — código</div><div class="big">' + esc(S.code) + '</div><button data-a="copy">Copiar convite</button>' +
+        (S.pubRoom && S.isHost ? '<p class="mut" style="text-align:center;margin:0">🌐 Sala pública: aparece na lista do menu para qualquer pessoa entrar.</p>' : '')) +
       (S.game === 'sinuca' ? '<div class="urules">' + qGuideBox(S.isHost) + '</div>' : '') +
       (S.game === 'uno' ? '<div class="urules"><b>Regras da casa</b>' + URULES.map(function (r) {
         return '<label><input type="checkbox" data-a="urule" data-k="' + r[0] + '"' + (S.urules && S.urules[r[0]] ? ' checked' : '') + (S.isHost ? '' : ' disabled') + '> ' + r[1] + '</label>';
@@ -2664,6 +2724,7 @@
     else if (S.screen === 'lobby') h = lobbyH();
     else h = S.game === 'domino' ? domH() : S.game === 'damas' ? dmH() : S.game === 'xadrez' ? xH() : S.game === 'sinuca' ? qH() : unoH();
     mainEl.innerHTML = h;
+    if (S.screen === 'menu' && !g.solo) pubWatchStart(); else pubWatchStop();
     mainEl.scrollTop = sc;
     if (g.solo && S.hint) solMarkHint();
     if (S.anim) runAnim();
@@ -2711,7 +2772,7 @@
     }
     if (a === 'x') {
       if (inRoom() && S.screen === 'game' && !confirm('Fechar e sair da partida?')) return;
-      cleanup(); window.removeEventListener('resize', place); window.removeEventListener('keydown', qKeyDown, true); window.removeEventListener('keyup', qKeyUp, true); hostEl.remove(); delete window.__dominoBR; return;
+      pubWatchStop(); cleanup(); window.removeEventListener('resize', place); window.removeEventListener('keydown', qKeyDown, true); window.removeEventListener('keyup', qKeyUp, true); hostEl.remove(); delete window.__dominoBR; return;
     }
     if (a === 'leave') { if (S.screen !== 'game' || confirm('Sair da sala?')) { cleanup(); S.screen = 'menu'; S.err = ''; render(); } return; }
     if (S.game === 'paciencia') {
@@ -2730,6 +2791,8 @@
       else solClick(el, false);
       return;
     }
+    if (a === 'mkpub') { S.mkPub = el.checked; store('dominoBR.mkpub', S.mkPub ? '1' : '0'); return; }
+    if (a === 'pubjoin') { var pc = el.getAttribute('data-c'); if (/^[A-Z0-9]{5}$/.test(pc)) { saveName(); S.jc = pc; joinRoom(pc); } return; }
     if (a === 'diag') runDiag();
     else if (a === 'diagback') { S.dtok = (S.dtok || 0) + 1; S.screen = 'menu'; render(); }
     else if (a === 'create') doCreate();
