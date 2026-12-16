@@ -125,6 +125,9 @@
     '.urules{display:flex;flex-direction:column;gap:5px;background:rgba(0,0,0,.2);border-radius:10px;padding:8px 10px;font-size:13px}.urules label{display:flex;gap:7px;align-items:flex-start;cursor:pointer}.urules input{width:auto;margin:2px 0 0;accent-color:#f2c14e}' +
     '.upend{background:#e2453c;color:#fff;border-radius:10px;padding:5px 12px;font-weight:700;font-size:13px}.uh .uc.usel{transform:translateY(-16px);box-shadow:0 0 0 3px #f2c14e,0 6px 12px rgba(0,0,0,.4)}' +
     '.ufan{position:absolute;z-index:7;pointer-events:none;width:46px;height:69px}.ufan .uc.ufc{--uw:46px;height:69px;position:absolute;left:0;top:0;transform-origin:50% 90%;box-shadow:0 3px 8px rgba(0,0,0,.45)}' +
+    '.dfelt{background:radial-gradient(ellipse at 50% 40%,#3a8a5c,#1c5a3a)}.dboard{position:absolute;left:21%;right:21%;top:27%;bottom:27%;display:flex;flex-wrap:wrap;align-content:center;align-items:center;justify-content:center;gap:2px;z-index:1;overflow:hidden}' +
+    '.dfan{display:flex;height:17px;padding-left:4px}.dmb{display:block;width:9px;height:17px;border-radius:2px;background:#f4efe2;border:1px solid #333;margin-left:-3px}' +
+    '.dstock{position:absolute;left:50%;top:76%;transform:translateX(-50%);display:flex;gap:5px;align-items:center;font-size:12px;background:rgba(0,0,0,.3);border-radius:10px;padding:2px 8px;z-index:1}.dfly{position:absolute;z-index:8;pointer-events:none}' +
     '.uc.fly{position:absolute;--uw:46px;z-index:8;pointer-events:none}' +
     '.uh{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;padding:14px 6px 6px}.uh.tight{gap:0}.uh.tight .uc+.uc{margin-left:-12px}' +
     '.uh .uc{filter:brightness(.6) saturate(.7);transition:transform .15s,filter .2s}.uh:not(.my) .uc{filter:none}' +
@@ -287,10 +290,42 @@
 
   var FX = null, FXSEQ = 0;
   function fx(k, x) { FX = { n: ++FXSEQ, k: k, x: x || {} }; }
+  /* explosão de confete quando alguém vence */
+  function confetti(big) {
+    var cv = document.createElement('canvas'), dpr = window.devicePixelRatio || 1;
+    var W = wrapEl.clientWidth, H = wrapEl.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+    cv.style.cssText = 'position:absolute;left:0;top:0;width:' + W + 'px;height:' + H + 'px;pointer-events:none;z-index:60';
+    wrapEl.appendChild(cv);
+    var ctx = cv.getContext('2d'), cols = ['#f2c14e', '#e2453c', '#2c7be0', '#2b9d57', '#ef7a1a', '#a35bd6', '#ffffff', '#ff7eb6'], ps = [], N = big ? 240 : 130;
+    for (var i = 0; i < N; i++) {
+      var burst = i % 3, ox = burst === 0 ? W / 2 : burst === 1 ? W * 0.15 : W * 0.85, oy = burst === 0 ? H * 0.42 : H * 0.95;
+      var ang = burst === 0 ? Math.random() * Math.PI * 2 : (burst === 1 ? -Math.PI / 2 + Math.random() * 0.9 : -Math.PI / 2 - Math.random() * 0.9);
+      var sp = (burst === 0 ? 4 + Math.random() * 9 : 9 + Math.random() * 9) * (big ? 1.1 : 0.9);
+      ps.push({ x: ox, y: oy, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, r: Math.random() * 6.3, vr: (Math.random() - 0.5) * 0.4,
+        w: 5 + Math.random() * 6, h: 8 + Math.random() * 8, c: cols[i % cols.length], circle: Math.random() < 0.25, wob: Math.random() * 6.3, d: Math.random() * 400 });
+    }
+    var t0 = performance.now(), LIFE = 3600;
+    (function frame(now) {
+      var t = now - t0; if (t > LIFE || !cv.isConnected) { cv.remove(); return; }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+      var fade = t > LIFE - 900 ? (LIFE - t) / 900 : 1;
+      ps.forEach(function (p) {
+        if (t < p.d * (p.y > H * 0.9 ? 1 : 0)) return;
+        p.vy += 0.22; p.vx *= 0.985; p.vy *= 0.985; p.x += p.vx + Math.sin(p.wob += 0.08) * 0.6; p.y += p.vy; p.r += p.vr;
+        ctx.save(); ctx.globalAlpha = fade; ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c;
+        if (p.circle) { ctx.beginPath(); ctx.arc(0, 0, p.w / 2, 0, 7); ctx.fill(); }
+        else { ctx.scale(1, Math.cos(p.wob)); ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); }
+        ctx.restore();
+      });
+      requestAnimationFrame(frame);
+    })(t0);
+  }
   function overSound(v) {
     var o = v.over; if (!o) return;
     if (o.winner == null) sfx('draw2');
     else if (v.local || o.winner === v.you) sfx('win'); else sfx('lose');
+    if (o.winner != null) setTimeout(function () { confetti(v.local || o.winner === v.you); }, v.game === 'uno' || v.game === 'domino' ? 900 : 150);
   }
   /* chamado quando chega um estado novo (anfitrião e convidados) */
   function handleFx(v, prev) {
@@ -307,7 +342,7 @@
       var steps = x.path.length - 1, per = 0.26;
       sfx('wood', per * steps - 0.12);
       (x.caps || []).forEach(function (c, i) { knock(per * (i + 1) - 0.12 + 0.05, 1500, 0.06, 0.45, 3, 240); });
-    } else if (g === 'domino') sfx(f.k === 'draw' ? 'draw' : 'tile');
+    } else if (g === 'domino') { if (f.k === 'draw') sfx('draw'); else { swish(0.05, 0.5, 0.25, 1500, 700); sfx('tile', 0.72); } }
     else if (g === 'uno') {
       if (f.k === 'play') {
         swish(0.05, 0.5, 0.45, 2600, 900); knock(0.66, 2800, 0.04, 0.5, 5, 420);
@@ -369,10 +404,8 @@
       var d2 = 260 * (x.path.length - 1);
       (x.caps || []).forEach(function (c, i) { ghost(c.s, 'pc ' + c.p.toLowerCase(), c.p !== c.p.toLowerCase() ? '♛' : '', 260 * (i + 1) + 60); });
       slide(x.path, '.pc', d2);
-    } else if (g === 'domino' && f.k === 'play') {
-      var bd = mainEl.querySelector('.board'), t = bd && (x.side === 'L' ? bd.firstElementChild : bd.lastElementChild);
-      if (t) t.animate([{ transform: 'scale(1.7) translateY(-10px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 280, easing: 'ease-out' });
-    } else if (g === 'uno') unoAnim(f);
+    } else if (g === 'domino') domAnim(f);
+    else if (g === 'uno') unoAnim(f);
   }
 
   /* =====================================================================
@@ -464,7 +497,7 @@
       G.log = name + ' jogou ' + t[0] + '|' + t[1];
       if (!h.length) domFinish(i, 'bateu', G.hands.reduce(function (s, hh, x) { return x === i ? s : s + pips(hh); }, 0));
       else { G.turn = (G.turn + 1) % S.players.length; domSettle(); }
-      fx('play', { side: G.board.length === 1 ? 'R' : side });
+      fx('play', { side: G.board.length === 1 ? 'R' : side, who: i });
       broadcast();
     } else if (d.t === 'draw') {
       if (hasMove(G.board, h) || !G.stock.length) return;
@@ -480,16 +513,26 @@
       counts: G.hands.map(function (h) { return h.length; }), scores: G.scores, board: G.board,
       hand: G.hands[i], turn: G.turn, stock: G.stock.length, log: G.log, over: G.over, fx: FX };
   }
+  var DACT = { play: 'jogou', draw: 'comprou' };
   function domH() {
-    var v = S.view, my = v.my, b = v.board;
-    var h = '<div class="pls">' + v.names.map(function (n, i) {
-      return '<div class="pl' + (i === v.turn && !v.over ? ' on' : '') + '">' + esc(n) + (i === v.you ? ' (você)' : '') +
-        '<small>' + v.counts[i] + ' pedras · ' + v.scores[i] + ' pts</small></div>';
-    }).join('') + '</div>';
-    h += '<div class="board">' + (b.length ? b.map(function (t) { return tile(t[0], t[1], t[0] === t[1], 22); }).join('')
+    var v = S.view, my = v.my, b = v.board, n = v.names.length;
+    var h = '<div class="utable dtable"><div class="felt dfelt"></div>';
+    v.names.forEach(function (nm, i) {
+      var j = (i - v.you + n) % n, ang = (90 + j * 360 / n) * Math.PI / 180;
+      var x = 50 + 40 * Math.cos(ang), y = 50 + 43 * Math.sin(ang), cnt = v.counts[i], mini = '';
+      for (var k = 0; k < Math.min(cnt, 7); k++) mini += '<i class="dmb"></i>';
+      var act = v.fx && v.fx.x && v.fx.x.who === i && DACT[v.fx.k] ? '<span class="sact">' + DACT[v.fx.k] + '</span>' : '';
+      h += '<div class="seat' + (i === v.turn && !v.over ? ' on' : '') + (i === v.you ? ' me' : '') + '" data-i="' + i + '" style="left:' + x + '%;top:' + y + '%">' + act +
+        '<b>' + (i === v.you ? 'Você' : esc(nm)) + '</b>' + (i === v.you ? '' : '<span class="dfan">' + mini + '</span>') +
+        '<small>' + cnt + (cnt === 1 ? ' pedra' : ' pedras') + ' · ' + v.scores[i] + ' pts</small></div>';
+    });
+    var ts = b.length > 20 ? 14 : b.length > 12 ? 16 : 19;
+    h += '<div class="dboard">' + (b.length ? b.map(function (t) { return tile(t[0], t[1], t[0] === t[1], ts); }).join('')
       : '<span class="mut">Mesa vazia — ' + (my ? 'jogue qualquer pedra' : 'aguardando a primeira pedra') + '</span>') + '</div>';
+    if (v.stock) h += '<div class="dstock" title="Monte">' + tile(0, 0, true, 9).replace('fill="#fbf8f0"', 'fill="#2a2a2a"') + '<span>' + v.stock + '</span></div>';
+    h += '</div>';
     h += '<div class="st">' + esc(v.log) + ' · ' + (my ? '<b>Sua vez!</b>' : v.over ? 'Fim da rodada' : 'Vez de ' + esc(v.names[v.turn])) +
-      (v.stock ? ' · Monte: ' + v.stock : '') + (b.length ? ' · Pontas: ' + b[0][0] + ' e ' + b[b.length - 1][1] : '') + '</div>';
+      (b.length ? ' · Pontas: ' + b[0][0] + ' e ' + b[b.length - 1][1] : '') + '</div>';
     if (S.sel != null && v.hand[S.sel]) {
       h += '<div class="row"><button data-a="L" class="pri">◀ Ponta esquerda (' + b[0][0] + ')</button>' +
         '<button data-a="R" class="pri">Ponta direita (' + b[b.length - 1][1] + ') ▶</button></div>';
@@ -504,13 +547,39 @@
       if (w == null) title = 'Jogo trancado — empate!';
       else if (o.how === 'bateu') title = esc(v.names[w]) + ' bateu! +' + o.pts + ' pts';
       else title = 'Jogo trancado! ' + esc(v.names[w]) + ' venceu com menos pontos na mão (+' + o.pts + ')';
-      h += '<div class="ov"><div class="card"><h2>' + title + '</h2>' +
+      h += '<div class="ov late"><div class="card"><h2>' + title + '</h2>' +
         o.hands.map(function (hh, i) {
           return '<div class="mut">' + esc(v.names[i]) + ' — ' + v.scores[i] + ' pts no placar</div><div class="rev">' +
             (hh.length ? hh.map(function (t) { return tile(t[0], t[1], false, 16); }).join('') : '<span class="mut">sem pedras</span>') + '</div>';
         }).join('') + nextBtn('Próxima rodada') + '</div></div>';
     }
     return h;
+  }
+  function domAnim(f) {
+    var x = f.x || {}, tbl = mainEl.querySelector('.dtable'); if (!tbl || !S.view) return;
+    var you = S.view.you;
+    function seat(i) { return i === you ? (mainEl.querySelector('.hand') || tbl.querySelector('.seat.me')) : tbl.querySelector('.seat[data-i="' + i + '"]'); }
+    function mid(el) { var r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+    if (f.k === 'play') {
+      var bd = tbl.querySelector('.dboard'), t = bd && (x.side === 'L' ? bd.firstElementChild : bd.lastElementChild), from = seat(x.who);
+      if (!t || !from) return;
+      var a = mid(from), b = mid(t), dx = a.x - b.x, dy = a.y - b.y;
+      t.style.position = 'relative'; t.style.zIndex = 9;
+      t.animate([
+        { transform: 'translate(' + dx + 'px,' + dy + 'px) rotate(' + (dx > 0 ? 160 : -160) + 'deg) scale(1.6)', opacity: 0.4, offset: 0 },
+        { transform: 'translate(' + dx * 0.15 + 'px,' + (dy * 0.15 - 24) + 'px) rotate(0deg) scale(1.35)', opacity: 1, offset: 0.75 },
+        { transform: 'scale(.94)', offset: 0.9 },
+        { transform: 'none', offset: 1 }
+      ], { duration: 950, easing: 'cubic-bezier(.3,.7,.4,1)' });
+    } else if (f.k === 'draw') {
+      var st = tbl.querySelector('.dstock'), to = seat(x.who); if (!st || !to) return;
+      var tr = tbl.getBoundingClientRect(), a2 = mid(st), b2 = mid(to);
+      var w = document.createElement('div'); w.className = 'dfly'; w.innerHTML = tile(0, 0, true, 16).replace('fill="#fbf8f0"', 'fill="#2a2a2a"');
+      w.style.left = (a2.x - tr.left) + 'px'; w.style.top = (a2.y - tr.top) + 'px'; tbl.appendChild(w);
+      var an = w.animate([{ transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }, { transform: 'translate(calc(-50% + ' + (b2.x - a2.x) + 'px),calc(-50% + ' + (b2.y - a2.y) + 'px)) rotate(200deg) scale(.6)', opacity: 0.2 }],
+        { duration: 750, easing: 'cubic-bezier(.4,.1,.3,1)', fill: 'both' });
+      an.onfinish = function () { w.remove(); };
+    }
   }
   function nextBtn(label) {
     return S.isHost ? '<button data-a="next" class="pri">' + label + '</button>' : '<p class="mut">Aguardando o anfitrião…</p>';
@@ -1758,7 +1827,7 @@
       return;
     }
     var t = curTurn();
-    if (t != null && S.players[t] && S.players[t].bot) S.botT = setTimeout(botTick, (S.game === 'sinuca' ? Q.steps / 120 * 1000 + 1300 : S.game === 'uno' ? 1700 + (FX && FX.x && FX.x.pairs ? 2600 : 0) : S.game === 'xadrez' || S.game === 'damas' ? 1000 : 700) + Math.random() * 500);
+    if (t != null && S.players[t] && S.players[t].bot) S.botT = setTimeout(botTick, (S.game === 'sinuca' ? Q.steps / 120 * 1000 + 1300 : S.game === 'uno' ? 1700 + (FX && FX.x && FX.x.pairs ? 2600 : 0) : S.game === 'xadrez' || S.game === 'damas' ? 1000 : S.game === 'domino' ? 1700 : 700) + Math.random() * 500);
   }
   function botTick() {
     S.botT = null;
@@ -1993,7 +2062,7 @@
   function solCheck() {
     var was = P.won;
     P.won = P.found.every(function (f) { return f.length === 13; });
-    if (P.won && !was) sfx('win');
+    if (P.won && !was) { sfx('win'); setTimeout(function () { confetti(true); }, 200); }
     else if (S.solS === 'found') { sfx('card'); tone(0.1, 1320, 0.12, 0.04, 'sine'); }
     else if (S.solS) sfx(S.solS);
     S.solS = null; S.hint = null; solSave();
