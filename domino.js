@@ -1,7 +1,7 @@
 /* Jogos entre amigos: Dominó, Damas, Xadrez, Uno (online, por código de sala) e Paciência (solo). */
 (function () {
   if (window.__dominoBR && window.__dominoBR.v >= 3) { window.__dominoBR.show(); return; }
-  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.16';
+  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.19';
   /* armazenamento: usa o do navegador; onde ele é bloqueado (ex.: aba about:blank), guarda na memória da aba */
   var MEM = window.__jogosMem = window.__jogosMem || {};
   function lsGet(k) { try { var v = lsGet(k); if (v != null) return v; } catch (e) {} return Object.prototype.hasOwnProperty.call(MEM, k) ? MEM[k] : null; }
@@ -1936,11 +1936,21 @@
   }
   var URULES = [['multi', 'Jogar várias cartas do mesmo número de uma vez'], ['zero', 'O 0 faz todos passarem a mão para o próximo'], ['seven', 'O 7 troca a mão com um jogador à escolha'], ['stack', 'Acumular +2 e +4 (o próximo responde ou compra tudo)']];
   function unoCanStack(card, pendType) { return card.v === 'W4' || (pendType === 'D2' && card.v === 'D2'); }
+  /* pode ficar com 1 carta nesta jogada? (2 cartas, ou várias iguais de uma vez com a regra da casa) */
+  function unoCanOne(i) {
+    if (!U || U.over || U.turn !== i) return false;
+    var h = U.hands[i], R = U.rules || {}, top = U.pile[U.pile.length - 1];
+    if (h.length === 2) return true;
+    if (h.length < 2 || !R.multi || U.drew || U.pend > 0) return false;
+    var cnt = {};
+    h.forEach(function (c) { if (/^\d$/.test(c.v)) cnt[c.v] = (cnt[c.v] || 0) + 1; });
+    return h.some(function (c) { return cnt[c.v] >= h.length - 1 && unoOk(c, top, U.color); });
+  }
   function unoAct(i, d) {
     if (!U || U.over || U.turn !== i) return;
     var h = U.hands[i], nm = S.players[i].name, n = S.players.length, top = U.pile[U.pile.length - 1], R = U.rules || {};
     var nx = function () { return ((i + U.dir) % n + n) % n; };
-    if (d.t === 'uno') { if (h.length <= 2) { U.uno[i] = true; U.log = nm + ' gritou UNO!'; fx('uno', { who: i }); broadcast(); } return; }
+    if (d.t === 'uno') { if (unoCanOne(i)) { U.uno[i] = true; U.log = nm + ' gritou UNO!'; fx('uno', { who: i }); broadcast(); } return; }
     if (d.t === 'draw' && U.pend > 0) {
       var nd = U.pend; unoGive(i, nd); U.pend = 0; U.pendType = null;
       U.log = nm + ' comprou ' + nd + ' cartas acumuladas'; unoNext(1);
@@ -2005,7 +2015,7 @@
     return { t: 'state', game: 'uno', you: i, my: !U.over && U.turn === i, names: pnames(),
       counts: U.hands.map(function (h) { return h.length; }), scores: U.scores, top: U.pile[U.pile.length - 1],
       color: U.color, dir: U.dir, turn: U.turn, hand: U.hands[i], drew: U.drew, drawnId: U.drawnId, deck: U.deck.length,
-      said: U.uno[i], log: U.log, over: U.over, fx: FX, pile: U.pile.slice(-4),
+      said: U.uno[i], canUno: unoCanOne(i), log: U.log, over: U.over, fx: FX, pile: U.pile.slice(-4),
       rules: U.rules || {}, pend: U.pend || 0, pendType: U.pendType };
   }
   var USVG = {
@@ -2044,7 +2054,7 @@
       '<div class="ucolor"><span class="cc" style="background:' + UHEX[v.color] + '"></span>' + UCN[v.color] + '</div></div>';
     h += '<div class="st">' + esc(v.log) + ' · ' + (v.over ? 'Fim da rodada' : my ? '<b>Sua vez!</b>' + (v.drew ? ' Jogue a carta comprada ou passe.' : '') : 'Vez de ' + esc(v.names[v.turn])) + '</div>';
     var btns = '';
-    if (my && v.hand.length === 2) btns += '<button data-a="uuno" class="' + (v.said ? '' : 'pri') + '">' + (v.said ? 'UNO! ✓' : 'Gritar UNO!') + '</button>';
+    if (my && v.canUno) btns += '<button data-a="uuno" class="' + (v.said ? '' : 'pri') + '">' + (v.said ? 'UNO! ✓' : 'Gritar UNO!') + '</button>';
     if (my && v.drew) btns += '<button data-a="upass">Passar</button>';
     if (btns) h += '<div class="row">' + btns + '</div>';
     if (v.pend > 0 && !v.over) h += '<div class="upend">⚠️ +' + v.pend + ' acumulado' + (my ? ' — jogue um ' + (v.pendType === 'D2' ? '+2 ou +4' : '+4') + ' ou clique no monte para comprar ' + v.pend : ' para ' + esc(v.names[v.turn])) + '</div>';
