@@ -1,7 +1,7 @@
 /* Jogos entre amigos: Dominó, Damas, Xadrez, Uno (online, por código de sala) e Paciência (solo). */
 (function () {
   if (window.__dominoBR && window.__dominoBR.v >= 3) { window.__dominoBR.show(); return; }
-  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.19';
+  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.19b';
   /* armazenamento: usa o do navegador; onde ele é bloqueado (ex.: aba about:blank), guarda na memória da aba */
   var MEM = window.__jogosMem = window.__jogosMem || {};
   function lsGet(k) { try { var v = lsGet(k); if (v != null) return v; } catch (e) {} return Object.prototype.hasOwnProperty.call(MEM, k) ? MEM[k] : null; }
@@ -121,6 +121,7 @@
     '.ucenter .uc{--uw:60px}.uc.deck{cursor:default}.uc.deck.ok{cursor:pointer;box-shadow:0 0 0 3px #f2c14e,0 0 18px rgba(242,193,78,.6)}' +
     '.upile{position:relative;width:60px;height:90px}.upile .uc{position:absolute;left:0;top:0}' +
     '.ucolor{position:absolute;left:50%;top:70%;transform:translateX(-50%);font-size:12px;background:rgba(0,0,0,.3);border-radius:10px;padding:2px 9px;z-index:1}' +
+    '.autobar{position:sticky;bottom:0;z-index:30;display:flex;gap:8px 12px;align-items:center;justify-content:center;flex-wrap:wrap;margin:8px auto 0;padding:5px 10px;border-radius:10px;background:#173d2b;box-shadow:0 -4px 12px rgba(0,0,0,.35);font-size:12.5px;max-width:560px}.autobar.act{background:#4a3f17;box-shadow:0 0 0 1px #f2c14e inset,0 -4px 12px rgba(0,0,0,.35)}.autobar .autot{min-width:60px}.autobar .aon{color:#7ee08a}.autobar button{padding:4px 12px;font-size:13px}' +
     '.qtogg{display:flex;gap:7px;align-items:center;cursor:pointer;font-size:13px}.qtogg input{width:auto;margin:0;accent-color:#f2c14e}' +
     '.pubr{display:flex;align-items:center;justify-content:space-between;gap:10px;background:rgba(0,0,0,.2);border-radius:10px;padding:7px 10px}.pubr span{display:flex;flex-direction:column}.pubr small{opacity:.75;font-size:12px}.publist{display:flex;flex-direction:column;gap:6px}' +
     '.urules{display:flex;flex-direction:column;gap:5px;background:rgba(0,0,0,.2);border-radius:10px;padding:8px 10px;font-size:13px}.urules label{display:flex;gap:7px;align-items:flex-start;cursor:pointer}.urules input{width:auto;margin:2px 0 0;accent-color:#f2c14e}' +
@@ -169,14 +170,14 @@
   } catch (e) {}
   if (!GAMES[savedGame]) savedGame = 'domino';
   var S = { game: savedGame, screen: 'menu', err: '', msg: '', code: '', name: saved, jc: '', isHost: false, local: false,
-    ready: !!window.Peer, peer: null, conn: null, players: [], names: [], view: null, sel: null, dsel: null, uwild: null, ps: null, xsel: null, xpromo: null, offline: false, botT: null, level: savedLevel, ln1: '', ln2: savedLn2 || '', qAng: Math.PI, qPow: 0, mkPub: lsGet('dominoBR.mkpub') === '1', qGuide: lsGet('dominoBR.qguide') !== '0', urules: (function () { try { return JSON.parse(lsGet('dominoBR.urules') || '{}') || {}; } catch (e) { return {}; } })(), qMode: ({ hold: 1, key: 1, drag: 1, bar: 1 })[lsGet('dominoBR.qmode')] ? lsGet('dominoBR.qmode') : 'hold' };
+    ready: !!window.Peer, peer: null, conn: null, players: [], names: [], view: null, sel: null, dsel: null, uwild: null, ps: null, xsel: null, xpromo: null, offline: false, botT: null, level: savedLevel, autoPref: lsGet('dominoBR.auto') === '1', ln1: '', ln2: savedLn2 || '', qAng: Math.PI, qPow: 0, mkPub: lsGet('dominoBR.mkpub') === '1', qGuide: lsGet('dominoBR.qguide') !== '0', urules: (function () { try { return JSON.parse(lsGet('dominoBR.urules') || '{}') || {}; } catch (e) { return {}; } })(), qMode: ({ hold: 1, key: 1, drag: 1, bar: 1 })[lsGet('dominoBR.qmode')] ? lsGet('dominoBR.qmode') : 'hold' };
   var G = null, D = null, U = null, P = null, X = null;
 
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
   function clean(s) { return String(s || '').replace(/[<>&"']/g, '').trim().slice(0, 14) || 'Jogador'; }
   function store(k, v) { MEM[k] = v; try { localStorage.setItem(k, v); } catch (e) {} }
   function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), x = a[i]; a[i] = a[j]; a[j] = x; } return a; }
-  function pnames() { return S.players.map(function (p) { return p.bot ? p.name + ' 🤖' : p.name; }); }
+  function pnames() { return S.players.map(function (p) { return p.bot ? p.name + ' 🤖' : p.afk ? p.name + ' (bot)' : p.name; }); }
 
   /* ---------- janela flutuante ---------- */
   var wrapEl = root.querySelector('.wrap'), topEl = root.querySelector('.top'), mainEl = root.querySelector('.main'), sideEl = root.querySelector('.side');
@@ -1780,7 +1781,7 @@
     /* uma só jogada possível (ou todas iguais): anda sozinho */
     if (v.my && v.rolled && v.moves.length) {
       var ps = v.moves.map(function (k) { return v.pos[v.you][k]; });
-      if (ps.every(function (p) { return p === ps[0]; })) setTimeout(function () { if (S.view === v && !S.lMove) send({ t: 'move', k: v.moves[0] }); }, 700);
+      if (ps.every(function (p) { return p === ps[0]; })) setTimeout(function () { if (S.view === v && !S.lMove && !v.afk) send({ t: 'move', k: v.moves[0] }); }, 700);
     }
   }
   function lFrame() {
@@ -2198,22 +2199,23 @@
   function botSchedule() {
     clearTimeout(S.botT); S.botT = null;
     if (!S.isHost) return;
-    if (S.game === 'xadrez' && X && !X.over && X.offer != null && S.players[1 - X.offer] && S.players[1 - X.offer].bot) {
+    if (S.game === 'xadrez' && X && !X.over && X.offer != null && isBotNow(1 - X.offer)) {
       S.botT = setTimeout(function () {
         S.botT = null;
         if (!X || X.over || X.offer == null) return;
         var bi = 1 - X.offer, e = xEval({ b: X.b, turn: bi === X.white ? 'w' : 'b' });
-        act(bi, { t: 'offerans', ok: e <= (S.level === 'facil' ? 60 : -120) });
+        S.autoActing = true; try { act(bi, { t: 'offerans', ok: e <= (S.level === 'facil' ? 60 : -120) }); } finally { S.autoActing = false; }
       }, 1400);
       return;
     }
     var t = curTurn();
-    if (t != null && S.players[t] && S.players[t].bot) S.botT = setTimeout(botTick, (S.game === 'ludo' ? lBotDelay() : S.game === 'sinuca' ? Q.steps / 120 * 1000 + 1300 : S.game === 'uno' ? 1700 + (FX && FX.x && FX.x.pairs ? 2600 : 0) : S.game === 'xadrez' || S.game === 'damas' ? 1000 : S.game === 'domino' ? 1700 + (FX && FX.x && FX.x.passed ? FX.x.passed.length * 1300 : 0) : 700) + Math.random() * 500);
+    idleSchedule();
+    if (t != null && isBotNow(t)) S.botT = setTimeout(botTick, (S.game === 'ludo' ? lBotDelay() : S.game === 'sinuca' ? Q.steps / 120 * 1000 + 1300 : S.game === 'uno' ? 1700 + (FX && FX.x && FX.x.pairs ? 2600 : 0) : S.game === 'xadrez' || S.game === 'damas' ? 1000 : S.game === 'domino' ? 1700 + (FX && FX.x && FX.x.passed ? FX.x.passed.length * 1300 : 0) : 700) + Math.random() * 500);
   }
   function botTick() {
     S.botT = null;
-    var t = curTurn(); if (t == null || !S.players[t] || !S.players[t].bot) return;
-    var L = S.level, a = null;
+    var t = curTurn(); if (t == null || !isBotNow(t)) return;
+    var L = S.players[t].bot ? S.level : 'medio', a = null;
     try {
       if (S.game === 'domino') a = botDomino(t, L);
       else if (S.game === 'damas') { var dm = botDamas(L); if (dm) a = { t: 'move', path: dm.path }; }
@@ -2222,7 +2224,7 @@
       else if (S.game === 'sinuca') a = botSinuca(t, L);
       else if (S.game === 'ludo') a = botLudo(t, L);
     } catch (e) { a = null; }
-    if (a) act(t, a);
+    if (a) { S.autoActing = true; try { act(t, a); } finally { S.autoActing = false; } }
   }
   function pickBest(list, score, noise) {
     var best = null, bs = -Infinity;
@@ -2777,7 +2779,39 @@
      ===================================================================== */
   function inGame() { return !!({ domino: G, damas: D, uno: U, xadrez: X, sinuca: Q, ludo: L })[S.game]; }
   function localTurn() { return S.game === 'xadrez' ? xTurnIdx() : S.game === 'sinuca' ? Q.turn : dmTurnIdx(); }
+  /* ---------- piloto automático: o bot joga por quem ficou 60 s parado ---------- */
+  var IDLE_MS = window.__jogosIdle || 60000;
+  function isBotNow(t) { var p = S.players[t]; return !!(p && (p.bot || p.afk)); }
+  function idleTouch(i) { if (i === S.idleWho) S.idleSince = Date.now(); }
+  function idleSchedule() {
+    clearTimeout(S.idleT); S.idleT = null;
+    if (!S.isHost || S.local) return;
+    var t = curTurn(), p = t != null ? S.players[t] : null;
+    if (t !== S.idleWho) { S.idleWho = t; S.idleSince = Date.now(); }
+    if (!p || p.bot || p.afk || !p.auto) return;
+    S.idleT = setTimeout(function () {
+      S.idleT = null;
+      var t2 = curTurn(), p2 = t2 != null ? S.players[t2] : null;
+      if (t2 !== t || !p2 || !p2.auto || p2.afk || p2.bot) return;
+      if (Date.now() - S.idleSince < IDLE_MS - 300) { idleSchedule(); return; }
+      p2.afk = true; broadcast();
+    }, Math.max(200, S.idleSince + IDLE_MS - Date.now()));
+  }
   function act(i, d) {
+    var pl = S.players[i];
+    if (d && d.t === 'auto') {
+      if (!pl || pl.bot) return;
+      if (d.on != null) pl.auto = !!d.on;
+      if (d.resume || !pl.auto) pl.afk = false;
+      S.idleSince = Date.now();
+      if (inGame()) broadcast(); return;
+    }
+    if (d && d.t === 'alive') { idleTouch(i); idleSchedule(); return; }
+    if (pl && pl.afk && !S.autoActing) pl.afk = false;
+    idleTouch(i);
+    actGame(i, d);
+  }
+  function actGame(i, d) {
     if (S.game === 'domino') domAct(i, d);
     else if (S.game === 'damas') dmAct(i, d);
     else if (S.game === 'uno') unoAct(i, d);
@@ -2785,7 +2819,14 @@
     else if (S.game === 'sinuca') qAct(i, d);
     else if (S.game === 'ludo') lAct(i, d);
   }
-  function viewFor(i) { return S.game === 'domino' ? domView(i) : S.game === 'damas' ? dmView(i) : S.game === 'xadrez' ? xView(i) : S.game === 'sinuca' ? qView(i) : S.game === 'ludo' ? lView(i) : unoView(i); }
+  function viewFor(i) {
+    var v = viewFor0(i), p = S.players[i] || {};
+    v.autoOn = !!p.auto; v.afk = !!p.afk;
+    v.idleLeft = curTurn() === i && p.auto && !p.afk ? Math.max(0, (S.idleSince || Date.now()) + IDLE_MS - Date.now()) : null;
+    v.afks = S.players.map(function (q) { return !!q.afk; });
+    return v;
+  }
+  function viewFor0(i) { return S.game === 'domino' ? domView(i) : S.game === 'damas' ? dmView(i) : S.game === 'xadrez' ? xView(i) : S.game === 'sinuca' ? qView(i) : S.game === 'ludo' ? lView(i) : unoView(i); }
   function startGame(fresh) {
     if (fresh) { G = null; D = null; U = null; X = null; Q = null; L = null; }
     if (S.game === 'domino') domNew(fresh);
@@ -3120,7 +3161,7 @@
     (S.players || []).forEach(function (pl) { if (pl.conn instanceof RelayConn) try { pl.conn.close(); } catch (e) {} });
     var p = S.peer; S.peer = null; S.conn = null; G = null; D = null; U = null; X = null; Q = null; L = null; S.qAnim = null; S.lMove = null; S.lDie = null; S.lDieRest = null; S.view = null; S.players = []; S.names = [];
     S.code = ''; S.sel = null; S.dsel = null; S.uwild = null; S.local = false; S.isHost = false; S.offline = false; S.room = false; S.joined = false;
-    clearTimeout(S.botT); S.botT = null; S.lastFx = 0; S.anim = null; clearInterval(S.hbT);
+    clearTimeout(S.botT); S.botT = null; clearTimeout(S.idleT); S.idleT = null; S.idleWho = null; S.lastFx = 0; S.anim = null; clearInterval(S.hbT);
     if (S.relayEnd) { try { S.relayEnd(); } catch (e) {} S.relayEnd = null; }
     (S.relays || []).forEach(function (m) { try { m.close(); } catch (e) {} }); S.relays = [];
     if (p) try { p.destroy(); } catch (e) {}
@@ -3189,12 +3230,50 @@
     else if (S.screen === 'wait') h = '<div class="card"><p>' + esc(S.msg) + '</p></div>';
     else if (S.screen === 'lobby') h = lobbyH();
     else h = S.game === 'domino' ? domH() : S.game === 'damas' ? dmH() : S.game === 'xadrez' ? xH() : S.game === 'sinuca' ? qH() : S.game === 'ludo' ? lH() : unoH();
+    if (S.screen === 'game' && !g.solo && !S.local && vv) h += autoBarH(vv);
     mainEl.innerHTML = h;
+    autoSync(vv);
     if (S.screen === 'menu' && !g.solo) pubWatchStart(); else pubWatchStop();
     mainEl.scrollTop = sc;
     if (g.solo && S.hint) solMarkHint();
     if (S.anim) runAnim();
   }
+
+  /* ---------- barra do piloto automático (cada jogador decide) ---------- */
+  function autoBarH(v) {
+    var on = S.autoPref, h = '<div class="autobar' + (v.afk ? ' act' : '') + '">' +
+      '<label class="qtogg"><input type="checkbox" data-a="autotog"' + (on ? ' checked' : '') + '> 🤖 Bot joga por mim se eu ficar 60 s parado</label>' +
+      '<span class="autot">' + autoTxt(v) + '</span>';
+    if (v.afk) h += '<button data-a="autoresume" class="pri">Retomar controle</button>';
+    return h + '</div>';
+  }
+  function autoTxt(v) {
+    if (!v || !S.autoPref) return '<span class="mut">desligado</span>';
+    if (v.afk) return '<b class="aon">● Bot ativo jogando por você</b>';
+    if (v.my && !v.over && S.autoDeadline) {
+      var s = Math.max(0, Math.ceil((S.autoDeadline - Date.now()) / 1000));
+      return '⏱ ' + s + ' s' + (s <= 10 ? ' <span class="mut">— mexa para continuar</span>' : '');
+    }
+    return '<span class="mut">pronto · entra se você ficar 60 s parado</span>';
+  }
+  /* manda a preferência ao host e acompanha o tempo */
+  function autoSync(v) {
+    if (!v || S.screen !== 'game' || S.local || GAMES[S.game].solo) return;
+    if (v.autoOn !== S.autoPref && S.autoSent !== v) { S.autoSent = v; var pref = S.autoPref; setTimeout(function () { if (S.screen === 'game') send({ t: 'auto', on: pref }); }, 0); }
+    if (v !== S.autoView) { S.autoView = v; S.autoDeadline = v.idleLeft != null ? Date.now() + v.idleLeft : null; }
+  }
+  setInterval(function () {
+    var el = mainEl.querySelector('.autot'); if (!el || !S.view) return;
+    var t = autoTxt(S.view); if (el.innerHTML !== t) el.innerHTML = t;
+  }, 500);
+  /* qualquer mexida na janela durante a sua vez conta como atividade */
+  function autoAlive() {
+    var v = S.view; if (!v || S.screen !== 'game' || !v.my || !S.autoPref || v.afk || S.local) return;
+    if (S.autoDeadline) S.autoDeadline = Date.now() + IDLE_MS;
+    if (Date.now() - (S.aliveAt || 0) < 4000) return;
+    S.aliveAt = Date.now(); send({ t: 'alive' });
+  }
+  ['pointerdown', 'keydown', 'wheel'].forEach(function (ev) { root.addEventListener(ev, autoAlive, true); });
 
   /* ---------- eventos ---------- */
   function saveName() { S.name = clean(S.name); store('dominoBR.name', S.name); }
@@ -3370,6 +3449,8 @@
     else if (a === 'uplaysel' && S.usel && S.usel.length) { var us = S.usel; S.usel = null; unoPlay(us); }
     else if (a === 'uselx') { S.usel = null; render(); }
     else if (a === 'useven' && S.useven) { var sv = S.useven; S.useven = null; send({ t: 'play', ids: sv.ids, color: sv.color, target: +el.getAttribute('data-i') }); }
+    else if (a === 'autotog') { S.autoPref = el.checked; store('dominoBR.auto', S.autoPref ? '1' : '0'); S.autoSent = null; render(); }
+    else if (a === 'autoresume') { S.aliveAt = Date.now(); send({ t: 'auto', resume: true }); }
     else if (a === 'qguide') {
       if (S.screen === 'localnames' || (S.isHost && !inGame())) { S.qGuide = el.checked; store('dominoBR.qguide', S.qGuide ? '1' : '0'); if (S.screen === 'lobby') broadcastLobby(); else render(); }
       else e.preventDefault();
