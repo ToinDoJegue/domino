@@ -1766,7 +1766,8 @@
       var x = D.sx + (D.ex - D.sx) * e, y = D.sy + (D.ey - D.sy) * e;
       var hop = Math.abs(Math.sin(t * Math.PI * 3.2)) * (1 - t) * 1.6, squash = 1 - Math.max(0, 0.18 - hop) * 1.2;
       ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(x + 0.1, y + 0.45, 0.55 - hop * 0.12, 0.22, 0, 0, 7); ctx.fill();
-      var face = t < 0.85 ? 1 + Math.floor((now / 70) % 6) : D.v;
+      /* a face só vira para o resultado quando o dado já parou de girar */
+      var face = t < 1 ? 1 + Math.floor((now / 70) % 6) : D.v;
       lDie(ctx, x, y - hop, 1.05, face, (1 - e) * 9 + D.rot, squash);
       if (t >= 1) { S.lDie = null; S.lDieRest = { x: D.ex, y: D.ey, v: D.v, rot: D.rot }; lAfterDie(); }
     } else if (S.lDieRest && v.die != null) {
@@ -1842,8 +1843,11 @@
         '<b>' + (i === v.you ? 'Você' : esc(nm)) + '</b><small>' + LCN[c] + '<br>' + home + '/4 no centro' + (base ? '<br>' + base + ' na base' : '') + '</small></div>';
     });
     h += '</div>';
-    h += '<div class="st">' + esc(v.log) + ' · ' + (v.over ? 'Fim de jogo' : v.my ? '<b>Sua vez!</b>' : 'Vez de ' + esc(v.names[v.turn])) + '</div>';
-    if (v.my && !v.over) h += v.rolled ? '<p class="mut" style="margin:0">Clique no peão que pisca para andar ' + v.die + (v.die > 1 ? ' casas' : ' casa') + '.</p>'
+    /* enquanto o dado gira, não revela o resultado nem quem joga em seguida */
+    var busy = !!S.lDie;
+    h += '<div class="st">' + (busy ? '🎲 Jogando o dado…' : esc(v.log) + ' · ' + (v.over ? 'Fim de jogo' : v.my ? '<b>Sua vez!</b>' : 'Vez de ' + esc(v.names[v.turn]))) + '</div>';
+    if (busy) { /* sem dica nem botão até o dado parar */ }
+    else if (v.my && !v.over) h += v.rolled ? '<p class="mut" style="margin:0">Clique no peão que pisca para andar ' + v.die + (v.die > 1 ? ' casas' : ' casa') + '.</p>'
       : '<button data-a="lroll" class="pri" style="font-size:16px;padding:10px 26px">🎲 Jogar o dado</button>';
     if (!v.over && n === 2) h += '<button data-a="resign">Desistir</button>';
     if (v.over && !S.lMove) h += '<div class="ov late"><div class="card"><h2>' + esc(v.names[v.over.winner]) + ' venceu! 🎲</h2><p class="mut">' +
