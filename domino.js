@@ -1,7 +1,7 @@
 /* Jogos entre amigos: Dominó, Damas, Xadrez, Uno (online, por código de sala) e Paciência (solo). */
 (function () {
   if (window.__dominoBR && window.__dominoBR.v >= 3) { window.__dominoBR.show(); return; }
-  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.19b';
+  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.23';
   /* armazenamento: usa o do navegador; onde ele é bloqueado (ex.: aba about:blank), guarda na memória da aba */
   var MEM = window.__jogosMem = window.__jogosMem || {};
   function lsGet(k) { try { var v = lsGet(k); if (v != null) return v; } catch (e) {} return Object.prototype.hasOwnProperty.call(MEM, k) ? MEM[k] : null; }
@@ -2186,9 +2186,16 @@
      MÁQUINA (bots) — rodam no computador de quem hospeda a sala
      ===================================================================== */
   var LEVELS = { facil: 'Fácil', medio: 'Médio', dificil: 'Difícil' };
+  var BOTNAMES = ['Ana Clara', 'Bruno', 'Camila', 'Diego', 'Eduarda', 'Felipe', 'Gabriela', 'Henrique', 'Isabela', 'João', 'Larissa', 'Lucas',
+    'Mariana', 'Mateus', 'Natália', 'Otávio', 'Paula', 'Rafael', 'Renata', 'Rodrigo', 'Sabrina', 'Thiago', 'Vanessa', 'Vinícius',
+    'Beatriz', 'Carlos', 'Débora', 'Fernando', 'Juliana', 'Leonardo', 'Letícia', 'Marcos', 'Patrícia', 'Pedro', 'Priscila', 'Ricardo',
+    'Simone', 'Tatiane', 'Gustavo', 'Aline', 'André', 'Bianca', 'Caio', 'Daniela', 'Fábio', 'Helena', 'Igor', 'Júlia', 'Murilo', 'Sofia'];
+  /* nome de pessoa sorteado, diferente de quem já está na sala */
   function botName() {
-    var n = S.players.filter(function (p) { return p.bot; }).length;
-    return n ? 'Máquina ' + (n + 1) : 'Máquina';
+    var used = {};
+    S.players.forEach(function (p) { used[String(p.name || '').trim().toLowerCase()] = 1; });
+    var free = BOTNAMES.filter(function (n) { return !used[n.toLowerCase()]; });
+    return free.length ? free[Math.floor(Math.random() * free.length)] : 'Jogador ' + (S.players.length + 1);
   }
   function curTurn() {
     if (!inGame()) return null;
@@ -3378,13 +3385,13 @@
     }
     else if (a === 'vsbot') {
       cleanup(); saveName(); S.isHost = true; S.offline = true; S.err = '';
-      S.players = [{ name: S.name }, { name: 'Máquina', bot: true }];
+      S.players = [{ name: S.name }]; S.players.push({ name: botName(), bot: true });
       broadcastLobby();
     }
     else if (a === 'addbot' && S.isHost && !inGame() && S.players.length < GAMES[S.game].max) { S.players.push({ name: botName(), bot: true }); broadcastLobby(); }
     else if (a === 'rmbot' && S.isHost && !inGame()) {
       var bi = +el.getAttribute('data-i');
-      if (S.players[bi] && S.players[bi].bot) { S.players.splice(bi, 1); var bk = 0; S.players.forEach(function (p) { if (p.bot) { bk++; p.name = bk === 1 ? 'Máquina' : 'Máquina ' + bk; } }); broadcastLobby(); }
+      if (S.players[bi] && S.players[bi].bot) { S.players.splice(bi, 1); broadcastLobby(); }
     }
     else if (a === 'lvl') { S.level = el.getAttribute('data-l'); store('dominoBR.level', S.level); render(); }
     else if (a === 'start' && S.isHost && S.players.length >= GAMES[S.game].min) { S.err = ''; startGame(true); }
