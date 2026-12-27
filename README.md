@@ -9,6 +9,7 @@ Bookmarklet que abre uma janela flutuante (mover, redimensionar, minimizar) com 
 | Xadrez | 2 | online ou no mesmo computador |
 | Sinuca (bola 8, mira assistida) | 2 | online, no mesmo computador ou contra a máquina |
 | Ludo (mesa redonda, dado arremessado) | 2 a 4 | online ou contra a máquina |
+| Pintar (por números ou livre) | 1 | solo |
 | Uno | 2 a 6 | online, código de sala |
 | Paciência (Klondike) | 1 | sozinho, com desfazer |
 
@@ -37,3 +38,7 @@ O favorito só carrega o `domino.js` deste repositório via jsDelivr, então qua
 ## Página do jogo (salva ranking e preferências)
 
 Numa aba `about:blank` o navegador não deixa salvar dados. Para o ranking de confrontos, o nome e a partida de Paciência ficarem salvos, jogue por `jogar.html` no GitHub Pages deste repositório: https://toindojegue.github.io/domino/jogar.html
+
+## Créditos dos desenhos
+
+O jogo **Pintar** monta as cenas com os desenhos do [Twemoji](https://github.com/jdecked/twemoji) (gráficos sob licença CC-BY 4.0, © Twitter, Inc. e colaboradores). Os desenhos ficam em `pintar.json`.
