@@ -1,7 +1,7 @@
 /* Jogos entre amigos: Dominó, Damas, Xadrez, Uno (online, por código de sala) e Paciência (solo). */
 (function () {
   if (window.__dominoBR && window.__dominoBR.v >= 3) { window.__dominoBR.show(); return; }
-  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.28b';
+  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.28c';
   /* armazenamento: usa o do navegador; onde ele é bloqueado (ex.: aba about:blank), guarda na memória da aba */
   var MEM = window.__jogosMem = window.__jogosMem || {};
   function lsGet(k) { try { var v = localStorage.getItem(k); if (v != null) return v; } catch (e) {} return Object.prototype.hasOwnProperty.call(MEM, k) ? MEM[k] : null; }
@@ -147,6 +147,20 @@
     '.pnhelp,.pncred{text-align:center;font-size:11px;margin:4px 0;color:#9a8576 !important}' +
     '.pncard{background:#fffaf2 !important;color:#4a3b36}.pngal{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin:10px 0;max-height:52vh;overflow:auto}' +
     '.pngal figure{margin:0;position:relative;background:#fff;padding:6px;border-radius:10px;box-shadow:0 2px 6px rgba(90,60,40,.18)}.pngal img{width:100%;border-radius:6px;display:block}.pngal figcaption{font-size:11px;color:#7a6658;margin-top:4px}.pngal figure button{position:absolute;top:2px;right:2px;padding:0 6px;font-size:11px}' +
+    '.chat{position:absolute;right:14px;bottom:16px;z-index:40;display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:none}.chat>*{pointer-events:auto}' +
+    '.cbtn{width:46px;height:46px;border-radius:50%;font-size:21px;padding:0;position:relative;background:#f2c14e;color:#3a2a00;border:0;box-shadow:0 4px 14px rgba(0,0,0,.4)}.chat.open .cbtn{display:none}' +
+    '.cbad{position:absolute;top:-3px;right:-3px;min-width:18px;height:18px;border-radius:9px;background:#e2453c;color:#fff;font-size:11px;font-style:normal;line-height:18px;font-weight:700;padding:0 4px}' +
+    '.cprev{position:absolute;right:54px;bottom:6px;width:max-content;max-width:230px;background:rgba(10,30,20,.92);border:1px solid rgba(255,255,255,.18);border-radius:12px 12px 2px 12px;padding:6px 10px;font-size:12.5px;opacity:0;transform:translateY(6px);transition:.25s;pointer-events:none;white-space:normal}.cprev.on{opacity:1;transform:none}.chat.open .cprev{display:none}' +
+    '.cpan{display:none;width:min(300px,calc(100vw - 40px));height:min(360px,70vh);background:#10301f;border:1px solid rgba(255,255,255,.2);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.5);flex-direction:column;overflow:hidden}.chat.open .cpan{display:flex}' +
+    '.chd{display:flex;align-items:center;justify-content:space-between;padding:7px 10px;background:rgba(0,0,0,.3);font-size:13px}.chd button{padding:2px 8px}' +
+    '.clist{flex:1;overflow:auto;padding:8px 10px;display:flex;flex-direction:column;gap:5px;font-size:13px}.cl{background:rgba(255,255,255,.07);padding:5px 8px;border-radius:10px;align-self:flex-start;max-width:90%;overflow-wrap:anywhere}.cl.me{align-self:flex-end;background:rgba(242,193,78,.22)}.cl.ok{background:rgba(80,200,110,.3)}.cl b{color:#f2c14e;font-weight:700}.cl.sys{align-self:center;background:none;color:#a9c5b4;font-size:11.5px;font-style:italic;text-align:center}' +
+    '.creact{display:flex;flex-wrap:wrap;gap:3px;padding:4px 6px 0}.creact button{padding:2px 5px;font-size:16px;background:rgba(255,255,255,.08);border:0;border-radius:8px}.creact.ph button{font-size:11.5px;padding:3px 7px}' +
+    '.cform{display:flex;gap:5px;padding:6px}.cform input{flex:1;min-width:0;margin:0;padding:7px 9px;font-size:13px}.cform button{padding:6px 10px;font-size:13px}' +
+    '.bubs{position:absolute;left:0;right:0;bottom:70px;height:0;z-index:39;pointer-events:none}' +
+    '.bub{position:absolute;bottom:0;display:flex;flex-direction:column;align-items:center;animation:bubup 2.6s ease-out forwards}.bub span{font-size:42px;filter:drop-shadow(0 4px 6px rgba(0,0,0,.4))}.bub.txt span{font-size:16px;font-weight:700;background:#fff;color:#2a2a2a;padding:6px 12px;border-radius:16px}.bub small{font-size:11px;background:rgba(0,0,0,.55);padding:1px 7px;border-radius:8px;margin-top:2px}' +
+    '@keyframes bubup{0%{transform:translateY(20px) scale(.4);opacity:0}15%{transform:translateY(0) scale(1.15);opacity:1}30%{transform:scale(1)}100%{transform:translateY(-180px);opacity:0}}' +
+    '.rscore{font-size:12.5px;background:rgba(0,0,0,.22);padding:5px 12px;border-radius:12px;text-align:center;max-width:560px}.rscore b{color:#f2c14e}' +
+    '.help{max-width:460px;text-align:left}.help ol{padding-left:20px;margin:8px 0;line-height:1.45;font-size:14px}.help li{margin-bottom:6px}.hov{z-index:50}' +
     '.toast{position:absolute;left:50%;top:38%;z-index:45;background:rgba(20,20,24,.92);color:#fff;border:2px solid #e2453c;border-radius:14px;padding:12px 18px;font-size:16px;box-shadow:0 10px 30px rgba(0,0,0,.45);pointer-events:none;white-space:nowrap}' +
     '.sact.spass{background:#e2453c;color:#fff;animation-duration:3.5s}' +
     '.btable{aspect-ratio:1.25}canvas.barr{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:96%;aspect-ratio:0.8254;z-index:1;cursor:pointer}.btable .seat{max-width:16%;text-align:center;padding:4px 6px}.btable .seat b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.btable .seat small{white-space:nowrap}.btable .felt{inset:3% 6%}' +
@@ -173,7 +187,7 @@
   root.innerHTML = '<style>' + CSS + '</style><div class="wrap"><div class="top">' +
     '<button data-a="side" class="sb" title="Menu de jogos">☰</button><b class="ttl"></b><span class="code"></span>' +
     '<span class="yt" style="display:none">Sua vez!</span><span style="flex:1"></span>' +
-    '<button data-a="leave" class="lv" style="display:none">Sair</button><button data-a="snd" class="snd" title="Som">🔊</button><button data-a="min" class="mn" title="Minimizar">–</button><button data-a="x" title="Fechar">✕</button></div>' +
+    '<button data-a="leave" class="lv" style="display:none">Sair</button><button data-a="help" title="Como jogar">❓</button><button data-a="snd" class="snd" title="Som">🔊</button><button data-a="min" class="mn" title="Minimizar">–</button><button data-a="x" title="Fechar">✕</button></div>' +
     '<div class="body"><nav class="side">' + ORDER.map(function (g) {
       return '<button class="gi" data-a="go" data-g="' + g + '" title="' + GAMES[g].name + ' — ' + GAMES[g].desc + '"><i>' + GAMES[g].icon + '</i><span>' + GAMES[g].name + '</span></button>';
     }).join('') + '</nav><div class="main"></div></div><div class="rz" title="Redimensionar"></div></div>';
@@ -195,7 +209,7 @@
   function clean(s) { return String(s || '').replace(/[<>&"']/g, '').trim().slice(0, 14) || 'Jogador'; }
   function store(k, v) { MEM[k] = v; try { localStorage.setItem(k, v); } catch (e) {} }
   function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), x = a[i]; a[i] = a[j]; a[j] = x; } return a; }
-  function pnames() { return S.players.map(function (p) { return p.bot ? p.name + ' 🤖' : p.afk ? p.name + ' (bot)' : p.name; }); }
+  function pnames() { return S.players.map(function (p) { return p.bot ? p.name + ' 🤖' : p.gone ? p.name + ' (caiu)' : p.afk ? p.name + ' (bot)' : p.name; }); }
 
   /* ---------- janela flutuante ---------- */
   var wrapEl = root.querySelector('.wrap'), topEl = root.querySelector('.top'), mainEl = root.querySelector('.main'), sideEl = root.querySelector('.side');
@@ -3726,6 +3740,7 @@
   }
   function act(i, d) {
     var pl = S.players[i];
+    if (d && (d.t === 'chat' || d.t === 'react')) { roomChat(i, d); return; }
     if (d && d.t === 'auto') {
       if (!pl || pl.bot) return;
       if (d.on != null) pl.auto = !!d.on;
@@ -3752,10 +3767,15 @@
     v.autoOn = !!p.auto; v.afk = !!p.afk;
     v.idleLeft = curTurn() === i && p.auto && !p.afk ? Math.max(0, (S.idleSince || Date.now()) + IDLE_MS - Date.now()) : null;
     v.afks = S.players.map(function (q) { return !!q.afk; });
+    v.rs = S.rscore;
     return v;
   }
   function viewFor0(i) { return S.game === 'domino' ? domView(i) : S.game === 'damas' ? dmView(i) : S.game === 'xadrez' ? xView(i) : S.game === 'sinuca' ? qView(i) : S.game === 'ludo' ? lView(i) : S.game === 'barreira' ? bqView(i) : unoView(i); }
   function startGame(fresh) {
+    if (fresh && S.players.some(function (p) { return p.gone; })) {
+      S.players = S.players.filter(function (p) { return !p.gone; });
+      if (S.players.length < GAMES[S.game].min) { S.err = 'Falta gente para começar.'; broadcastLobby(); return; }
+    }
     if (fresh) { G = null; D = null; U = null; X = null; Q = null; L = null; BR = null; }
     if (S.game === 'domino') domNew(fresh);
     else if (S.game === 'damas') dmNew();
@@ -3766,6 +3786,7 @@
     else if (S.game === 'barreira') bqNew();
   }
   function broadcast() {
+    roomScore();
     S.players.forEach(function (p, i) {
       if (i === 0 || !p.conn) return;
       try { p.conn.send(viewFor(i)); } catch (e) {}
@@ -3777,7 +3798,7 @@
     S.names = pnames();
     S.players.forEach(function (p, i) {
       if (i === 0 || !p.conn) return;
-      try { p.conn.send({ t: 'lobby', names: S.names, code: S.code, game: S.game, rules: S.urules, qguide: S.qGuide !== false }); } catch (e) {}
+      try { p.conn.send({ t: 'lobby', you: i, rs: S.rscore, names: S.names, code: S.code, game: S.game, rules: S.urules, qguide: S.qGuide !== false }); } catch (e) {}
     });
     S.screen = 'lobby'; S.view = null; render();
     pubStatus();
@@ -3992,13 +4013,26 @@
     if (!d || typeof d !== 'object') return;
     if (d.t === 'join') {
       if (idxOf(c) > 0) return;
+      /* voltou depois de cair: mesmo lugar */
+      var back = -1;
+      if (d.tok) S.players.forEach(function (p, j) { if (j > 0 && p.tok === d.tok && !p.bot) back = j; });
+      if (back > 0) {
+        var bp = S.players[back], old = bp.conn; bp.conn = c; bp.gone = false; bp.afk = !!bp.afkBefore;
+        if (old && old !== c) try { old.close(); } catch (e) {}
+        try { c.send({ t: 'chatlog', list: S.chatLog.slice(-40) }); } catch (e) {}
+        roomSys(bp.name + ' voltou para a sala 👋');
+        if (inGame()) broadcast(); else broadcastLobby();
+        return;
+      }
       if (S.players.length >= GAMES[S.game].max || inGame()) {
         try { c.send({ t: 'err', m: inGame() ? 'A partida já começou nessa sala.' : 'A sala está cheia (máx. ' + GAMES[S.game].max + ').' }); } catch (e) {}
         setTimeout(function () { try { c.close(); } catch (e) {} }, 600);
         return;
       }
-      S.players.push({ name: clean(d.name), conn: c });
+      S.players.push({ name: clean(d.name), conn: c, tok: d.tok ? String(d.tok).slice(0, 16) : null });
+      try { c.send({ t: 'chatlog', list: S.chatLog.slice(-40) }); } catch (e) {}
       broadcastLobby();
+      roomSys(clean(d.name) + ' entrou na sala');
       return;
     }
     var i = idxOf(c);
@@ -4006,8 +4040,16 @@
   }
   function hostLeft(c) {
     var i = idxOf(c); if (i < 0 || !S.room) return;
-    var name = S.players[i].name;
+    var name = S.players[i].name, pl = S.players[i];
+    if (inGame()) {
+      /* durante a partida o lugar fica guardado e a máquina joga por ele até voltar */
+      pl.conn = null; if (!pl.gone) pl.afkBefore = !!pl.afk; pl.gone = true; pl.afk = true;
+      roomSys(name + ' caiu da sala — a máquina joga por ' + name + ' até voltar');
+      if (typeof gameGone === 'function') gameGone(i);
+      broadcast(); return;
+    }
     S.players.splice(i, 1);
+    roomSys(name + ' saiu da sala');
     if (inGame()) { G = null; D = null; U = null; X = null; Q = null; L = null; BR = null; S.err = name + ' saiu. A partida foi encerrada.'; }
     broadcastLobby();
   }
@@ -4027,7 +4069,7 @@
     p.on('open', function () {
       if (S.tok !== tok || switched) return;
       var c = p.connect(PREFIX + code, { reliable: true }); S.conn = c;
-      c.on('open', function () { if (S.tok === tok && !switched) c.send({ t: 'join', name: S.name }); });
+      c.on('open', function () { if (S.tok === tok && !switched) c.send({ t: 'join', name: S.name, tok: S.rtok }); });
       c.on('data', function (d) { if (S.tok === tok && !switched) { S.joined = true; clientRecv(d); } });
       c.on('close', function () { if (S.tok === tok && !switched && S.joined) fail('A conexão com a sala caiu.'); });
     });
@@ -4048,7 +4090,7 @@
       function up(d) { api.pub(base + '/h', JSON.stringify({ f: cid, d: d })); }
       S.conn = { send: up };
       S.relayEnd = function () { clearInterval(hb); clearTimeout(wd); try { up({ t: 'bye' }); } catch (x) {} api.close(); };
-      setTimeout(function () { up({ t: 'join', name: S.name }); }, 300);
+      setTimeout(function () { up({ t: 'join', name: S.name, tok: S.rtok }); }, 300);
       hb = setInterval(function () {
         if (S.tok !== tok) { clearInterval(hb); return api.close(); }
         up({ t: 'hb' });
@@ -4074,15 +4116,138 @@
   function setGame(g) { if (GAMES[g] && S.game !== g) { S.game = g; store('dominoBR.game', g); } }
   function clientRecv(d) {
     if (!d || typeof d !== 'object') return;
-    if (d.t === 'lobby') { setGame(d.game || 'domino'); S.names = d.names; if (d.rules) S.urules = d.rules; if (d.qguide != null) S.qGuideRoom = d.qguide; S.screen = 'lobby'; S.view = null; render(); }
-    else if (d.t === 'state') { setGame(d.game || 'domino'); var pv = S.view; S.qPlaced = false; S.qCue = null; S.qRemote = null; S.qCharge = null; S.view = d; handleFx(d, pv); S.screen = 'game'; S.sel = null; S.dsel = null; S.uwild = null; S.usel = null; S.useven = null; S.xsel = null; S.xpromo = null; render(); }
+    if (d.t === 'lobby') { S.recon = null; S.myIdx = d.you; S.lobbyRs = d.rs; setGame(d.game || 'domino'); S.names = d.names; if (d.rules) S.urules = d.rules; if (d.qguide != null) S.qGuideRoom = d.qguide; S.screen = 'lobby'; S.view = null; render(); }
+    else if (d.t === 'state') { S.recon = null; setGame(d.game || 'domino'); var pv = S.view; S.qPlaced = false; S.qCue = null; S.qRemote = null; S.qCharge = null; S.view = d; handleFx(d, pv); S.screen = 'game'; S.sel = null; S.dsel = null; S.uwild = null; S.usel = null; S.useven = null; S.xsel = null; S.xpromo = null; render(); }
     else if (d.t === 'qaim') S.qRemote = d;
+    else if (d.t === 'chat' || d.t === 'react') chatRecv(d);
+    else if (d.t === 'chatlog') chatLoad(d.list);
+    else if (d.t === 'dwline' && typeof dwRemoteLine === 'function') dwRemoteLine(d);
     else if (d.t === 'err') fail(d.m);
   }
   function send(d) {
     if (S.isHost) act(S.local ? localTurn() : 0, d);
     else if (S.conn) try { S.conn.send(d); } catch (e) {}
   }
+  /* =====================================================================
+     SALA: chat, reações, placar acumulado, volta depois de cair, como jogar
+     ===================================================================== */
+  var REACTS = ['😂', '👏', '😮', '😡', '❤️', '🔥', '👍', '😭'], PHRASES = ['Boa!', 'Vai logo! ⏳', 'Sorte! 🍀', 'GG 🤝', 'Quase! 😅', 'Ops 🙈'];
+  var NV = null, PK = null, ST = null, DW = null;
+  S.chatLog = []; S.rscore = {}; S.chatUnread = 0;
+  S.rtok = lsGet('dominoBR.rtok') || (function () { var t = Math.random().toString(36).slice(2, 12); store('dominoBR.rtok', t); return t; })();
+  function relayAll(m) { S.players.forEach(function (p, j) { if (j > 0 && p.conn) try { p.conn.send(m); } catch (e) {} }); }
+  function roomSys(txt) { var m = { t: 'chat', who: -1, name: '', txt: txt, ts: Date.now() }; S.chatLog.push(m); S.chatLog = S.chatLog.slice(-60); relayAll(m); chatRecv(m); }
+  function roomChat(i, d) {
+    var p = S.players[i]; if (!p) return;
+    var now = Date.now(); p.cq = (p.cq || []).filter(function (t) { return now - t < 5000; });
+    if (p.cq.length >= 6) return; p.cq.push(now);
+    var m;
+    if (d.t === 'react') { if (REACTS.indexOf(d.e) < 0 && PHRASES.indexOf(d.e) < 0) return; m = { t: 'react', who: i, name: p.name, e: d.e }; }
+    else {
+      var txt = String(d.txt || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 140); if (!txt) return;
+      m = { t: 'chat', who: i, name: p.name, txt: txt, ts: now };
+      S.chatLog.push(m); S.chatLog = S.chatLog.slice(-60);
+      if (S.game === 'desenho' && DW && dwGuess(i, txt)) return; /* palpite certo não aparece para os outros */
+    }
+    relayAll(m); chatRecv(m);
+  }
+  /* placar da sala: conta vitórias de cada nome durante a sala */
+  function roomScore() {
+    var st = ({ domino: G, damas: D, uno: U, xadrez: X, sinuca: Q, ludo: L, barreira: BR, naval: NV, poker: PK, stop: ST, desenho: DW })[S.game];
+    if (!st || !st.over || st.over.winner == null || st.over.sc) return;
+    st.over.sc = 1;
+    var ws = [].concat(st.over.winner);
+    ws.forEach(function (w) { var p = S.players[w]; if (p) S.rscore[p.name] = (S.rscore[p.name] || 0) + 1; });
+  }
+  function roomScoreH(rs, names) {
+    rs = rs || {}; var ks = Object.keys(rs); if (!ks.length) return '';
+    (names || []).forEach(function (n) { n = String(n).replace(/ 🤖$| \(bot\)$| \(caiu\)$/, ''); if (!(n in rs)) rs[n] = 0; });
+    ks = Object.keys(rs).sort(function (a, b) { return rs[b] - rs[a]; });
+    return '<div class="rscore">🏆 Placar da sala: ' + ks.map(function (k, i) { return (i === 0 && rs[k] ? '<b>' : '') + esc(k) + ' ' + rs[k] + (i === 0 && rs[k] ? '</b>' : ''); }).join(' · ') + '</div>';
+  }
+
+  /* ---------- painel de conversa (fica fora da área do jogo, não some ao redesenhar) ---------- */
+  var chatEl = document.createElement('div'); chatEl.className = 'chat';
+  chatEl.innerHTML = '<button class="cbtn" data-c="open" title="Conversa da sala">💬<i class="cbad"></i></button><div class="cprev"></div>' +
+    '<div class="cpan"><div class="chd"><b>💬 Conversa da sala</b><button data-c="close" title="Fechar">✕</button></div><div class="clist"></div>' +
+    '<div class="creact">' + REACTS.map(function (e) { return '<button data-c="re" data-e="' + e + '">' + e + '</button>'; }).join('') + '</div>' +
+    '<div class="creact ph">' + PHRASES.map(function (e) { return '<button data-c="re" data-e="' + e + '">' + e + '</button>'; }).join('') + '</div>' +
+    '<form class="cform"><input maxlength="140" placeholder="Escreva uma mensagem…" autocomplete="off"><button type="submit">Enviar</button></form></div>';
+  wrapEl.appendChild(chatEl);
+  var bubEl = document.createElement('div'); bubEl.className = 'bubs'; wrapEl.appendChild(bubEl);
+  var clistEl = chatEl.querySelector('.clist'), cinEl = chatEl.querySelector('input');
+  ['keydown', 'keyup', 'keypress'].forEach(function (ev) { cinEl.addEventListener(ev, function (e) { e.stopPropagation(); }); });
+  chatEl.querySelector('form').addEventListener('submit', function (e) {
+    e.preventDefault(); var t = cinEl.value.trim(); if (!t) return;
+    cinEl.value = ''; send({ t: 'chat', txt: t });
+  });
+  chatEl.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-c]'); if (!b) return;
+    var c = b.getAttribute('data-c');
+    if (c === 'open') { S.chatOpen = true; S.chatUnread = 0; chatUI(); setTimeout(function () { cinEl.focus(); }, 50); }
+    else if (c === 'close') { S.chatOpen = false; chatUI(); }
+    else if (c === 're') send({ t: 'react', e: b.getAttribute('data-e') });
+  });
+  function chatLine(m) {
+    if (m.who < 0) return '<div class="cl sys">' + esc(m.txt) + '</div>';
+    var me = m.who === myIdx();
+    return '<div class="cl' + (me ? ' me' : '') + (m.ok ? ' ok' : '') + '"><b>' + esc(me ? 'Você' : m.name) + '</b> ' + esc(m.txt) + '</div>';
+  }
+  function myIdx() { return S.isHost ? 0 : (S.view && S.view.you != null ? S.view.you : S.myIdx != null ? S.myIdx : -2); }
+  function chatRecv(m) {
+    if (m.t === 'react') { chatBubble(m); if (m.who !== myIdx()) tone(0, 880, 0.08, 0.025, 'sine'); return; }
+    if (!S.isHost) { S.chatLog.push(m); S.chatLog = S.chatLog.slice(-60); }
+    clistEl.insertAdjacentHTML('beforeend', chatLine(m)); clistEl.scrollTop = clistEl.scrollHeight;
+    if (m.who !== myIdx()) {
+      if (!S.chatOpen) { if (m.who >= 0) S.chatUnread++; chatPreview(m); }
+      tone(0, 660, 0.09, 0.03, 'sine'); tone(0.07, 990, 0.08, 0.02, 'sine');
+    }
+    chatUI();
+  }
+  function chatPreview(m) {
+    var pv = chatEl.querySelector('.cprev');
+    pv.innerHTML = (m.who < 0 ? '' : '<b>' + esc(m.name) + ':</b> ') + esc(m.txt); pv.classList.add('on');
+    clearTimeout(S.cpT); S.cpT = setTimeout(function () { pv.classList.remove('on'); }, 4000);
+  }
+  function chatBubble(m) {
+    var b = document.createElement('div'); b.className = 'bub' + (m.e.length > 3 ? ' txt' : '');
+    var me = m.who === myIdx();
+    b.innerHTML = '<span>' + esc(m.e) + '</span><small>' + esc(me ? 'Você' : m.name) + '</small>';
+    b.style.left = (30 + Math.random() * 50) + '%';
+    bubEl.appendChild(b);
+    setTimeout(function () { b.remove(); }, 2600);
+  }
+  function chatUI() {
+    var vis = !!(S.room && !S.local && (S.screen === 'lobby' || S.screen === 'game'));
+    chatEl.style.display = vis ? '' : 'none';
+    chatEl.classList.toggle('open', !!S.chatOpen);
+    var bd = chatEl.querySelector('.cbad'); bd.textContent = S.chatUnread > 9 ? '9+' : S.chatUnread || ''; bd.style.display = S.chatUnread ? '' : 'none';
+  }
+  function chatReset() { S.chatLog = []; S.rscore = {}; S.chatUnread = 0; S.chatOpen = false; clistEl.innerHTML = ''; chatUI(); }
+  function chatLoad(list) { clistEl.innerHTML = ''; S.chatLog = list || []; S.chatLog.forEach(function (m) { clistEl.insertAdjacentHTML('beforeend', chatLine(m)); }); clistEl.scrollTop = clistEl.scrollHeight; }
+
+  /* ---------- como jogar ---------- */
+  var HELP = {
+    domino: ['Cada um recebe 7 pedras. Na sua vez, encaixe uma pedra numa das pontas da mesa com o mesmo número.', 'Sem pedra que sirva? Compre do monte (quando houver) ou passe a vez.', 'Ganha quem bater (acabar as pedras) primeiro. Se o jogo trancar, vence quem tiver menos pontos na mão.', 'Os pontos das mãos dos outros vão para o vencedor.'],
+    damas: ['Regras brasileiras: as peças andam na diagonal, para frente, uma casa.', 'Captura é obrigatória e pode ser para trás; se houver várias, pegue o maior número de peças.', 'Chegou na última fileira, vira dama: anda várias casas na diagonal.', 'Ganha quem capturar ou bloquear todas as peças do adversário.'],
+    xadrez: ['Cada peça tem seu jeito de andar: peão para frente, torre em linha, bispo na diagonal, cavalo em L, dama em qualquer direção e rei uma casa.', 'Dê xeque-mate: ataque o rei de um jeito que ele não consiga escapar.', 'Valem roque, en passant e promoção do peão.', 'Dá para propor empate no botão.'],
+    sinuca: ['Bola 8: quem encaçapar primeiro fica com as lisas (1–7) ou listradas (9–15).', 'Encaçapou uma sua? Joga de novo. Errou ou cometeu falta? Passa a vez (falta dá bola na mão ao adversário).', 'Depois de limpar o seu grupo, encaçape a bola 8 para vencer.', 'Derrubar a 8 antes da hora faz você perder.', 'Escolha nas caixinhas como prefere dar força na tacada.'],
+    ludo: ['Jogue o dado. Tire 6 para tirar um peão da base.', 'Ande o número de casas do dado. Tirou 6, capturou ou chegou ao centro? Joga de novo.', 'Parar na casa de um adversário manda ele de volta para a base (menos nas casas com estrela e de saída).', 'Para entrar no centro precisa do número exato. Ganha quem levar os 4 peões.'],
+    barreira: ['Leve seu peão até o outro lado do tabuleiro.', 'Na sua vez: ande uma casa OU coloque uma barreira (você tem 10).', 'Barreiras não podem se cruzar nem fechar totalmente o caminho de alguém.', 'Peões frente a frente: dá para pular o outro (ou na diagonal, se houver barreira atrás).'],
+    uno: ['Jogue uma carta com a mesma cor ou o mesmo número/símbolo da mesa.', 'Coringa muda a cor; +2 e +4 fazem o próximo comprar; inverter e pular mudam a ordem.', 'Ficou com uma carta? Aperte "Gritar UNO!" antes, senão compra 2.', 'Ganha a rodada quem acabar com as cartas. Dá para ligar regras da casa antes de começar.'],
+    paciencia: ['Organize todas as cartas nas 4 pilhas de cima, por naipe, do Ás ao Rei.', 'Nas colunas, empilhe em ordem decrescente alternando vermelho e preto.', 'Só o Rei pode ir para uma coluna vazia.', 'Clique no monte para virar cartas novas. Use a dica 💡 se travar.'],
+    pintar: ['Por números: escolha uma cor na paleta e pinte os pedaços com o mesmo número.', 'Use 💡 para achar o que falta e a roda do mouse para aproximar.', 'Livre: escolha qualquer cor e pinte com balde ou pincel, do seu jeito.', 'As pinturas prontas vão para a Galeria.'],
+    naval: ['Arrume seus 5 navios no seu mar (clique para virar o navio na hora de posicionar ou use "Sortear").', 'Na sua vez, atire numa casa do mar do adversário: 💥 acertou, 🌊 água.', 'Acertou? Atire de novo. Afundou o navio inteiro? Ele aparece para todos.', 'Ganha quem afundar todos os navios do outro primeiro.'],
+    poker: ["Texas Hold'em: cada um recebe 2 cartas fechadas; 5 cartas comunitárias abrem na mesa (3, depois 1, depois 1).", 'Nas rodadas de aposta: passar, pagar, aumentar ou desistir (fold).', 'Vence a mão quem tiver o melhor jogo de 5 cartas, ou quem ficar sozinho na mão.', 'Ordem: carta alta, par, dois pares, trinca, sequência, cor, full house, quadra, straight flush.', 'Fichas são de brincadeira. Quem ficar sem fichas sai da mesa.'],
+    stop: ['Uma letra é sorteada. Preencha cada categoria com uma palavra que comece com ela.', 'Quem terminar tudo pode apertar STOP! — todos param na hora.', 'Depois, todos votam nas respostas duvidosas.', 'Pontos: 10 por resposta única, 5 se alguém repetir, 0 se vazia ou recusada.'],
+    desenho: ['Na sua vez, você recebe uma palavra secreta e desenha para os outros adivinharem.', 'Quem não está desenhando escreve os palpites no chat. Acertou primeiro, ganha mais pontos.', 'Quem desenha ganha pontos quando alguém acerta.', 'Com o tempo vão aparecendo dicas com as letras da palavra.']
+  };
+  function helpH() {
+    var g = GAMES[S.game], list = HELP[S.game] || [];
+    return '<div class="ov hov"><div class="card help"><h2>' + g.icon + ' Como jogar: ' + esc(g.name) + '</h2><ol>' + list.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ol>' +
+      (GAMES[S.game].solo ? '' : '<p class="mut">💬 Nas salas online, use a conversa no canto para falar e mandar reações.</p>') + '<button data-a="helpx" class="pri">Entendi</button></div></div>';
+  }
+
   function cleanup() {
     if (S.pubRoom && S.isHost && S.code) { var pt = TOPIC + 'pub/' + S.pubGame + '/' + S.code; (S.relays || []).forEach(function (q) { if (q.ok) try { q.clearR(pt); } catch (e) {} }); }
     S.pubRoom = false;
@@ -4094,8 +4259,22 @@
     if (S.relayEnd) { try { S.relayEnd(); } catch (e) {} S.relayEnd = null; }
     (S.relays || []).forEach(function (m) { try { m.close(); } catch (e) {} }); S.relays = [];
     if (p) try { p.destroy(); } catch (e) {}
+    if (!S.recon) chatReset(); else chatUI();
   }
-  function fail(m) { cleanup(); S.screen = 'menu'; S.err = m; render(); }
+  function fail(m) {
+    var code = S.code, wasGuest = !S.isHost && S.joined;
+    if (code && !S.isHost && (S.recon || (wasGuest && m === 'A conexão com a sala caiu.'))) {
+      var R = S.recon = S.recon || { code: code, n: 0 }; R.n++;
+      cleanup(); S.recon = R;
+      if (R.n <= 6) {
+        S.screen = 'wait'; S.msg = 'A conexão caiu. Voltando para a sala ' + R.code + '… (tentativa ' + R.n + ' de 6)'; render();
+        setTimeout(function () { if (S.recon === R) joinRoom(R.code); }, 1200 + R.n * 800);
+        return;
+      }
+      S.recon = null; m = 'Não consegui voltar para a sala ' + R.code + '. Ela pode ter sido fechada.';
+    }
+    cleanup(); S.screen = 'menu'; S.err = m; render();
+  }
   function inRoom() { return !!(S.room || S.local || S.offline); }
 
   /* ---------- telas ---------- */
@@ -4109,6 +4288,7 @@
       '<div class="row"><input id="cd" maxlength="5" placeholder="CÓDIGO" style="text-transform:uppercase;letter-spacing:3px" value="' + esc(S.jc) + '">' +
       '<button data-a="join"' + dis + '>Entrar</button></div>' +
       '<div class="or">ou</div><button data-a="vsbot">🤖 Jogar contra a máquina</button>' +
+      '<button data-a="help">❓ Como jogar</button>' +
       (g.local ? '<button data-a="local">Jogar a dois neste computador</button><button data-a="rank">🏆 Ranking de confrontos</button>' : '') +
       (S.ready ? '' : '<p class="mut">Carregando conexão…</p>') +
       (S.err ? '<p class="err">' + esc(S.err) + '</p>' : '') +
@@ -4161,7 +4341,10 @@
     else if (S.screen === 'lobby') h = lobbyH();
     else h = S.game === 'domino' ? domH() : S.game === 'damas' ? dmH() : S.game === 'xadrez' ? xH() : S.game === 'sinuca' ? qH() : S.game === 'ludo' ? lH() : S.game === 'barreira' ? bqH() : unoH();
     if (S.screen === 'game' && !g.solo && !S.local && vv && !vv.over) h += autoBarH(vv);
+    if (S.room && !S.local && (S.screen === 'lobby' || S.screen === 'game')) h += roomScoreH(S.isHost ? S.rscore : (vv && vv.rs) || S.lobbyRs, S.isHost ? pnames() : vv ? vv.names : S.names);
+    if (S.help) h += helpH();
     mainEl.innerHTML = h;
+    chatUI();
     autoSync(vv);
     if (S.game === 'pintar') pnMount();
     if (S.screen === 'game' && S.game === 'barreira') bqDraw();
@@ -4238,6 +4421,8 @@
     var a = el.getAttribute('data-a'), v = S.view;
     if (a === 'side') { sideOpen = !sideOpen; store('dominoBR.side', sideOpen ? '1' : '0'); render(); return; }
     ac();
+    if (a === 'help') { S.help = true; render(); return; }
+    if (a === 'helpx') { S.help = false; render(); return; }
     if (a === 'snd') { MUTE = !MUTE; store('dominoBR.mute', MUTE ? '1' : '0'); render(); if (!MUTE) sfx('ping'); return; }
     if (a === 'min') { MINI = !MINI; place(); return; }
     if (a === 'go') {
