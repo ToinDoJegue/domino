@@ -10,6 +10,12 @@ Bookmarklet que abre uma janela flutuante (mover, redimensionar, minimizar) com 
 | Sinuca (bola 8, mira assistida) | 2 | online, no mesmo computador ou contra a máquina |
 | Ludo (mesa redonda, dado arremessado) | 2 a 4 | online ou contra a máquina |
 | Barreiras (bloqueio 9×9) | 2 | online ou contra a máquina |
+| Batalha Naval | 2 | online ou contra a máquina |
+| Poker (Texas Hold'em) | 2 a 8 | online ou contra a máquina |
+| Stop / Adedonha | 2 a 8 | online |
+| Desenha e Adivinha | 2 a 8 | online |
+| Sudoku | 1 | solo |
+| Campo Minado | 1 | solo |
 | Pintar (por números ou livre) | 1 | solo |
 | Uno | 2 a 6 | online, código de sala |
 | Paciência (Klondike) | 1 | sozinho, com desfazer |
@@ -43,3 +49,7 @@ Numa aba `about:blank` o navegador não deixa salvar dados. Para o ranking de co
 ## Créditos dos desenhos
 
 O jogo **Pintar** monta as cenas com os desenhos do [Twemoji](https://github.com/jdecked/twemoji) (gráficos sob licença CC-BY 4.0, © Twitter, Inc. e colaboradores). Os desenhos ficam em `pintar.json`.
+
+## Nas salas
+
+Chat e reações, placar acumulado da sala, volta automática para o mesmo lugar se a conexão cair (a máquina joga enquanto isso) e ❓ Como jogar em todos os jogos.
