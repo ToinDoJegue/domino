@@ -1,7 +1,7 @@
 /* Jogos entre amigos: Dominó, Damas, Xadrez, Uno (online, por código de sala) e Paciência (solo). */
 (function () {
   if (window.__dominoBR && window.__dominoBR.v >= 3) { window.__dominoBR.show(); return; }
-  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.28j';
+  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.28k';
   /* armazenamento: usa o do navegador; onde ele é bloqueado (ex.: aba about:blank), guarda na memória da aba */
   var MEM = window.__jogosMem = window.__jogosMem || {};
   function lsGet(k) { try { var v = localStorage.getItem(k); if (v != null) return v; } catch (e) {} return Object.prototype.hasOwnProperty.call(MEM, k) ? MEM[k] : null; }
@@ -233,6 +233,7 @@
     'canvas.bmc{width:100%;aspect-ratio:15/13;border-radius:10px;box-shadow:0 10px 26px rgba(0,0,0,.45);image-rendering:auto}' +
     '.bmpad{display:none;gap:20px;align-items:center}.bmdp{display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(3,48px)}.bmdp button{padding:0;font-size:18px;touch-action:none}.bmdp [data-bm=u]{grid-column:2;grid-row:1}.bmdp [data-bm=l]{grid-column:1;grid-row:2}.bmdp [data-bm=r]{grid-column:3;grid-row:2}.bmdp [data-bm=d]{grid-column:2;grid-row:3}' +
     '.bmbomb{width:72px;height:72px;border-radius:50%!important;font-size:32px;padding:0;touch-action:none}@media (pointer:coarse){.bmpad{display:flex}.bmhelp{display:none}}' +
+    '.ping{font-size:11.5px;padding:2px 7px;border-radius:8px;background:rgba(0,0,0,.3)}.ping.bom{color:#7ee08a}.ping.ok{color:#f2c14e}.ping.ruim{color:#ff8a80}' +
     '.toast{position:absolute;left:50%;top:38%;z-index:45;background:rgba(20,20,24,.92);color:#fff;border:2px solid #e2453c;border-radius:14px;padding:12px 18px;font-size:16px;box-shadow:0 10px 30px rgba(0,0,0,.45);pointer-events:none;white-space:nowrap}' +
     '.sact.spass{background:#e2453c;color:#fff;animation-duration:3.5s}' +
     '.btable{aspect-ratio:1.25}canvas.barr{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:96%;aspect-ratio:0.8254;z-index:1;cursor:pointer}.btable .seat{max-width:16%;text-align:center;padding:4px 6px}.btable .seat b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.btable .seat small{white-space:nowrap}.btable .felt{inset:3% 6%}' +
@@ -258,7 +259,7 @@
   var root = hostEl.attachShadow({ mode: 'open' });
   root.innerHTML = '<style>' + CSS + '</style><div class="wrap"><div class="top">' +
     '<button data-a="side" class="sb" title="Menu de jogos">☰</button><b class="ttl"></b><span class="code"></span>' +
-    '<span class="yt" style="display:none">Sua vez!</span><span style="flex:1"></span>' +
+    '<span class="ping" style="display:none"></span><span class="yt" style="display:none">Sua vez!</span><span style="flex:1"></span>' +
     '<button data-a="leave" class="lv" style="display:none">Sair</button><button data-a="help" title="Como jogar">❓</button><button data-a="snd" class="snd" title="Som">🔊</button><button data-a="min" class="mn" title="Minimizar">–</button><button data-a="x" title="Fechar">✕</button></div>' +
     '<div class="body"><nav class="side">' + ORDER.map(function (g) {
       return '<button class="gi" data-a="go" data-g="' + g + '" title="' + GAMES[g].name + ' — ' + GAMES[g].desc + '"><i>' + GAMES[g].icon + '</i><span>' + GAMES[g].name + '</span></button>';
@@ -5587,8 +5588,15 @@
     BROKERS.forEach(function (u, k) {
       var topic = TOPIC + 'diag/' + Math.random().toString(36).slice(2), t0 = Date.now(), done = false, mq = null;
       function fin(ok, m) { if (done) return; done = true; set(2 + k, ok, m); if (mq) mq.close(); }
-      mq = mqttConnect(u, function (api) { api.sub(topic); setTimeout(function () { api.pub(topic, '{"t":"ping"}'); }, 500); },
-        function () { fin(true, (Date.now() - t0) + ' ms'); },
+      var rtt = [], tc = 0, sent = 0;
+      var ping = function (api) { sent = Date.now(); api.pub(topic, '{"t":"ping"}'); };
+      mq = mqttConnect(u, function (api) { tc = Date.now() - t0; api.sub(topic); setTimeout(function () { ping(api); }, 400); mq.api = api; },
+        function () {
+          rtt.push(Date.now() - sent);
+          if (rtt.length < 3) { setTimeout(function () { if (mq.api) ping(mq.api); }, 150); return; }
+          var med = rtt.slice().sort(function (a, b) { return a - b; })[1];
+          fin(true, 'resposta em ' + med + ' ms (ida e volta) · conectar levou ' + tc + ' ms');
+        },
         function (ok) { fin(false, ok ? 'conectou mas caiu' : 'não conectou (rede ou servidor bloqueado)'); });
       setTimeout(function () { fin(false, 'sem resposta'); }, 12000);
     });
@@ -5710,6 +5718,7 @@
       roomSys(clean(d.name) + ' entrou na sala');
       return;
     }
+    if (d.t === 'pg') { try { c.send({ t: 'po', ts: d.ts }); } catch (e) {} return; }
     var i = idxOf(c);
     if (i > 0) act(i, d);
   }
@@ -5798,8 +5807,18 @@
     else if (d.t === 'chatlog') chatLoad(d.list);
     else if (d.t === 'dwall') dwRemoteAll(d.s);
     else if (d.t === 'bms') bmRecv(d);
+    else if (d.t === 'po') { var ms = Date.now() - d.ts; S.pingMs = S.pingMs == null ? ms : Math.round(S.pingMs * 0.6 + ms * 0.4); pingUI(); }
     else if (d.t === 'dwline' && typeof dwRemoteLine === 'function') dwRemoteLine(d);
     else if (d.t === 'err') fail(d.m);
+  }
+  /* ping até quem criou a sala, a cada 3 s */
+  setInterval(function () { if (!S.isHost && S.joined && S.conn && S.room) try { S.conn.send({ t: 'pg', ts: Date.now() }); } catch (e) {} else if (S.pingMs != null && !S.joined) { S.pingMs = null; pingUI(); } }, 3000);
+  function pingUI() {
+    var el = root.querySelector('.ping'); if (!el) return;
+    if (S.pingMs == null || S.isHost || !S.room) { el.style.display = 'none'; return; }
+    var m = S.pingMs, q = m < 120 ? 'bom' : m < 250 ? 'ok' : 'ruim';
+    el.style.display = ''; el.className = 'ping ' + q; el.textContent = '📶 ' + m + ' ms';
+    el.title = 'Tempo de ida e volta até quem criou a sala' + (S.conn instanceof Object && S.conn.send && !S.conn.peer ? ' (pelo servidor de apoio)' : ' (conexão direta)');
   }
   function send(d) {
     if (S.isHost) act(S.local ? localTurn() : 0, d);
@@ -5940,6 +5959,7 @@
     (S.relays || []).forEach(function (m) { try { m.close(); } catch (e) {} }); S.relays = [];
     if (p) try { p.destroy(); } catch (e) {}
     if (!S.recon) chatReset(); else chatUI();
+    S.pingMs = null; pingUI();
   }
   function fail(m) {
     var code = S.code, wasGuest = !S.isHost && S.joined;
