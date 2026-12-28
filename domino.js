@@ -1,7 +1,7 @@
 /* Jogos entre amigos: Dominó, Damas, Xadrez, Uno (online, por código de sala) e Paciência (solo). */
 (function () {
   if (window.__dominoBR && window.__dominoBR.v >= 3) { window.__dominoBR.show(); return; }
-  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.28c';
+  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.28d';
   /* armazenamento: usa o do navegador; onde ele é bloqueado (ex.: aba about:blank), guarda na memória da aba */
   var MEM = window.__jogosMem = window.__jogosMem || {};
   function lsGet(k) { try { var v = localStorage.getItem(k); if (v != null) return v; } catch (e) {} return Object.prototype.hasOwnProperty.call(MEM, k) ? MEM[k] : null; }
@@ -17,9 +17,11 @@
     ludo: { name: 'Ludo', icon: '🎲', min: 2, max: 4, desc: '2 a 4 jogadores — online ou contra a máquina' },
     uno: { name: 'Uno', icon: '🃏', min: 2, max: 6, desc: '2 a 6 jogadores online' },
     paciencia: { name: 'Paciência', icon: '♠', solo: true, desc: '1 jogador' },
+    sudoku: { name: 'Sudoku', icon: '🔢', solo: true, desc: '1 jogador — 3 níveis' },
+    mina: { name: 'Campo Minado', icon: '💣', solo: true, desc: '1 jogador — 3 níveis' },
     pintar: { name: 'Pintar', icon: '🎨', solo: true, desc: '1 jogador — pintura por números ou livre' }
   };
-  var ORDER = ['domino', 'damas', 'xadrez', 'sinuca', 'ludo', 'barreira', 'uno', 'paciencia', 'pintar'];
+  var ORDER = ['domino', 'damas', 'xadrez', 'sinuca', 'ludo', 'barreira', 'uno', 'paciencia', 'sudoku', 'mina', 'pintar'];
 
   var CSS = ':host{all:initial}*{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}' +
     '.wrap{position:absolute;inset:0;background:radial-gradient(circle at 50% 30%,#1f6b45,#0d3a25);color:#f3f1e8;display:flex;flex-direction:column;overflow:hidden;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.18)}' +
@@ -161,6 +163,18 @@
     '@keyframes bubup{0%{transform:translateY(20px) scale(.4);opacity:0}15%{transform:translateY(0) scale(1.15);opacity:1}30%{transform:scale(1)}100%{transform:translateY(-180px);opacity:0}}' +
     '.rscore{font-size:12.5px;background:rgba(0,0,0,.22);padding:5px 12px;border-radius:12px;text-align:center;max-width:560px}.rscore b{color:#f2c14e}' +
     '.help{max-width:460px;text-align:left}.help ol{padding-left:20px;margin:8px 0;line-height:1.45;font-size:14px}.help li{margin-bottom:6px}.hov{z-index:50}' +
+    '.sk,.mnz{width:100%;max-width:560px;display:flex;flex-direction:column;align-items:center;gap:10px;container-type:inline-size}.mnz{max-width:860px}' +
+    '.skbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:center}.skbar button.on{background:#f2c14e;color:#3a2a00;border-color:#f2c14e}.sktime{background:rgba(0,0,0,.25);padding:5px 10px;border-radius:10px;font-size:14px}' +
+    '.skg{display:grid;grid-template-columns:repeat(9,1fr);width:min(100%,480px);aspect-ratio:1;background:#f8f3e6;border:3px solid #2b2b2b;border-radius:8px;overflow:hidden;box-shadow:0 8px 22px rgba(0,0,0,.35)}' +
+    '.skc{border:0;border-right:1px solid #cfc6b4;border-bottom:1px solid #cfc6b4;border-radius:0;background:transparent;color:#2c5fb5;font-size:min(6cqw,28px);font-weight:600;padding:0;display:flex;align-items:center;justify-content:center;transition:background .15s}' +
+    '.skc.br{border-right:2px solid #2b2b2b}.skc.bb{border-bottom:2px solid #2b2b2b}.skc.giv{color:#222;font-weight:800}.skc.rel{background:#ece4d1}.skc.same{background:#d9e6c6}.skc.sel{background:#f6d77a}.skc.bad{color:#d0342c;background:#f9d5cf}' +
+    '.skc.wave{animation:skw .6s ease}@keyframes skw{0%{background:#f8f3e6}40%{background:#9fe0a8;transform:scale(1.08)}100%{transform:none}}' +
+    '.skn{display:grid;grid-template-columns:repeat(3,1fr);width:100%;height:100%;font-size:min(2.2cqw,11px);color:#7a7060;line-height:1}.skn i{font-style:normal;display:flex;align-items:center;justify-content:center}' +
+    '.skpad{display:flex;gap:5px;flex-wrap:wrap;justify-content:center}.skpad button{min-width:42px;font-size:20px;font-weight:700;padding:6px 8px;display:flex;flex-direction:column;align-items:center;line-height:1}.skpad button small{font-size:10px;opacity:.6;font-weight:400;min-height:10px}.skpad button.full{opacity:.35}.skpad.tools button{font-size:13px;font-weight:600;flex-direction:row}.skpad.tools button.on{background:#f2c14e;color:#3a2a00}.skhelp{font-size:11.5px;margin:0}' +
+    '.mng{display:grid;gap:2px;background:#4b6b57;padding:4px;border-radius:8px;box-shadow:0 8px 22px rgba(0,0,0,.35);user-select:none;max-width:100%}' +
+    '.mc{width:var(--mc);height:var(--mc);padding:0;border:0;border-radius:4px;background:linear-gradient(#9fd28a,#7cb96a);box-shadow:inset 0 -2px 0 rgba(0,0,0,.18);font-size:calc(var(--mc) * .58);font-weight:800;display:flex;align-items:center;justify-content:center;color:#222;transition:filter .1s}.mc:hover{filter:brightness(1.1)}' +
+    '.mc.op{background:#efe4c8;box-shadow:none}.mc.pop{animation:mnp .35s ease backwards}@keyframes mnp{0%{transform:scale(.3);background:#9fd28a}100%{transform:none}}' +
+    '.mc.boom{background:#e2453c;animation:mnb .5s}.mc.mine{background:#f0c9c4;animation:mnp .3s ease backwards}@keyframes mnb{0%{transform:scale(1.6)}100%{transform:none}}.mc.fl{animation:none}.mc.hl{filter:brightness(1.35)}' +
     '.toast{position:absolute;left:50%;top:38%;z-index:45;background:rgba(20,20,24,.92);color:#fff;border:2px solid #e2453c;border-radius:14px;padding:12px 18px;font-size:16px;box-shadow:0 10px 30px rgba(0,0,0,.45);pointer-events:none;white-space:nowrap}' +
     '.sact.spass{background:#e2453c;color:#fff;animation-duration:3.5s}' +
     '.btable{aspect-ratio:1.25}canvas.barr{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:96%;aspect-ratio:0.8254;z-index:1;cursor:pointer}.btable .seat{max-width:16%;text-align:center;padding:4px 6px}.btable .seat b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.btable .seat small{white-space:nowrap}.btable .felt{inset:3% 6%}' +
@@ -3323,6 +3337,237 @@
   }
 
   /* =====================================================================
+     SUDOKU (solo)
+     ===================================================================== */
+  var SK = null, SKLV = { facil: { n: 'Fácil', clues: 40 }, medio: { n: 'Médio', clues: 32 }, dificil: { n: 'Difícil', clues: 26 } };
+  function skBox(i) { return ((i / 27) | 0) * 3 + (((i % 9) / 3) | 0); }
+  function skCan(g, i, v) {
+    var r = (i / 9) | 0, c = i % 9, br = r - r % 3, bc = c - c % 3;
+    for (var k = 0; k < 9; k++) {
+      if (g[r * 9 + k] === v || g[k * 9 + c] === v) return false;
+      if (g[(br + ((k / 3) | 0)) * 9 + bc + k % 3] === v) return false;
+    }
+    return true;
+  }
+  /* resolve; conta até "lim" soluções */
+  function skSolve(g, lim, rnd) {
+    var best = -1, bc = 10, cand = null;
+    for (var i = 0; i < 81; i++) {
+      if (g[i]) continue;
+      var cs = []; for (var v = 1; v <= 9; v++) if (skCan(g, i, v)) cs.push(v);
+      if (cs.length < bc) { bc = cs.length; best = i; cand = cs; if (bc <= 1) break; }
+    }
+    if (best < 0) return 1;
+    if (!cand.length) return 0;
+    if (rnd) shuffle(cand);
+    var n = 0;
+    for (var k = 0; k < cand.length; k++) {
+      g[best] = cand[k]; n += skSolve(g, lim - n, rnd);
+      if (n >= lim) { if (!rnd) g[best] = 0; return n; }
+      g[best] = 0;
+    }
+    return n;
+  }
+  function skMake(lv) {
+    var sol = new Array(81).fill(0); skSolve(sol, 1, true);
+    var puz = sol.slice(), order = shuffle(Array.from({ length: 81 }, function (_, i) { return i; })), left = 81, want = SKLV[lv].clues;
+    for (var k = 0; k < order.length && left > want; k++) {
+      var i = order[k], keep = puz[i]; puz[i] = 0;
+      var t = puz.slice(); if (skSolve(t, 2, false) !== 1) puz[i] = keep; else left--;
+    }
+    return { sol: sol, puz: puz };
+  }
+  function skNew(lv) {
+    lv = lv || (SK && SK.lv) || lsGet('dominoBR.sk.lv') || 'facil'; store('dominoBR.sk.lv', lv);
+    var m = skMake(lv);
+    SK = { lv: lv, sol: m.sol, giv: m.puz.map(function (v) { return v > 0; }), g: m.puz.slice(), notes: Array.from({ length: 81 }, function () { return 0; }), sel: -1, pen: false, err: 0, t0: Date.now(), tAcc: 0, done: false, hints: 0, flash: null };
+    skSave(); sfx('swish'); render();
+  }
+  function skSave() { if (!SK) return; var o = Object.assign({}, SK, { tAcc: skTime(), t0: null, flash: null }); try { store('dominoBR.sk', JSON.stringify(o)); } catch (e) {} }
+  function skLoad() { try { var o = JSON.parse(lsGet('dominoBR.sk') || 'null'); if (o && o.sol) { SK = o; SK.t0 = Date.now(); return; } } catch (e) {} skNew(); }
+  function skTime() { return SK ? SK.tAcc + (SK.done || !SK.t0 ? 0 : Date.now() - SK.t0) : 0; }
+  function fmtT(ms) { var s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
+  function skH() {
+    var z = SK, h = '<div class="sk"><div class="skbar">' + Object.keys(SKLV).map(function (k) { return '<button data-a="sknew" data-l="' + k + '" class="' + (z.lv === k ? 'on' : '') + '">' + SKLV[k].n + '</button>'; }).join('') +
+      '<span class="sktime">⏱ <b class="skclock">' + fmtT(skTime()) + '</b></span><span class="mut">Erros: ' + z.err + '</span></div><div class="skg">';
+    var sv = z.sel >= 0 ? z.g[z.sel] : 0;
+    for (var i = 0; i < 81; i++) {
+      var r = (i / 9) | 0, c = i % 9, v = z.g[i], cls = 'skc';
+      if (z.giv[i]) cls += ' giv';
+      if (v && !z.giv[i] && v !== z.sol[i]) cls += ' bad';
+      if (z.sel >= 0) {
+        var sr = (z.sel / 9) | 0, sc2 = z.sel % 9;
+        if (i === z.sel) cls += ' sel'; else if (r === sr || c === sc2 || skBox(i) === skBox(z.sel)) cls += ' rel';
+        if (sv && v === sv && i !== z.sel) cls += ' same';
+      }
+      if (c % 3 === 2 && c < 8) cls += ' br'; if (r % 3 === 2 && r < 8) cls += ' bb';
+      if (z.flash && z.flash.indexOf(i) >= 0) cls += ' wave';
+      var inner = v ? String(v) : z.notes[i] ? '<span class="skn">' + [1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (n) { return '<i>' + (z.notes[i] & (1 << n) ? n : '') + '</i>'; }).join('') + '</span>' : '';
+      h += '<button class="' + cls + '" data-a="skc" data-i="' + i + '"' + (z.flash ? ' style="animation-delay:' + ((z.flash.indexOf(i) % 9) * 40) + 'ms"' : '') + '>' + inner + '</button>';
+    }
+    h += '</div><div class="skpad">';
+    for (var n = 1; n <= 9; n++) {
+      var cnt = z.g.filter(function (x, j) { return x === n && x === z.sol[j]; }).length;
+      h += '<button data-a="skn" data-n="' + n + '"' + (cnt >= 9 ? ' class="full"' : '') + '>' + n + '<small>' + (9 - cnt || '') + '</small></button>';
+    }
+    h += '</div><div class="skpad tools"><button data-a="skpen" class="' + (z.pen ? 'on' : '') + '">✏️ Anotações ' + (z.pen ? 'ligadas' : 'desligadas') + '</button><button data-a="skdel">⌫ Apagar</button><button data-a="skhint">💡 Dica</button></div>' +
+      '<p class="mut skhelp">Teclado: números 1–9, setas, Backspace e N (anotações).</p>';
+    if (z.done) h += '<div class="ov late"><div class="card"><h2>Sudoku resolvido! 🎉</h2><p class="mut">' + SKLV[z.lv].n + ' · ' + fmtT(z.tAcc) + ' · ' + z.err + ' erro(s)' + (z.hints ? ' · ' + z.hints + ' dica(s)' : '') + '</p><button data-a="sknew" class="pri">Novo jogo</button></div></div>';
+    return h + '</div>';
+  }
+  function skPut(v) {
+    var z = SK, i = z.sel; if (!z || z.done || i < 0 || z.giv[i]) return;
+    if (z.pen && v) { if (z.g[i]) return; z.notes[i] ^= (1 << v); tone(0, 900, 0.05, 0.02, 'sine'); skSave(); render(); return; }
+    if (!v) { z.g[i] = 0; z.notes[i] = 0; tone(0, 400, 0.06, 0.02, 'sine'); skSave(); render(); return; }
+    if (z.g[i] === v) return;
+    z.g[i] = v; z.notes[i] = 0;
+    if (v !== z.sol[i]) { z.err++; sfx('nope'); }
+    else {
+      /* tira essa anotação dos vizinhos */
+      for (var j = 0; j < 81; j++) if (((j / 9) | 0) === ((i / 9) | 0) || j % 9 === i % 9 || skBox(j) === skBox(i)) z.notes[j] &= ~(1 << v);
+      var r = (i / 9) | 0, c = i % 9, wave = [];
+      var full = function (arr) { return arr.every(function (k) { return z.g[k] === z.sol[k]; }); };
+      var row = [], col = [], box = []; for (var k = 0; k < 9; k++) { row.push(r * 9 + k); col.push(k * 9 + c); box.push((r - r % 3 + ((k / 3) | 0)) * 9 + c - c % 3 + k % 3); }
+      [row, col, box].forEach(function (a) { if (full(a)) wave = wave.concat(a); });
+      tone(0, 523 + v * 40, 0.12, 0.035, 'sine');
+      if (wave.length) { z.flash = wave; [659, 784, 988].forEach(function (f, k) { tone(0.05 + k * 0.07, f, 0.18, 0.03, 'triangle'); }); setTimeout(function () { if (SK === z) { z.flash = null; render(); } }, 900); }
+      if (z.g.every(function (x, k) { return x === z.sol[k]; })) { z.tAcc = skTime(); z.done = true; setTimeout(function () { confetti(true); [523, 659, 784, 1047].forEach(function (f, k) { tone(k * 0.12, f, 0.4, 0.05, 'sine'); }); }, 300); }
+    }
+    skSave(); render();
+  }
+  function skAct(a, el) {
+    var z = SK;
+    if (a === 'sknew') { var lv = el.getAttribute('data-l'); if (!z || z.done || confirm('Começar um Sudoku novo?')) skNew(lv || z.lv); return; }
+    if (!z) return;
+    if (a === 'skc') { z.sel = +el.getAttribute('data-i'); render(); }
+    else if (a === 'skn') { var n = +el.getAttribute('data-n'); if (z.sel < 0) { z.sel = z.g.indexOf(0); } skPut(n); }
+    else if (a === 'skdel') skPut(0);
+    else if (a === 'skpen') { z.pen = !z.pen; render(); }
+    else if (a === 'skhint') {
+      if (z.done) return;
+      var i = z.sel >= 0 && !z.giv[z.sel] && z.g[z.sel] !== z.sol[z.sel] ? z.sel : -1;
+      if (i < 0) { var emp = []; z.g.forEach(function (v, k) { if (v !== z.sol[k]) emp.push(k); }); i = emp[Math.floor(Math.random() * emp.length)]; }
+      z.sel = i; z.hints++; var pen = z.pen; z.pen = false; skPut(z.sol[i]); z.pen = pen; sfx('ping');
+    }
+  }
+  window.addEventListener('keydown', function (e) {
+    if (S.game !== 'sudoku' || !SK || MINI) return;
+    var t = e.composedPath && e.composedPath()[0]; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+    var k = e.key, z = SK;
+    if (/^[1-9]$/.test(k)) { if (z.sel < 0) z.sel = 0; skPut(+k); e.preventDefault(); }
+    else if (k === 'Backspace' || k === 'Delete' || k === '0') { skPut(0); e.preventDefault(); }
+    else if (k === 'n' || k === 'N') { z.pen = !z.pen; render(); }
+    else if (k.indexOf('Arrow') === 0) {
+      if (z.sel < 0) z.sel = 0; var r = (z.sel / 9) | 0, c = z.sel % 9;
+      if (k === 'ArrowUp') r = (r + 8) % 9; if (k === 'ArrowDown') r = (r + 1) % 9; if (k === 'ArrowLeft') c = (c + 8) % 9; if (k === 'ArrowRight') c = (c + 1) % 9;
+      z.sel = r * 9 + c; render(); e.preventDefault();
+    }
+  }, true);
+  setInterval(function () { if (S.game === 'sudoku' && SK && !SK.done) { var el = mainEl.querySelector('.skclock'); if (el) el.textContent = fmtT(skTime()); } if (S.game === 'mina' && MN && MN.t0 && !MN.over) { var e2 = mainEl.querySelector('.mnclock'); if (e2) e2.textContent = fmtT(Date.now() - MN.t0); } }, 500);
+
+  /* =====================================================================
+     CAMPO MINADO (solo)
+     ===================================================================== */
+  var MN = null, MNLV = { facil: { n: 'Fácil', w: 9, h: 9, m: 10 }, medio: { n: 'Médio', w: 16, h: 16, m: 40 }, dificil: { n: 'Difícil', w: 24, h: 16, m: 75 } };
+  function mnNew(lv) {
+    lv = lv || (MN && MN.lv) || lsGet('dominoBR.mn.lv') || 'facil'; store('dominoBR.mn.lv', lv);
+    var L2 = MNLV[lv];
+    MN = { lv: lv, w: L2.w, h: L2.h, m: L2.m, mine: null, open: new Array(L2.w * L2.h).fill(0), flag: new Array(L2.w * L2.h).fill(0), t0: 0, over: null, flagMode: false, boom: -1, anim: {} };
+    render();
+  }
+  function mnNb(i, f) { var x = i % MN.w, y = (i / MN.w) | 0; for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) { if (!dx && !dy) continue; var nx = x + dx, ny = y + dy; if (nx >= 0 && ny >= 0 && nx < MN.w && ny < MN.h) f(ny * MN.w + nx); } }
+  function mnCount(i) { var n = 0; mnNb(i, function (j) { if (MN.mine[j]) n++; }); return n; }
+  function mnPlant(safe) {
+    var N = MN.w * MN.h, ban = {}; ban[safe] = 1; mnNb(safe, function (j) { ban[j] = 1; });
+    var cells = []; for (var i = 0; i < N; i++) if (!ban[i]) cells.push(i);
+    shuffle(cells); MN.mine = new Array(N).fill(0); cells.slice(0, MN.m).forEach(function (i) { MN.mine[i] = 1; });
+    MN.t0 = Date.now();
+  }
+  function mnOpen(i) {
+    var z = MN; if (z.over || z.open[i] || z.flag[i]) return;
+    if (!z.mine) mnPlant(i);
+    if (z.mine[i]) { mnLose(i); return; }
+    var q = [i], seen = {}, k = 0; seen[i] = 1; var t = performance.now();
+    while (q.length) {
+      var j = q.shift(); if (z.open[j] || z.flag[j]) continue;
+      z.open[j] = 1; z.anim[j] = k++;
+      if (!mnCount(j)) mnNb(j, function (n) { if (!seen[n] && !z.mine[n]) { seen[n] = 1; q.push(n); } });
+    }
+    if (k > 1) swish(0, 0.25, 0.05, 1200, 2400); else tone(0, 700, 0.05, 0.025, 'triangle');
+    mnCheck();
+  }
+  function mnChord(i) {
+    var z = MN, n = mnCount(i), f = 0; mnNb(i, function (j) { if (z.flag[j]) f++; });
+    if (f !== n) { mnNb(i, function (j) { if (!z.open[j] && !z.flag[j]) z.anim['h' + j] = 1; }); render(); setTimeout(function () { z.anim = {}; render(); }, 250); return; }
+    mnNb(i, function (j) { if (!z.over) mnOpen(j); });
+  }
+  function mnCheck() {
+    var z = MN, N = z.w * z.h, left = 0; for (var i = 0; i < N; i++) if (!z.open[i] && !z.mine[i]) left++;
+    if (!left) {
+      z.over = { win: true, t: Date.now() - z.t0 };
+      for (var j = 0; j < N; j++) if (z.mine[j]) z.flag[j] = 1;
+      var best = +lsGet('dominoBR.mn.best.' + z.lv) || 0; if (!best || z.over.t < best) { store('dominoBR.mn.best.' + z.lv, String(z.over.t)); z.over.rec = true; }
+      setTimeout(function () { confetti(true); [523, 659, 784, 1047].forEach(function (f, k) { tone(k * 0.12, f, 0.4, 0.05, 'sine'); }); }, 200);
+    }
+    render();
+  }
+  function mnLose(i) {
+    var z = MN; z.over = { win: false, t: Date.now() - z.t0 }; z.boom = i; z.open[i] = 1;
+    knock(0, 90, 0.4, 1, 1.5, 60); sfx('attack');
+    var ms = []; for (var j = 0; j < z.mine.length; j++) if (z.mine[j] && j !== i) ms.push(j);
+    var bx = i % z.w, by = (i / z.w) | 0;
+    ms.sort(function (a, b) { return Math.hypot(a % z.w - bx, ((a / z.w) | 0) - by) - Math.hypot(b % z.w - bx, ((b / z.w) | 0) - by); });
+    ms.forEach(function (j, k) { z.anim['m' + j] = k; if (k < 12) knock(0.15 + k * 0.07, 120 + Math.random() * 80, 0.15, 0.4, 2, 90); });
+    render();
+  }
+  function mnH() {
+    var z = MN, N = z.w * z.h, fl = 0; for (var i = 0; i < N; i++) if (z.flag[i]) fl++;
+    var h = '<div class="mnz"><div class="skbar">' + Object.keys(MNLV).map(function (k) { return '<button data-a="mnnew" data-l="' + k + '" class="' + (z.lv === k ? 'on' : '') + '">' + MNLV[k].n + '</button>'; }).join('') +
+      '<span class="sktime">💣 ' + (z.m - fl) + '</span><span class="sktime">⏱ <b class="mnclock">' + fmtT(z.t0 ? (z.over ? z.over.t : Date.now() - z.t0) : 0) + '</b></span>' +
+      '<button data-a="mnflag" class="' + (z.flagMode ? 'on' : '') + '" title="Para celular: tocar põe bandeira">🚩 ' + (z.flagMode ? 'Modo bandeira' : 'Modo abrir') + '</button></div>';
+    h += '<div class="mng" style="grid-template-columns:repeat(' + z.w + ',var(--mc));--mc:min(' + (100 / z.w).toFixed(3) + 'cqw,34px)">';
+    var NUMC = ['', '#2c7be0', '#2b9d57', '#e2453c', '#6a3cc9', '#a0522d', '#1b9aa8', '#333', '#777'];
+    for (i = 0; i < N; i++) {
+      var cls = 'mc', inner = '', st = '';
+      if (z.open[i]) {
+        cls += ' op';
+        if (z.mine && z.mine[i]) { cls += ' boom'; inner = '💥'; }
+        else { var n = mnCount(i); if (n) { inner = n; st = 'color:' + NUMC[n] + ';'; } }
+        if (z.anim[i] != null) st += 'animation-delay:' + Math.min(600, z.anim[i] * 12) + 'ms;';
+        if (z.anim[i] != null) cls += ' pop';
+      } else if (z.over && !z.over.win && z.mine && z.mine[i] && !z.flag[i]) { cls += ' op mine'; inner = '💣'; st = 'animation-delay:' + (200 + (z.anim['m' + i] || 0) * 60) + 'ms'; }
+      else if (z.flag[i]) { cls += ' fl'; inner = '🚩'; if (z.over && !z.over.win && z.mine && !z.mine[i]) { inner = '❌'; } }
+      if (z.anim['h' + i]) cls += ' hl';
+      h += '<button class="' + cls + '" data-a="mnc" data-i="' + i + '" style="' + st + '">' + inner + '</button>';
+    }
+    h += '</div><p class="mut skhelp">Clique para abrir · botão direito (ou modo bandeira) para marcar · clique num número para abrir em volta.</p>';
+    if (z.over) {
+      var best = +lsGet('dominoBR.mn.best.' + z.lv) || 0;
+      h += '<div class="ov late mnov"><div class="card"><h2>' + (z.over.win ? 'Campo limpo! 🎉' : 'Boom! 💥') + '</h2><p class="mut">' + MNLV[z.lv].n + ' · ' + fmtT(z.over.t) + (z.over.rec ? ' · novo recorde!' : best ? ' · recorde ' + fmtT(best) : '') + '</p><button data-a="mnnew" class="pri">Jogar de novo</button>' + (z.over.win ? '' : '<button data-a="mnsee">Ver o campo</button>') + '</div></div>';
+    }
+    return h + '</div>';
+  }
+  function mnAct(a, el, e) {
+    var z = MN;
+    if (a === 'mnnew') { mnNew(el.getAttribute('data-l') || z.lv); return; }
+    if (!z) return;
+    if (a === 'mnflag') { z.flagMode = !z.flagMode; render(); return; }
+    if (a === 'mnsee') { var ov = mainEl.querySelector('.mnov'); if (ov) ov.remove(); return; }
+    if (a === 'mnc') {
+      if (z.over) return;
+      var i = +el.getAttribute('data-i'); z.anim = {};
+      if (z.flagMode && !z.open[i]) { mnFlag(i); return; }
+      if (z.open[i]) mnChord(i); else mnOpen(i);
+    }
+  }
+  if (window.__jogosTest) { window.__sk = function () { return SK; }; window.__mn = function () { return MN; }; }
+  function mnFlag(i) { var z = MN; if (z.over || z.open[i]) return; z.flag[i] = z.flag[i] ? 0 : 1; z.anim = {}; tone(0, z.flag[i] ? 880 : 500, 0.06, 0.03, 'triangle'); render(); }
+  mainEl.addEventListener('contextmenu', function (e) {
+    if (S.game !== 'mina') return; var b = e.target.closest && e.target.closest('[data-a=mnc]'); if (!b) return;
+    e.preventDefault(); mnFlag(+b.getAttribute('data-i'));
+  });
+
+  /* =====================================================================
      PACIÊNCIA (Klondike, vira 1)
      ===================================================================== */
   var SUITS = ['♠', '♥', '♦', '♣'], RANKS = ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
@@ -4240,6 +4485,8 @@
     naval: ['Arrume seus 5 navios no seu mar (clique para virar o navio na hora de posicionar ou use "Sortear").', 'Na sua vez, atire numa casa do mar do adversário: 💥 acertou, 🌊 água.', 'Acertou? Atire de novo. Afundou o navio inteiro? Ele aparece para todos.', 'Ganha quem afundar todos os navios do outro primeiro.'],
     poker: ["Texas Hold'em: cada um recebe 2 cartas fechadas; 5 cartas comunitárias abrem na mesa (3, depois 1, depois 1).", 'Nas rodadas de aposta: passar, pagar, aumentar ou desistir (fold).', 'Vence a mão quem tiver o melhor jogo de 5 cartas, ou quem ficar sozinho na mão.', 'Ordem: carta alta, par, dois pares, trinca, sequência, cor, full house, quadra, straight flush.', 'Fichas são de brincadeira. Quem ficar sem fichas sai da mesa.'],
     stop: ['Uma letra é sorteada. Preencha cada categoria com uma palavra que comece com ela.', 'Quem terminar tudo pode apertar STOP! — todos param na hora.', 'Depois, todos votam nas respostas duvidosas.', 'Pontos: 10 por resposta única, 5 se alguém repetir, 0 se vazia ou recusada.'],
+    sudoku: ['Complete a grade para que cada linha, cada coluna e cada quadrado 3×3 tenham os números de 1 a 9, sem repetir.', 'Clique numa casa e escolha o número (ou digite no teclado).', 'Ligue as anotações ✏️ para marcar números possíveis pequenininhos.', 'Números errados ficam vermelhos. Use 💡 se travar.'],
+    mina: ['Abra todas as casas que não têm bomba.', 'O número mostra quantas bombas existem nas 8 casas em volta.', 'Marque as bombas com bandeira (botão direito, ou o modo 🚩 no celular).', 'Clique num número já aberto para abrir tudo em volta quando as bandeiras batem.', 'O primeiro clique nunca tem bomba.'],
     desenho: ['Na sua vez, você recebe uma palavra secreta e desenha para os outros adivinharem.', 'Quem não está desenhando escreve os palpites no chat. Acertou primeiro, ganha mais pontos.', 'Quem desenha ganha pontos quando alguém acerta.', 'Com o tempo vão aparecendo dicas com as letras da palavra.']
   };
   function helpH() {
@@ -4332,6 +4579,8 @@
     root.querySelectorAll('.gi').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-g') === S.game); });
     var sc = mainEl.scrollTop, h;
     if (S.game === 'pintar') { if (!PZ) pnResume(pnMode()); h = pnH(); }
+    else if (S.game === 'sudoku') { if (!SK) skLoad(); h = skH(); }
+    else if (S.game === 'mina') { if (!MN) mnNew(); h = mnH(); }
     else if (g.solo) { if (!P) solLoad(); h = solH(); }
     else if (S.screen === 'menu') h = menuH();
     else if (S.screen === 'diag') h = diagH();
@@ -4439,6 +4688,8 @@
     }
     if (a === 'leave') { if (S.screen !== 'game' || confirm('Sair da sala?')) { cleanup(); S.screen = 'menu'; S.err = ''; render(); } return; }
     if (S.game === 'pintar') { pnAct(a, el); return; }
+    if (S.game === 'sudoku') { skAct(a, el); return; }
+    if (S.game === 'mina') { mnAct(a, el, e); return; }
     if (S.game === 'paciencia') {
       if (a !== 'shint') S.hint = null;
       if (a === 'shint') {
