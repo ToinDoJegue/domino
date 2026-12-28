@@ -54,3 +54,7 @@ O jogo **Pintar** monta as cenas com os desenhos do [Twemoji](https://github.com
 ## Nas salas
 
 Chat e reações, placar acumulado da sala, volta automática para o mesmo lugar se a conexão cair (a máquina joga enquanto isso) e ❓ Como jogar em todos os jogos.
+
+## Créditos do Bombardeio
+
+Personagens e explosões: pacotes "Shape Characters" e "Explosion Pack" de [Kenney](https://www.kenney.nl), licença CC0 (domínio público). Arquivo: `assets/bombardeio-sprites.png`.
