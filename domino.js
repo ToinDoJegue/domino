@@ -1,7 +1,7 @@
 /* Jogos entre amigos: Dominó, Damas, Xadrez, Uno (online, por código de sala) e Paciência (solo). */
 (function () {
   if (window.__dominoBR && window.__dominoBR.v >= 3) { window.__dominoBR.show(); return; }
-  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.28h';
+  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.28i';
   /* armazenamento: usa o do navegador; onde ele é bloqueado (ex.: aba about:blank), guarda na memória da aba */
   var MEM = window.__jogosMem = window.__jogosMem || {};
   function lsGet(k) { try { var v = localStorage.getItem(k); if (v != null) return v; } catch (e) {} return Object.prototype.hasOwnProperty.call(MEM, k) ? MEM[k] : null; }
@@ -225,6 +225,7 @@
     '.dwreveal{font-size:22px;animation:stb .4s}.dwreveal b{color:#f2c14e;font-size:30px}' +
     '.dwside{flex:0 1 200px;min-width:170px;background:rgba(0,0,0,.22);border-radius:12px;padding:8px 10px}.dwside h4{margin:0 0 4px}.dwside ol{margin:0;padding-left:18px;font-size:13px;line-height:1.6}.dwside li.drw{color:#f2c14e}.dwside li.got{color:#7ee08a}' +
     '.dwguess{display:flex;gap:4px;margin-top:8px}.dwguess input{flex:1;min-width:0;margin:0}' +
+    '.dwtl{display:inline-flex;flex-direction:column;align-items:center;padding:3px 9px;font-size:17px;line-height:1.1}.dwtl small{font-size:10px;opacity:.75}.dwfill{margin:0 4px}' +
     '.dwtools{display:flex;gap:5px;flex-wrap:wrap;justify-content:center;align-items:center}.dwsw{width:28px;height:28px;border-radius:50%!important;padding:0;border:3px solid rgba(255,255,255,.6)!important}.dwsw.on{border-color:#f2c14e!important;transform:scale(1.2)}.dwsz{width:34px;height:34px;padding:0;display:inline-flex;align-items:center;justify-content:center}.dwsz i{display:block;background:#fff;border-radius:50%}.dwtools button.on{background:#f2c14e;color:#3a2a00}' +
     '.toast{position:absolute;left:50%;top:38%;z-index:45;background:rgba(20,20,24,.92);color:#fff;border:2px solid #e2453c;border-radius:14px;padding:12px 18px;font-size:16px;box-shadow:0 10px 30px rgba(0,0,0,.45);pointer-events:none;white-space:nowrap}' +
     '.sact.spass{background:#e2453c;color:#fff;animation-duration:3.5s}' +
@@ -3054,7 +3055,8 @@
       'procrastinação', 'saudade', 'preguiça', 'ciúmes', 'gravidade', 'eco', 'pesadelo', 'sonâmbulo', 'malabarismo', 'pescaria', 'corda bamba', 'mergulho', 'acampamento', 'mudança', 'engarrafamento', 'fila de banco']
   };
   var DWCOL = ['#1d1d1d', '#ffffff', '#e2453c', '#f28c28', '#f2c94c', '#3fae5a', '#2bb3c0', '#2c7be0', '#7b4ddc', '#e46fb0', '#8b5a2b', '#9aa0a6'];
-  var DWTIME = 80;
+  var DWTIME = 80, DWSHAPES = ['line', 'rect', 'ell', 'tri'];
+  var DWTOOLS = [['pen', '✏️', 'Livre'], ['line', '╱', 'Linha reta'], ['rect', '▭', 'Retângulo'], ['ell', '◯', 'Elipse'], ['tri', '△', 'Triângulo']];
   function dwNew() {
     var cfg = S.gcfg || {}, n = S.players.length;
     DW = { cycles: +cfg.rounds || 2, cycle: 1, order: shuffle(S.players.map(function (_, j) { return j; })), oi: -1, score: new Array(n).fill(0), used: {}, over: null, log: '', phase: 'idle', strokes: [] };
@@ -3142,10 +3144,11 @@
     if (d.t === 'choose') { dwChoose(i, d.k); return; }
     if (i !== z.drawer || z.phase !== 'draw') return;
     if (d.t === 'line' && Array.isArray(d.p)) {
-      var st = { id: String(d.id).slice(0, 12), c: DWCOL.indexOf(d.c) >= 0 ? d.c : '#1d1d1d', w: Math.max(2, Math.min(40, +d.w || 6)), p: d.p.slice(0, 400).map(function (q) { return [Math.round(+q[0]) || 0, Math.round(+q[1]) || 0]; }) };
+      var st = { id: String(d.id).slice(0, 12), c: DWCOL.indexOf(d.c) >= 0 ? d.c : '#1d1d1d', w: Math.max(2, Math.min(60, +d.w || 6)), p: d.p.slice(0, 400).map(function (q) { return [Math.round(+q[0]) || 0, Math.round(+q[1]) || 0]; }) };
+      if (DWSHAPES.indexOf(d.k) >= 0) { st.k = d.k; st.f = !!d.f; st.p = st.p.slice(0, 2); if (st.p.length < 2) return; }
       var last = z.strokes[z.strokes.length - 1];
-      if (last && last.id === st.id) last.p = last.p.concat(st.p); else z.strokes.push(st);
-      var m = { t: 'dwline', id: st.id, c: st.c, w: st.w, p: st.p };
+      if (!st.k && last && !last.k && last.id === st.id) last.p = last.p.concat(st.p); else z.strokes.push(st);
+      var m = { t: 'dwline', id: st.id, c: st.c, w: st.w, p: st.p, k: st.k, f: st.f };
       S.players.forEach(function (p, j) { if (j > 0 && j !== i && p.conn) try { p.conn.send(m); } catch (e) {} });
       if (i !== 0) dwRemoteLine(m);
       return;
@@ -3172,7 +3175,9 @@
       if (cur) end();
       if (!canDraw() || (e.pointerType === 'mouse' && e.button !== 0)) return;
       try { cv.setPointerCapture(e.pointerId); } catch (x) {}
-      cur = { id: Math.random().toString(36).slice(2, 10), c: S.dwErase ? '#ffffff' : S.dwCol, w: S.dwErase ? S.dwW * 2.5 : S.dwW, p: [pt(e)] };
+      var tool = S.dwErase ? 'pen' : (S.dwTool || 'pen'), p0 = pt(e);
+      cur = { id: Math.random().toString(36).slice(2, 10), c: S.dwErase ? '#ffffff' : S.dwCol, w: S.dwErase ? S.dwW * 2.5 : S.dwW, p: [p0] };
+      if (tool !== 'pen') { cur.k = tool; cur.f = !!S.dwFill; cur.p = [p0, p0]; return; }
       S.dwStrokes.push(cur); buf = [cur.p[0]]; dwPaint(cur, 0);
       sendT = setInterval(flush, 60);
     });
@@ -3180,18 +3185,45 @@
       if (!cur) return;
       /* só desenha com o botão apertado e na própria vez */
       if ((e.pointerType === 'mouse' && !(e.buttons & 1)) || !canDraw()) { end(); return; }
-      var p = pt(e), l = cur.p[cur.p.length - 1]; if (Math.abs(p[0] - l[0]) + Math.abs(p[1] - l[1]) < 2) return;
+      var p = pt(e);
+      if (cur.k) { cur.p[1] = dwSnap(cur.p[0], p, cur.k, e.shiftKey); dwRedraw(); dwPaint(cur, -1); return; }
+      var l = cur.p[cur.p.length - 1]; if (Math.abs(p[0] - l[0]) + Math.abs(p[1] - l[1]) < 2) return;
       cur.p.push(p); buf.push(p); dwPaint(cur, cur.p.length - 2);
     });
-    function end() { clearInterval(sendT); if (!cur) return; if (canDraw()) flush(); buf = []; cur = null; }
+    function end() {
+      clearInterval(sendT); if (!cur) return;
+      if (cur.k) {
+        var a0 = cur.p[0], a1 = cur.p[1], big = Math.abs(a1[0] - a0[0]) + Math.abs(a1[1] - a0[1]) > 4;
+        if (big && canDraw()) { S.dwStrokes.push(cur); send({ t: 'line', id: cur.id, c: cur.c, w: cur.w, p: cur.p, k: cur.k, f: cur.f }); knock(0, 900, 0.03, 0.2, 4, 400); }
+        cur = null; dwRedraw(); return;
+      }
+      if (canDraw()) flush(); buf = []; cur = null;
+    }
     S.dwEnd = end;
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (ev) { cv.addEventListener(ev, end); });
     window.addEventListener('pointerup', end, true); window.addEventListener('blur', end);
     return cv;
   }
+  /* Shift: quadrado, círculo, linha em 45° */
+  function dwSnap(a, b, k, shift) {
+    if (!shift) return b;
+    var dx = b[0] - a[0], dy = b[1] - a[1];
+    if (k === 'line') { var ang = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * Math.PI / 4, len = Math.hypot(dx, dy); return [Math.round(a[0] + Math.cos(ang) * len), Math.round(a[1] + Math.sin(ang) * len)]; }
+    var m = Math.max(Math.abs(dx), Math.abs(dy)); return [a[0] + (dx < 0 ? -m : m), a[1] + (dy < 0 ? -m : m)];
+  }
+  function dwShape(ctx, st) {
+    var a = st.p[0], b = st.p[1] || a, x = Math.min(a[0], b[0]), y = Math.min(a[1], b[1]), w = Math.abs(b[0] - a[0]), h = Math.abs(b[1] - a[1]);
+    ctx.beginPath();
+    if (st.k === 'line') { ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); return; }
+    if (st.k === 'rect') ctx.rect(x, y, w, h);
+    else if (st.k === 'ell') ctx.ellipse(x + w / 2, y + h / 2, Math.max(0.5, w / 2), Math.max(0.5, h / 2), 0, 0, Math.PI * 2);
+    else if (st.k === 'tri') { ctx.moveTo(x + w / 2, y); ctx.lineTo(x + w, y + h); ctx.lineTo(x, y + h); ctx.closePath(); }
+    if (st.f) ctx.fill(); else ctx.stroke();
+  }
   function dwPaint(st, from) {
     var ctx = S.dwCtx; if (!ctx) return;
     ctx.strokeStyle = st.c; ctx.fillStyle = st.c; ctx.lineWidth = st.w; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    if (st.k) { dwShape(ctx, st); return; }
     if (st.p.length === 1 || from < 0) { var q = st.p[0]; ctx.beginPath(); ctx.arc(q[0], q[1], st.w / 2, 0, 7); ctx.fill(); if (st.p.length === 1) return; from = 0; }
     ctx.beginPath(); ctx.moveTo(st.p[from][0], st.p[from][1]);
     for (var k = from + 1; k < st.p.length; k++) ctx.lineTo(st.p[k][0], st.p[k][1]);
@@ -3200,14 +3232,22 @@
   function dwRedraw() { var ctx = S.dwCtx; if (!ctx) return; ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 800, 600); (S.dwStrokes || []).forEach(function (st) { dwPaint(st, -1); }); }
   function dwRemoteLine(m) {
     dwCanvas(); var last = S.dwStrokes[S.dwStrokes.length - 1];
-    if (last && last.id === m.id) { var from = last.p.length - 1; last.p = last.p.concat(m.p); dwPaint(last, from); }
-    else { var st = { id: m.id, c: m.c, w: m.w, p: m.p }; S.dwStrokes.push(st); dwPaint(st, -1); }
+    if (!m.k && last && !last.k && last.id === m.id) { var from = last.p.length - 1; last.p = last.p.concat(m.p); dwPaint(last, from); }
+    else { var st = { id: m.id, c: m.c, w: m.w, p: m.p, k: m.k, f: m.f }; S.dwStrokes.push(st); dwPaint(st, -1); }
   }
-  function dwRemoteAll(list) { dwCanvas(); S.dwStrokes = (list || []).map(function (s) { return { id: s.id, c: s.c, w: s.w, p: s.p.slice() }; }); dwRedraw(); }
+  function dwRemoteAll(list) { dwCanvas(); S.dwStrokes = (list || []).map(function (s) { return { id: s.id, c: s.c, w: s.w, p: s.p.slice(), k: s.k, f: s.f }; }); dwRedraw(); }
   function dwH() {
     var v = S.view, me = v.you, drawing = v.drawer === me && v.phase === 'draw';
     var h = '<div class="dwz"><div class="dwtop"><div class="dwword">' + (v.word ? (v.drawer === me || v.phase === 'reveal' || v.guessed.indexOf(me) >= 0 ? '<b>' + esc(v.word) + '</b>' : '<span class="mask">' + esc(v.word).replace(/_/g, '<i>_</i>') + '</span> <small>(' + v.word.replace(/[^_a-zà-ú0-9]/gi, '').length + ' letras)</small>') : '…') + '</div>' +
       '<div class="mut">Rodada ' + Math.min(v.cycle, v.cycles) + ' de ' + v.cycles + ' · ' + esc(v.log) + '</div>' + ((v.phase === 'draw' || v.phase === 'choose') ? '<div class="sttime"><b class="dwclock">' + Math.ceil(v.left / 1000) + '</b>s</div>' : '') + '</div>';
+    if (drawing) {
+      var tl = S.dwErase ? '' : (S.dwTool || 'pen');
+      h += '<div class="dwtools shapes">' + DWTOOLS.map(function (t) { return '<button data-a="dwtool" data-t="' + t[0] + '" class="dwtl' + (tl === t[0] ? ' on' : '') + '" title="' + t[2] + '">' + t[1] + '<small>' + t[2] + '</small></button>'; }).join('') +
+        (tl && tl !== 'pen' ? '<label class="qtogg dwfill"><input type="checkbox" data-a="dwfill"' + (S.dwFill ? ' checked' : '') + '> Cheio</label><span class="mut" style="font-size:11px">Shift = quadrado/círculo</span>' : '') + '</div>';
+      h += '<div class="dwtools">' + DWCOL.map(function (c) { return '<button data-a="dwcol" data-c="' + c + '" class="dwsw' + (S.dwCol === c && !S.dwErase ? ' on' : '') + '" style="background:' + c + '"></button>'; }).join('') +
+        [3, 6, 12, 24].map(function (w) { return '<button data-a="dwsz" data-w="' + w + '" class="dwsz' + (S.dwW === w ? ' on' : '') + '"><i style="width:' + Math.max(4, w / 1.4) + 'px;height:' + Math.max(4, w / 1.4) + 'px"></i></button>'; }).join('') +
+        '<button data-a="dwerase" class="' + (S.dwErase ? 'on' : '') + '">🧽</button><button data-a="dwundo">↶</button><button data-a="dwclear">🗑️</button></div>';
+    }
     h += '<div class="dwmain"><div class="dwboard"><div class="dwhost"></div>';
     if (v.phase === 'choose') h += v.choices ? '<div class="dwpick"><h3>Escolha o que vai desenhar</h3>' + v.choices.map(function (c, k) { return '<button data-a="dwpick" data-k="' + k + '" class="' + c.lv + '">' + esc(c.w) + '<small>' + ({ facil: 'fácil', medio: 'médio', dificil: 'difícil · vale mais' })[c.lv] + '</small></button>'; }).join('') + '</div>'
       : '<div class="dwpick"><h3>✏️ ' + esc(v.names[v.drawer]) + ' está escolhendo…</h3></div>';
@@ -3215,11 +3255,6 @@
     h += '</div><div class="dwside"><h4>Placar</h4><ol>' + v.names.map(function (nm, j) { return [nm, v.score[j], j]; }).sort(function (a, b) { return b[1] - a[1]; }).map(function (x) {
       return '<li class="' + (x[2] === v.drawer ? 'drw' : '') + (v.guessed.indexOf(x[2]) >= 0 ? ' got' : '') + '">' + (x[2] === v.drawer ? '✏️ ' : v.guessed.indexOf(x[2]) >= 0 ? '✅ ' : '') + esc(x[2] === me ? 'Você' : x[0]) + ' <b>' + x[1] + '</b></li>';
     }).join('') + '</ol>' + (v.drawer !== me && v.phase === 'draw' && v.guessed.indexOf(me) < 0 ? '<form class="dwguess"><input placeholder="Seu palpite…" maxlength="40" autocomplete="off"><button>➤</button></form><p class="mut" style="font-size:11px;margin:2px 0">Os palpites vão para o chat 💬</p>' : '') + '</div></div>';
-    if (drawing) {
-      h += '<div class="dwtools">' + DWCOL.map(function (c) { return '<button data-a="dwcol" data-c="' + c + '" class="dwsw' + (S.dwCol === c && !S.dwErase ? ' on' : '') + '" style="background:' + c + '"></button>'; }).join('') +
-        [3, 6, 12, 24].map(function (w) { return '<button data-a="dwsz" data-w="' + w + '" class="dwsz' + (S.dwW === w ? ' on' : '') + '"><i style="width:' + Math.max(4, w / 1.4) + 'px;height:' + Math.max(4, w / 1.4) + 'px"></i></button>'; }).join('') +
-        '<button data-a="dwerase" class="' + (S.dwErase ? 'on' : '') + '">🧽</button><button data-a="dwundo">↶</button><button data-a="dwclear">🗑️</button></div>';
-    }
     if (v.over) {
       var ws = [].concat(v.over.winner);
       h += '<div class="ov late"><div class="card"><h2>' + ws.map(function (w) { return esc(v.names[w]); }).join(' e ') + (ws.length > 1 ? ' empataram! ' : ' venceu! ') + '🎨</h2><ol class="strank">' +
@@ -3252,6 +3287,8 @@
     if (a === 'dwcol') { S.dwCol = el.getAttribute('data-c'); S.dwErase = false; render(); return true; }
     if (a === 'dwsz') { S.dwW = +el.getAttribute('data-w'); render(); return true; }
     if (a === 'dwerase') { S.dwErase = !S.dwErase; render(); return true; }
+    if (a === 'dwtool') { S.dwTool = el.getAttribute('data-t'); S.dwErase = false; render(); return true; }
+    if (a === 'dwfill') { S.dwFill = el.checked; return true; }
     if (a === 'dwundo') { send({ t: 'undo' }); return true; }
     if (a === 'dwclear') { if (confirm('Apagar todo o desenho?')) send({ t: 'clear' }); return true; }
     return false;
