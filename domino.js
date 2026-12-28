@@ -1,7 +1,7 @@
 /* Jogos entre amigos: Dominó, Damas, Xadrez, Uno (online, por código de sala) e Paciência (solo). */
 (function () {
   if (window.__dominoBR && window.__dominoBR.v >= 3) { window.__dominoBR.show(); return; }
-  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.28';
+  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.28b';
   /* armazenamento: usa o do navegador; onde ele é bloqueado (ex.: aba about:blank), guarda na memória da aba */
   var MEM = window.__jogosMem = window.__jogosMem || {};
   function lsGet(k) { try { var v = localStorage.getItem(k); if (v != null) return v; } catch (e) {} return Object.prototype.hasOwnProperty.call(MEM, k) ? MEM[k] : null; }
@@ -123,7 +123,7 @@
     '.ucenter .uc{--uw:60px}.uc.deck{cursor:default}.uc.deck.ok{cursor:pointer;box-shadow:0 0 0 3px #f2c14e,0 0 18px rgba(242,193,78,.6)}' +
     '.upile{position:relative;width:60px;height:90px}.upile .uc{position:absolute;left:0;top:0}' +
     '.ucolor{position:absolute;left:50%;top:70%;transform:translateX(-50%);font-size:12px;background:rgba(0,0,0,.3);border-radius:10px;padding:2px 9px;z-index:1}' +
-    '.autobar{position:sticky;bottom:0;z-index:30;display:flex;gap:8px 12px;align-items:center;justify-content:center;flex-wrap:wrap;margin:8px auto 0;padding:5px 10px;border-radius:10px;background:#173d2b;box-shadow:0 -4px 12px rgba(0,0,0,.35);font-size:12.5px;max-width:560px}.autobar.act{background:#4a3f17;box-shadow:0 0 0 1px #f2c14e inset,0 -4px 12px rgba(0,0,0,.35)}.autobar .autot{min-width:60px}.autobar .aon{color:#7ee08a}.autobar button{padding:4px 12px;font-size:13px}' +
+    '.autobar{position:sticky;bottom:0;z-index:2;display:flex;gap:8px 12px;align-items:center;justify-content:center;flex-wrap:wrap;margin:8px auto 0;padding:5px 10px;border-radius:10px;background:#173d2b;box-shadow:0 -4px 12px rgba(0,0,0,.35);font-size:12.5px;max-width:560px}.autobar.act{background:#4a3f17;box-shadow:0 0 0 1px #f2c14e inset,0 -4px 12px rgba(0,0,0,.35)}.autobar .autot{min-width:60px}.autobar .aon{color:#7ee08a}.autobar button{padding:4px 12px;font-size:13px}' +
     '.qtogg{display:flex;gap:7px;align-items:center;cursor:pointer;font-size:13px}.qtogg input{width:auto;margin:0;accent-color:#f2c14e}' +
     '.pubr{display:flex;align-items:center;justify-content:space-between;gap:10px;background:rgba(0,0,0,.2);border-radius:10px;padding:7px 10px}.pubr span{display:flex;flex-direction:column}.pubr small{opacity:.75;font-size:12px}.publist{display:flex;flex-direction:column;gap:6px}' +
     '.urules{display:flex;flex-direction:column;gap:5px;background:rgba(0,0,0,.2);border-radius:10px;padding:8px 10px;font-size:13px}.urules label{display:flex;gap:7px;align-items:flex-start;cursor:pointer}.urules input{width:auto;margin:2px 0 0;accent-color:#f2c14e}' +
@@ -149,7 +149,7 @@
     '.pngal figure{margin:0;position:relative;background:#fff;padding:6px;border-radius:10px;box-shadow:0 2px 6px rgba(90,60,40,.18)}.pngal img{width:100%;border-radius:6px;display:block}.pngal figcaption{font-size:11px;color:#7a6658;margin-top:4px}.pngal figure button{position:absolute;top:2px;right:2px;padding:0 6px;font-size:11px}' +
     '.toast{position:absolute;left:50%;top:38%;z-index:45;background:rgba(20,20,24,.92);color:#fff;border:2px solid #e2453c;border-radius:14px;padding:12px 18px;font-size:16px;box-shadow:0 10px 30px rgba(0,0,0,.45);pointer-events:none;white-space:nowrap}' +
     '.sact.spass{background:#e2453c;color:#fff;animation-duration:3.5s}' +
-    '.btable{aspect-ratio:1.25}canvas.barr{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:96%;aspect-ratio:0.8254;z-index:1;cursor:pointer}.btable .seat{width:15%;white-space:normal;text-align:center}.btable .felt{inset:3% 6%}' +
+    '.btable{aspect-ratio:1.25}canvas.barr{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:96%;aspect-ratio:0.8254;z-index:1;cursor:pointer}.btable .seat{max-width:16%;text-align:center;padding:4px 6px}.btable .seat b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.btable .seat small{white-space:nowrap}.btable .felt{inset:3% 6%}' +
     '.ltable{aspect-ratio:1.35}.lfelt{inset:2% 9%;background:radial-gradient(ellipse at 50% 40%,#3a8a5c,#1c5a3a)}' +
     '.ltable .seat{width:19%;white-space:normal;text-align:center;font-size:11px;padding:4px 5px}.ltable .seat small{font-size:10px;line-height:1.25}' +
     'canvas.ludo{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:80%;aspect-ratio:1;border-radius:8px;box-shadow:0 10px 28px rgba(0,0,0,.45);cursor:pointer;z-index:1}' +
@@ -2215,10 +2215,10 @@
   function bqH() {
     var v = S.view, opp = 1 - v.you;
     var h = '<div class="utable btable"><div class="felt"></div><canvas class="barr"></canvas>' +
-      '<div class="seat' + (v.turn === opp && !v.over ? ' on' : '') + ' stop" style="left:9%;top:18%"><b>' + esc(v.names[opp]) + '</b><small>' + (opp === 0 ? '🔴 vermelho' : '🟢 verde') + '<br>' + v.left[opp] + ' barreira' + (v.left[opp] === 1 ? '' : 's') + '</small></div>' +
-      '<div class="seat me' + (v.turn === v.you && !v.over ? ' on' : '') + '" style="left:9%;top:82%"><b>Você</b><small>' + (v.you === 0 ? '🔴 vermelho' : '🟢 verde') + '<br>' + v.left[v.you] + ' barreira' + (v.left[v.you] === 1 ? '' : 's') + '</small></div></div>';
+      '<div class="seat' + (v.turn === opp && !v.over ? ' on' : '') + ' stop" style="left:9%;top:18%"><b>' + esc(v.names[opp]) + '</b><small>' + (opp === 0 ? '🔴' : '🟢') + ' ' + v.left[opp] + ' 🧱</small></div>' +
+      '<div class="seat me' + (v.turn === v.you && !v.over ? ' on' : '') + '" style="left:9%;top:82%"><b>Você</b><small>' + (v.you === 0 ? '🔴' : '🟢') + ' ' + v.left[v.you] + ' 🧱</small></div></div>';
     h += '<div class="st">' + esc(v.log) + ' · ' + (v.over ? 'Fim de jogo' : v.my ? '<b>Sua vez!</b> Ande o peão ou coloque uma barreira' : 'Vez de ' + esc(v.names[v.turn])) + '</div>';
-    if (v.my && !v.over) h += '<p class="mut" style="margin:2px 0">Clique numa casa verde para andar. Passe o mouse entre as casas para ver a barreira (verde = pode) e clique para colocar.</p>';
+    if (v.my && !v.over) h += '<p class="mut" style="margin:2px 0">Clique numa casa marcada para andar. Passe o mouse entre as casas para ver a barreira (verde = pode) e clique para colocar.</p>';
     if (!v.over) h += '<button data-a="resign">Desistir</button>';
     if (v.over && !S.bqA) h += '<div class="ov late"><div class="card"><h2>' + (v.over.winner == null ? 'Empate' : esc(v.names[v.over.winner]) + ' venceu! 🏁') + '</h2><p class="mut">' +
       esc(v.over.why === 'desistiu' ? 'O adversário desistiu.' : v.over.why === 'chegou ao outro lado' ? 'Chegou primeiro ao outro lado do tabuleiro.' : 'Limite de jogadas.') + '</p>' + nextBtn('Jogar de novo') + '</div></div>';
@@ -4160,10 +4160,12 @@
     else if (S.screen === 'wait') h = '<div class="card"><p>' + esc(S.msg) + '</p></div>';
     else if (S.screen === 'lobby') h = lobbyH();
     else h = S.game === 'domino' ? domH() : S.game === 'damas' ? dmH() : S.game === 'xadrez' ? xH() : S.game === 'sinuca' ? qH() : S.game === 'ludo' ? lH() : S.game === 'barreira' ? bqH() : unoH();
-    if (S.screen === 'game' && !g.solo && !S.local && vv) h += autoBarH(vv);
+    if (S.screen === 'game' && !g.solo && !S.local && vv && !vv.over) h += autoBarH(vv);
     mainEl.innerHTML = h;
     autoSync(vv);
     if (S.game === 'pintar') pnMount();
+    if (S.screen === 'game' && S.game === 'barreira') bqDraw();
+    if (S.screen === 'game' && S.game === 'ludo') lDraw();
     if (S.screen === 'menu' && !g.solo) pubWatchStart(); else pubWatchStop();
     mainEl.scrollTop = sc;
     if (S.game === 'paciencia' && S.hint) solMarkHint();
