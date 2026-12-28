@@ -1,7 +1,7 @@
 /* Jogos entre amigos: Dominó, Damas, Xadrez, Uno (online, por código de sala) e Paciência (solo). */
 (function () {
   if (window.__dominoBR && window.__dominoBR.v >= 3) { window.__dominoBR.show(); return; }
-  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.27';
+  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.28';
   /* armazenamento: usa o do navegador; onde ele é bloqueado (ex.: aba about:blank), guarda na memória da aba */
   var MEM = window.__jogosMem = window.__jogosMem || {};
   function lsGet(k) { try { var v = localStorage.getItem(k); if (v != null) return v; } catch (e) {} return Object.prototype.hasOwnProperty.call(MEM, k) ? MEM[k] : null; }
@@ -13,12 +13,13 @@
     damas: { name: 'Damas', icon: '⛂', min: 2, max: 2, local: true, desc: '2 jogadores — online ou no mesmo computador' },
     xadrez: { name: 'Xadrez', icon: '♞', min: 2, max: 2, local: true, desc: '2 jogadores — online ou no mesmo computador' },
     sinuca: { name: 'Sinuca', icon: '🎱', min: 2, max: 2, local: true, desc: 'bola 8 com mira assistida — 2 jogadores online, no mesmo computador ou contra a máquina' },
+    barreira: { name: 'Barreiras', icon: '🧱', min: 2, max: 2, desc: '2 jogadores — leve seu peão ao outro lado e bloqueie o caminho do adversário' },
     ludo: { name: 'Ludo', icon: '🎲', min: 2, max: 4, desc: '2 a 4 jogadores — online ou contra a máquina' },
     uno: { name: 'Uno', icon: '🃏', min: 2, max: 6, desc: '2 a 6 jogadores online' },
     paciencia: { name: 'Paciência', icon: '♠', solo: true, desc: '1 jogador' },
     pintar: { name: 'Pintar', icon: '🎨', solo: true, desc: '1 jogador — pintura por números ou livre' }
   };
-  var ORDER = ['domino', 'damas', 'xadrez', 'sinuca', 'ludo', 'uno', 'paciencia', 'pintar'];
+  var ORDER = ['domino', 'damas', 'xadrez', 'sinuca', 'ludo', 'barreira', 'uno', 'paciencia', 'pintar'];
 
   var CSS = ':host{all:initial}*{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}' +
     '.wrap{position:absolute;inset:0;background:radial-gradient(circle at 50% 30%,#1f6b45,#0d3a25);color:#f3f1e8;display:flex;flex-direction:column;overflow:hidden;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.18)}' +
@@ -148,6 +149,7 @@
     '.pngal figure{margin:0;position:relative;background:#fff;padding:6px;border-radius:10px;box-shadow:0 2px 6px rgba(90,60,40,.18)}.pngal img{width:100%;border-radius:6px;display:block}.pngal figcaption{font-size:11px;color:#7a6658;margin-top:4px}.pngal figure button{position:absolute;top:2px;right:2px;padding:0 6px;font-size:11px}' +
     '.toast{position:absolute;left:50%;top:38%;z-index:45;background:rgba(20,20,24,.92);color:#fff;border:2px solid #e2453c;border-radius:14px;padding:12px 18px;font-size:16px;box-shadow:0 10px 30px rgba(0,0,0,.45);pointer-events:none;white-space:nowrap}' +
     '.sact.spass{background:#e2453c;color:#fff;animation-duration:3.5s}' +
+    '.btable{aspect-ratio:1.25}canvas.barr{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:96%;aspect-ratio:0.8254;z-index:1;cursor:pointer}.btable .seat{width:15%;white-space:normal;text-align:center}.btable .felt{inset:3% 6%}' +
     '.ltable{aspect-ratio:1.35}.lfelt{inset:2% 9%;background:radial-gradient(ellipse at 50% 40%,#3a8a5c,#1c5a3a)}' +
     '.ltable .seat{width:19%;white-space:normal;text-align:center;font-size:11px;padding:4px 5px}.ltable .seat small{font-size:10px;line-height:1.25}' +
     'canvas.ludo{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:80%;aspect-ratio:1;border-radius:8px;box-shadow:0 10px 28px rgba(0,0,0,.45);cursor:pointer;z-index:1}' +
@@ -397,6 +399,7 @@
       else if (f.k === 'uno') sfx('uno');
       else if (f.k === 'pass') swish(0, 0.08, 0.2, 2000, 1500);
     }
+    if (g === 'barreira') { bqStartFx(f, v); if (f.k === 'start') sfx('wood'); if (f.k === 'resign') overSound(v); if (v.over) rankRecord(v); S.anim = f; return; }
     if (g === 'ludo') { lStartFx(f, v); if (f.k === 'start') sfx('clatter'); if (f.k === 'resign') overSound(v); S.anim = f; return; }
     if (g === 'sinuca') {
       if (f.k === 'shot') {
@@ -1914,6 +1917,363 @@
   }
 
   /* =====================================================================
+     BARREIRAS (jogo de bloqueio 9x9) — cada um leva o peão ao outro lado;
+     na vez, anda o peão OU coloca uma barreira (sem fechar o caminho de ninguém)
+     ===================================================================== */
+  var BN = 9, BW = 8, BWALLS = 10;
+  var BCOL = ['#f2f2ee', '#3a3a44'], BRING = ['#c9c9c0', '#1c1c22'];
+  var BR = null;
+  /* paredes: h[x+y*8] bloqueia entre as linhas y e y+1 nas colunas x e x+1; v[x+y*8] entre as colunas x e x+1 nas linhas y e y+1 */
+  function bqBlocked(h, v, c, r, dc, dr) {
+    if (dr === 1) return r >= BN - 1 || (c < BW && h[c + r * BW]) || (c > 0 && h[c - 1 + r * BW]);
+    if (dr === -1) return r <= 0 || (c < BW && h[c + (r - 1) * BW]) || (c > 0 && h[c - 1 + (r - 1) * BW]);
+    if (dc === 1) return c >= BN - 1 || (r < BW && v[c + r * BW]) || (r > 0 && v[c + (r - 1) * BW]);
+    return c <= 0 || (r < BW && v[c - 1 + r * BW]) || (r > 0 && v[c - 1 + (r - 1) * BW]);
+  }
+  var BDIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+  function bqGoal(pl) { return pl === 0 ? 0 : BN - 1; }
+  /* menor número de passos até a linha de chegada (ignora o outro peão) */
+  function bqDist(h, v, pos, pl, path) {
+    var goal = bqGoal(pl), seen = new Int16Array(BN * BN).fill(-1), q = [pos[0] + pos[1] * BN], prev = path ? new Int16Array(BN * BN).fill(-1) : null;
+    seen[q[0]] = 0;
+    for (var qi = 0; qi < q.length; qi++) {
+      var cur = q[qi], c = cur % BN, r = (cur / BN) | 0;
+      if (r === goal) {
+        if (path) { for (var k = cur; k >= 0; k = prev[k]) path.unshift(k); }
+        return seen[cur];
+      }
+      for (var d = 0; d < 4; d++) {
+        var dc = BDIRS[d][0], dr = BDIRS[d][1];
+        if (bqBlocked(h, v, c, r, dc, dr)) continue;
+        var n = cur + dc + dr * BN; if (seen[n] >= 0) continue;
+        seen[n] = seen[cur] + 1; if (prev) prev[n] = cur; q.push(n);
+      }
+    }
+    return -1;
+  }
+  /* casas para onde o peão pode ir (com pulos) */
+  function bqMoves(h, v, P, pl) {
+    var me = P[pl], op = P[1 - pl], out = [];
+    BDIRS.forEach(function (dd) {
+      var dc = dd[0], dr = dd[1];
+      if (bqBlocked(h, v, me[0], me[1], dc, dr)) return;
+      var nc = me[0] + dc, nr = me[1] + dr;
+      if (nc !== op[0] || nr !== op[1]) { out.push([nc, nr]); return; }
+      if (!bqBlocked(h, v, nc, nr, dc, dr)) { out.push([nc + dc, nr + dr, 1]); return; }
+      /* barreira atrás do adversário: pulo na diagonal */
+      [[dr, dc], [-dr, -dc]].forEach(function (s) {
+        if (!bqBlocked(h, v, nc, nr, s[0], s[1])) out.push([nc + s[0], nr + s[1], 1]);
+      });
+    });
+    return out;
+  }
+  function bqWallFree(h, v, o, x, y) {
+    if (x < 0 || y < 0 || x >= BW || y >= BW) return false;
+    var i = x + y * BW;
+    if (h[i] || v[i]) return false;
+    if (o === 'h') return !(x > 0 && h[i - 1]) && !(x < BW - 1 && h[i + 1]);
+    return !(y > 0 && v[i - BW]) && !(y < BW - 1 && v[i + BW]);
+  }
+  function bqWallOk(h, v, P, o, x, y) {
+    if (!bqWallFree(h, v, o, x, y)) return false;
+    var i = x + y * BW, A = o === 'h' ? h : v; A[i] = 1;
+    var ok = bqDist(h, v, P[0], 0) >= 0 && bqDist(h, v, P[1], 1) >= 0;
+    A[i] = 0; return ok;
+  }
+  function bqNew() {
+    S.bqFirst = S.bqFirst == null ? 0 : 1 - S.bqFirst;
+    BR = { P: [[4, 8], [4, 0]], h: new Array(64).fill(0), v: new Array(64).fill(0), left: [BWALLS, BWALLS], turn: S.bqFirst, over: null, n: 0,
+      log: pnames()[S.bqFirst] + ' começa', last: null };
+    fx('start'); broadcast();
+  }
+  function bqAct(i, d) {
+    if (!BR) return;
+    var nm = pnames();
+    if (d.t === 'resign' && !BR.over) { BR.over = { winner: 1 - i, why: 'desistiu' }; BR.log = nm[i] + ' desistiu'; fx('resign'); broadcast(); return; }
+    if (BR.over || BR.turn !== i) return;
+    if (d.t === 'move') {
+      var mv = bqMoves(BR.h, BR.v, BR.P, i).filter(function (m) { return m[0] === d.c && m[1] === d.r; })[0];
+      if (!mv) return;
+      var from = BR.P[i].slice();
+      BR.P[i] = [d.c, d.r]; BR.n++;
+      BR.last = { k: 'move', who: i, from: from, to: [d.c, d.r] };
+      if (d.r === bqGoal(i)) { BR.over = { winner: i, why: 'chegou ao outro lado' }; BR.log = nm[i] + ' atravessou o tabuleiro!'; }
+      else { BR.log = nm[i] + (mv[2] ? ' pulou o adversário' : ' andou'); BR.turn = 1 - i; }
+      if (!BR.over && BR.n >= 400) { BR.over = { winner: null, why: 'limite de jogadas' }; BR.log = 'Empate por limite de jogadas'; }
+      fx('move', { who: i, from: from, to: [d.c, d.r], jump: !!mv[2] }); broadcast(); return;
+    }
+    if (d.t === 'wall') {
+      var o = d.o === 'v' ? 'v' : 'h', x = d.x | 0, y = d.y | 0;
+      if (BR.left[i] <= 0 || !bqWallOk(BR.h, BR.v, BR.P, o, x, y)) return;
+      (o === 'h' ? BR.h : BR.v)[x + y * BW] = i + 1; BR.left[i]--; BR.n++;
+      BR.last = { k: 'wall', who: i, o: o, x: x, y: y };
+      BR.log = nm[i] + ' colocou uma barreira (' + BR.left[i] + ' restante' + (BR.left[i] === 1 ? '' : 's') + ')';
+      BR.turn = 1 - i;
+      fx('wall', { who: i, o: o, x: x, y: y, left: BR.left[i] }); broadcast();
+    }
+  }
+  function bqView(i) {
+    return { t: 'state', game: 'barreira', you: i, my: !BR.over && BR.turn === i, names: pnames(), P: BR.P, h: BR.h, v: BR.v, left: BR.left, turn: BR.turn,
+      over: BR.over, log: BR.log, last: BR.last, fx: FX };
+  }
+
+  /* ---------- máquina ---------- */
+  function bqEval(h, v, P, left, pl) {
+    var me = bqDist(h, v, P[pl], pl), op = bqDist(h, v, P[1 - pl], 1 - pl);
+    if (me === 0) return 1000; if (op === 0) return -1000;
+    return (op - me) * 10 + (left[pl] - left[1 - pl]) * 1.5;
+  }
+  /* barreiras que tocam o caminho mais curto de alguém (para não testar as 128) */
+  function bqWallCands(h, v, P, target) {
+    var path = []; bqDist(h, v, P[target], target, path);
+    var set = {}, out = [];
+    for (var k = 0; k + 1 < path.length; k++) {
+      var a = path[k], b = path[k + 1], ac = a % BN, ar = (a / BN) | 0, bc = b % BN, br = (b / BN) | 0;
+      var cand = ac === bc ? [['h', ac, Math.min(ar, br)], ['h', ac - 1, Math.min(ar, br)]] : [['v', Math.min(ac, bc), ar], ['v', Math.min(ac, bc), ar - 1]];
+      cand.forEach(function (w) { var key = w.join(); if (!set[key] && bqWallOk(h, v, P, w[0], w[1], w[2])) { set[key] = 1; out.push(w); } });
+    }
+    return out;
+  }
+  function bqApply(st, pl, m) {
+    var n = { h: st.h.slice(), v: st.v.slice(), P: [st.P[0].slice(), st.P[1].slice()], left: st.left.slice() };
+    if (m[0] === 'm') n.P[pl] = [m[1], m[2]]; else { (m[0] === 'h' ? n.h : n.v)[m[1] + m[2] * BW] = 1; n.left[pl]--; }
+    return n;
+  }
+  function bqOptions(st, pl) {
+    var opts = bqMoves(st.h, st.v, st.P, pl).map(function (m) { return ['m', m[0], m[1]]; });
+    if (st.left[pl] > 0) opts = opts.concat(bqWallCands(st.h, st.v, st.P, 1 - pl));
+    return opts;
+  }
+  function botBarreira(t, Lv) {
+    var st = { h: BR.h, v: BR.v, P: BR.P, left: BR.left };
+    var moves = bqMoves(st.h, st.v, st.P, t), path = [];
+    bqDist(st.h, st.v, st.P[t], t, path);
+    var stepTo = function () { /* casa do caminho mais curto (ou o melhor pulo) */
+      return pickBest(moves, function (m) { var n = bqApply(st, t, ['m', m[0], m[1]]); return -bqDist(n.h, n.v, n.P[t], t); }, 0.3);
+    };
+    var toAct = function (m) { return m[0] === 'm' ? { t: 'move', c: m[1], r: m[2] } : { t: 'wall', o: m[0], x: m[1], y: m[2] }; };
+    if (Lv === 'facil') {
+      var opD = bqDist(st.h, st.v, st.P[1 - t], 1 - t);
+      if (st.left[t] > 0 && (Math.random() < 0.22 || opD <= 1)) {
+        var wc = bqWallCands(st.h, st.v, st.P, 1 - t); if (wc.length) return toAct(wc[Math.floor(Math.random() * wc.length)]);
+      }
+      var s0 = stepTo(); return s0 ? { t: 'move', c: s0[0], r: s0[1] } : null;
+    }
+    var opts = bqOptions(st, t);
+    var best = pickBest(opts, function (m) {
+      var n = bqApply(st, t, m), sc = bqEval(n.h, n.v, n.P, n.left, t);
+      if (Lv === 'dificil' && sc < 900) {
+        /* resposta do adversário: o pior caso para mim */
+        var worst = Infinity;
+        bqOptions(n, 1 - t).forEach(function (r) { var n2 = bqApply(n, 1 - t, r), s2 = bqEval(n2.h, n2.v, n2.P, n2.left, t); if (s2 < worst) worst = s2; });
+        sc = sc * 0.35 + worst * 0.65;
+      }
+      if (m[0] === 'm') sc += 0.8; /* em empate, prefere andar e guardar barreiras */
+      return sc;
+    }, Lv === 'medio' ? 2.5 : 0.4);
+    return best ? toAct(best) : null;
+  }
+  function bqBotDelay() {
+    var f = FX || {};
+    return f.k === 'wall' ? 1700 : f.k === 'move' ? 1300 : 1100;
+  }
+
+  /* ---------- desenho ---------- */
+  var BU = 1, BG = 0.24, BM = 0.45, BTR = 1.25; /* casa, ranhura, margem, bandeja */
+  function bqSize() { return BN * BU + (BN - 1) * BG + 2 * BM; }
+  function bqCellXY(c, r) { return [BM + c * (BU + BG) + BU / 2, BTR + BM + r * (BU + BG) + BU / 2]; }
+  /* linha de grade (entre casas) k -> coordenada */
+  function bqGrid(k) { return BM + k * (BU + BG) - BG; }
+  function bqWallRect(o, x, y) {
+    var len = 2 * BU + BG;
+    if (o === 'h') return { x: BM + x * (BU + BG), y: BTR + bqGrid(y + 1), w: len, hh: BG, cx: BM + x * (BU + BG) + len / 2, cy: BTR + bqGrid(y + 1) + BG / 2 };
+    return { x: bqGrid(x + 1), y: BTR + BM + y * (BU + BG), w: BG, hh: len, cx: bqGrid(x + 1) + BG / 2, cy: BTR + BM + y * (BU + BG) + len / 2 };
+  }
+  function bqFlip(v) { return v.you === 1; }
+  /* coordenadas da tela (unidades) para o tabuleiro sem rotação */
+  function bqUn(v, x, y) { if (!bqFlip(v)) return [x, y]; var S2 = bqSize(); return [S2 - x, S2 + 2 * BTR - y]; }
+  function bqTrayPt(v, who, k) {
+    /* bandeja: a minha fica embaixo, a do adversário em cima (na tela) */
+    var S2 = bqSize(), mine = who === v.you, step = (S2 - 2 * BM) / BWALLS;
+    var x = BM + step * (k + 0.5), y = mine ? BTR + S2 + BTR / 2 : BTR / 2;
+    return bqUn(v, x, y); /* devolve no sistema sem rotação (desenho aplica a rotação) */
+  }
+  function bqDraw() {
+    var cv = mainEl.querySelector('canvas.barr'); if (!cv || !S.view || S.view.game !== 'barreira') return;
+    var v = S.view, dpr = window.devicePixelRatio || 1, rw = cv.clientWidth; if (!rw) return;
+    var S2 = bqSize(), TH = S2 + 2 * BTR, w = Math.round(rw * dpr), hh = Math.round(w * TH / S2);
+    if (cv.width !== w || cv.height !== hh) { cv.width = w; cv.height = hh; }
+    /* bandejas: um fundo escuro discreto */
+    var ctx = cv.getContext('2d'), sc = w / S2, now = performance.now(), A = S.bqA;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, w, hh);
+    ctx.setTransform(sc, 0, 0, sc, 0, 0);
+    if (bqFlip(v)) { ctx.translate(S2, TH); ctx.rotate(Math.PI); }
+    /* tabuleiro de madeira */
+    ctx.fillStyle = 'rgba(0,0,0,.4)'; qRR(ctx, 0.08, BTR + 0.14, S2, S2, 0.35); ctx.fill();
+    ctx.fillStyle = '#2b2a29'; qRR(ctx, 0, BTR, S2, S2, 0.35); ctx.fill();
+    var moves = v.my && !A && !v.over ? bqMoves(v.h, v.v, v.P, v.you) : [];
+    for (var r = 0; r < BN; r++) for (var c = 0; c < BN; c++) {
+      var p = bqCellXY(c, r);
+      /* casa de saída de cada um fica com a cor do jogador */
+      ctx.fillStyle = r === BN - 1 ? '#5a3434' : r === 0 ? '#3b4a32' : '#1f1e1d'; qRR(ctx, p[0] - BU / 2, p[1] - BU / 2, BU, BU, 0.1); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.035)'; qRR(ctx, p[0] - BU / 2, p[1] - BU / 2, BU, 0.12, 0.05); ctx.fill();
+    }
+    /* destinos possíveis */
+    moves.forEach(function (m) {
+      var p = bqCellXY(m[0], m[1]), pul = 0.18 + 0.05 * Math.sin(now / 180);
+      var mc = v.you === 0 ? '228,72,72' : '84,196,88';
+      ctx.fillStyle = 'rgba(' + mc + ',.18)'; qRR(ctx, p[0] - BU / 2, p[1] - BU / 2, BU, BU, 0.1); ctx.fill();
+      ctx.fillStyle = 'rgba(' + mc + ',.8)'; ctx.beginPath(); ctx.arc(p[0], p[1], pul, 0, 7); ctx.fill();
+    });
+    /* bandejas com as barreiras que sobram */
+    [0, 1].forEach(function (who) {
+      var n = v.left[who] + (A && A.k === 'wall' && A.who === who ? 1 : 0);
+      for (var k = 0; k < n; k++) { if (A && A.k === 'wall' && A.who === who && k === n - 1) continue; var tp = bqTrayPt(v, who, k); bqWallShape(ctx, tp[0] - BG / 2, tp[1] - 0.45, BG, 0.9, who); }
+    });
+    /* barreiras no tabuleiro */
+    for (var i = 0; i < 64; i++) {
+      var x = i % BW, y = (i / BW) | 0;
+      ['h', 'v'].forEach(function (o) {
+        if (!(o === 'h' ? v.h : v.v)[i]) return;
+        if (A && A.k === 'wall' && A.o === o && A.x === x && A.y === y) return;
+        var R0 = bqWallRect(o, x, y);
+        bqWallShape(ctx, R0.x, R0.y, R0.w, R0.hh, (o === 'h' ? v.h : v.v)[i] - 1);
+      });
+    }
+    /* barreira fantasma sob o mouse */
+    var Gh = S.bqGhost;
+    if (Gh && v.my && !A && !v.over) {
+      var RG = bqWallRect(Gh.o, Gh.x, Gh.y);
+      ctx.globalAlpha = 0.55; ctx.fillStyle = Gh.ok ? '#3aa45a' : '#d84b3e'; qRR(ctx, RG.x, RG.y, RG.w, RG.hh, 0.06); ctx.fill(); ctx.globalAlpha = 1;
+    }
+    /* peões */
+    [0, 1].forEach(function (pl) {
+      var pos = bqCellXY(v.P[pl][0], v.P[pl][1]), lift = 0;
+      if (A && A.k === 'move' && A.who === pl) {
+        var t = Math.min(1, (now - A.t0) / A.dur), e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        var a0 = bqCellXY(A.from[0], A.from[1]), a1 = bqCellXY(A.to[0], A.to[1]);
+        pos = [a0[0] + (a1[0] - a0[0]) * e, a0[1] + (a1[1] - a0[1]) * e]; lift = Math.sin(t * Math.PI) * (A.jump ? 0.9 : 0.45);
+      }
+      bqPawn(ctx, pos[0], pos[1], pl, lift, bqFlip(v), v.turn === pl && !v.over && !A);
+    });
+    /* barreira voando da bandeja */
+    if (A && A.k === 'wall') {
+      var t2 = Math.min(1, (now - A.t0) / A.dur), e2 = 1 - Math.pow(1 - t2, 3);
+      var tp2 = bqTrayPt(v, A.who, v.left[A.who]), RW = bqWallRect(A.o, A.x, A.y);
+      var cx = tp2[0] + (RW.cx - tp2[0]) * e2, cy = tp2[1] + (RW.cy - tp2[1]) * e2 - Math.sin(t2 * Math.PI) * 1.2;
+      var wq = BG + (RW.w - BG) * e2, hq = 0.9 + (RW.hh - 0.9) * e2;
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.sin(t2 * Math.PI) * 0.25);
+      ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 0.0; ctx.fillStyle = 'rgba(0,0,0,.25)';
+      qRR(ctx, -wq / 2 + 0.1, -hq / 2 + 0.15 + Math.sin(t2 * Math.PI) * 0.6, wq, hq, 0.06); ctx.fill();
+      bqWallShape(ctx, -wq / 2, -hq / 2, wq, hq, A.who);
+      ctx.restore();
+      if (t2 >= 1) { S.bqA = null; knock(0, 700, 0.06, 0.7, 3, 120); knock(0.05, 1300, 0.03, 0.3, 4, 300); render(); var v2 = S.view; if (v2 && v2.my && !v2.local) sfx('ping', 0.1); }
+    } else if (A && A.k === 'move' && now - A.t0 >= A.dur) {
+      S.bqA = null; knock(0, 1100, 0.05, 0.5, 3, 260); render();
+      var v3 = S.view; if (v3 && v3.over) overSound(v3); else if (v3 && v3.my && !v3.local) sfx('ping', 0.1);
+    }
+  }
+  function bqWallShape(ctx, x, y, w, h, who) {
+    var g = ctx.createLinearGradient(x, y, x + w, y + h);
+    if (who === 1) { g.addColorStop(0, '#6fd36a'); g.addColorStop(1, '#2f9a3a'); } else { g.addColorStop(0, '#f2655f'); g.addColorStop(1, '#b8302c'); }
+    ctx.fillStyle = g; qRR(ctx, x, y, w, h, Math.min(w, h) * 0.45); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.25)'; qRR(ctx, x + Math.min(w, h) * 0.2, y + Math.min(w, h) * 0.15, Math.max(0.01, w - Math.min(w, h) * 0.4), Math.max(0.01, h - Math.min(w, h) * 0.4) * (w > h ? 0.3 : 1), Math.min(w, h) * 0.2); ctx.fill();
+  }
+  function bqPawn(ctx, x, y, pl, lift, flip, turn) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,' + (0.35 - lift * 0.15) + ')'; ctx.beginPath(); ctx.ellipse(x + 0.04, y + 0.1, 0.36 - lift * 0.08, 0.16, 0, 0, 7); ctx.fill();
+    y += flip ? lift : -lift;
+    var gr = ctx.createRadialGradient(x - 0.12, y - 0.14, 0.03, x, y, 0.4);
+    if (pl === 0) { gr.addColorStop(0, '#ffc2bd'); gr.addColorStop(0.35, '#f05a52'); gr.addColorStop(1, '#a3221d'); }
+    else { gr.addColorStop(0, '#c9f7b8'); gr.addColorStop(0.35, '#5cc84f'); gr.addColorStop(1, '#22781f'); }
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, 0.34, 0, 7); ctx.fill();
+    if (turn) { ctx.strokeStyle = 'rgba(242,193,78,' + (0.6 + 0.3 * Math.sin(performance.now() / 200)) + ')'; ctx.lineWidth = 0.07; ctx.beginPath(); ctx.arc(x, y, 0.44, 0, 7); ctx.stroke(); }
+    ctx.restore();
+  }
+  function bqScreen(v, ux, uy) {
+    var cv = mainEl.querySelector('canvas.barr'); if (!cv) return null;
+    var rc = cv.getBoundingClientRect(), sc = rc.width / bqSize(), q = bqUn(v, ux, uy);
+    return [rc.left + q[0] * sc, rc.top + q[1] * sc];
+  }
+  if (window.__jogosTest) {
+    window.__bqCell = function (c, r) { var p = bqCellXY(c, r); return bqScreen(S.view, p[0], p[1]); };
+    window.__bqWall = function (o, x, y) { var R0 = bqWallRect(o, x, y); return bqScreen(S.view, R0.cx, R0.cy); };
+    window.__bqView = function () { return S.view; };
+  }
+  function bqFrame() {
+    requestAnimationFrame(bqFrame);
+    if (S.game !== 'barreira' || S.screen !== 'game' || !S.view || S.view.game !== 'barreira') return;
+    bqDraw();
+  }
+  requestAnimationFrame(bqFrame);
+  function bqStartFx(f, v) {
+    var x = f.x || {};
+    if (f.k === 'start') { S.bqA = null; S.bqGhost = null; S.bqOwn = {}; return; }
+    if (f.k === 'move') { S.bqA = { k: 'move', who: x.who, from: x.from, to: x.to, jump: x.jump, t0: performance.now(), dur: x.jump ? 620 : 460 }; swish(0, 0.12, 0.12, 900, 1600); }
+    if (f.k === 'wall') { S.bqA = { k: 'wall', who: x.who, o: x.o, x: x.x, y: x.y, t0: performance.now(), dur: 700 }; swish(0, 0.35, 0.18, 600, 1400); }
+  }
+  function bqH() {
+    var v = S.view, opp = 1 - v.you;
+    var h = '<div class="utable btable"><div class="felt"></div><canvas class="barr"></canvas>' +
+      '<div class="seat' + (v.turn === opp && !v.over ? ' on' : '') + ' stop" style="left:9%;top:18%"><b>' + esc(v.names[opp]) + '</b><small>' + (opp === 0 ? '🔴 vermelho' : '🟢 verde') + '<br>' + v.left[opp] + ' barreira' + (v.left[opp] === 1 ? '' : 's') + '</small></div>' +
+      '<div class="seat me' + (v.turn === v.you && !v.over ? ' on' : '') + '" style="left:9%;top:82%"><b>Você</b><small>' + (v.you === 0 ? '🔴 vermelho' : '🟢 verde') + '<br>' + v.left[v.you] + ' barreira' + (v.left[v.you] === 1 ? '' : 's') + '</small></div></div>';
+    h += '<div class="st">' + esc(v.log) + ' · ' + (v.over ? 'Fim de jogo' : v.my ? '<b>Sua vez!</b> Ande o peão ou coloque uma barreira' : 'Vez de ' + esc(v.names[v.turn])) + '</div>';
+    if (v.my && !v.over) h += '<p class="mut" style="margin:2px 0">Clique numa casa verde para andar. Passe o mouse entre as casas para ver a barreira (verde = pode) e clique para colocar.</p>';
+    if (!v.over) h += '<button data-a="resign">Desistir</button>';
+    if (v.over && !S.bqA) h += '<div class="ov late"><div class="card"><h2>' + (v.over.winner == null ? 'Empate' : esc(v.names[v.over.winner]) + ' venceu! 🏁') + '</h2><p class="mut">' +
+      esc(v.over.why === 'desistiu' ? 'O adversário desistiu.' : v.over.why === 'chegou ao outro lado' ? 'Chegou primeiro ao outro lado do tabuleiro.' : 'Limite de jogadas.') + '</p>' + nextBtn('Jogar de novo') + '</div></div>';
+    return h;
+  }
+  /* mouse: barreira fantasma e cliques */
+  function bqHit(e) {
+    var cv = mainEl.querySelector('canvas.barr'); if (!cv) return null;
+    var rc = cv.getBoundingClientRect(), S2 = bqSize(), sc = rc.width / S2, v = S.view;
+    var q = bqUn(v, (e.clientX - rc.left) / sc, (e.clientY - rc.top) / sc), x = q[0] - BM, y = q[1] - BTR - BM, pitch = BU + BG;
+    /* casa */
+    var c = Math.floor(x / pitch), r = Math.floor(y / pitch);
+    var fx2 = x - c * pitch, fy2 = y - r * pitch; /* posição dentro da casa (0..BU) */
+    /* interseção mais próxima (linhas 1..8) */
+    var ix = Math.round((x + BG / 2) / pitch), iy = Math.round((y + BG / 2) / pitch);
+    var gx = ix * pitch - BG / 2, gy = iy * pitch - BG / 2, dx = Math.abs(x - gx), dy = Math.abs(y - gy);
+    var near = Math.min(dx, dy) < BG / 2 + 0.16;
+    if (near && ix >= 1 && ix <= 8 && iy >= 1 && iy <= 8) {
+      /* longe da interseção na direção da ranhura -> orientação */
+      var o = dy < dx ? 'h' : 'v', wx, wy;
+      if (o === 'h') { wy = iy - 1; wx = Math.max(0, Math.min(7, Math.round((x - pitch + BG / 2) / pitch))); }
+      else { wx = ix - 1; wy = Math.max(0, Math.min(7, Math.round((y - pitch + BG / 2) / pitch))); }
+      return { wall: { o: o, x: wx, y: wy } };
+    }
+    if (c >= 0 && c < BN && r >= 0 && r < BN && fx2 <= BU + 0.05 && fy2 <= BU + 0.05) return { cell: [c, r] };
+    return null;
+  }
+  mainEl.addEventListener('pointermove', function (e) {
+    if (S.game !== 'barreira' || !S.view || S.view.game !== 'barreira' || e.pointerType === 'touch') return;
+    var v = S.view; if (!v.my || v.over || !v.left[v.you]) { S.bqGhost = null; return; }
+    var hcv = e.target.closest && e.target.closest('canvas.barr'); if (!hcv) { S.bqGhost = null; return; }
+    var hit = bqHit(e);
+    S.bqGhost = hit && hit.wall ? { o: hit.wall.o, x: hit.wall.x, y: hit.wall.y, ok: bqWallOk(v.h.slice(), v.v.slice(), v.P, hit.wall.o, hit.wall.x, hit.wall.y) } : null;
+    hcv.style.cursor = S.bqGhost ? (S.bqGhost.ok ? 'copy' : 'not-allowed') : 'pointer';
+  });
+  mainEl.addEventListener('pointerleave', function () { S.bqGhost = null; });
+  mainEl.addEventListener('click', function (e) {
+    if (S.game !== 'barreira' || !S.view || S.view.game !== 'barreira' || S.bqA) return;
+    var cv = e.target.closest && e.target.closest('canvas.barr'); if (!cv) return;
+    var v = S.view; if (!v.my || v.over) return;
+    var hit = bqHit(e); if (!hit) return;
+    if (hit.wall) {
+      if (!v.left[v.you]) { toast('Você não tem mais barreiras', 0, 1500); sfx('nope'); return; }
+      var w = hit.wall, ok = bqWallOk(v.h.slice(), v.v.slice(), v.P, w.o, w.x, w.y);
+      if (!ok) { sfx('nope'); toast(bqWallFree(v.h, v.v, w.o, w.x, w.y) ? 'Essa barreira fecharia o caminho de alguém' : 'Não cabe barreira aí', 0, 1600); return; }
+      if (e.pointerType === 'touch' || (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents)) {
+        var G0 = S.bqGhost; if (!G0 || G0.o !== w.o || G0.x !== w.x || G0.y !== w.y) { S.bqGhost = { o: w.o, x: w.x, y: w.y, ok: true }; return; }
+      }
+      S.bqGhost = null; send({ t: 'wall', o: w.o, x: w.x, y: w.y }); return;
+    }
+    var mv = bqMoves(v.h, v.v, v.P, v.you).filter(function (m) { return m[0] === hit.cell[0] && m[1] === hit.cell[1]; })[0];
+    if (mv) send({ t: 'move', c: mv[0], r: mv[1] }); else if (hit.cell[0] !== v.P[v.you][0] || hit.cell[1] !== v.P[v.you][1]) sfx('nope');
+  });
+
+  /* =====================================================================
      UNO
      ===================================================================== */
   var UCOL = ['r', 'y', 'g', 'b'], UCN = { r: 'vermelho', y: 'amarelo', g: 'verde', b: 'azul' };
@@ -2221,6 +2581,7 @@
     if (S.game === 'uno') return U.over ? null : U.turn;
     if (S.game === 'sinuca') return Q.over ? null : Q.turn;
     if (S.game === 'ludo') return L.over ? null : L.turn;
+    if (S.game === 'barreira') return BR.over ? null : BR.turn;
     return null;
   }
   function botSchedule() {
@@ -2237,7 +2598,7 @@
     }
     var t = curTurn();
     idleSchedule();
-    if (t != null && isBotNow(t)) S.botT = setTimeout(botTick, (S.game === 'ludo' ? lBotDelay() : S.game === 'sinuca' ? Q.steps / 120 * 1000 + 1300 : S.game === 'uno' ? 1700 + (FX && FX.x && FX.x.pairs ? 2600 : 0) : S.game === 'xadrez' || S.game === 'damas' ? 1000 : S.game === 'domino' ? 1700 + (FX && FX.x && FX.x.passed ? FX.x.passed.length * 1300 : 0) : 700) + Math.random() * 500);
+    if (t != null && isBotNow(t)) S.botT = setTimeout(botTick, (S.game === 'ludo' ? lBotDelay() : S.game === 'barreira' ? bqBotDelay() : S.game === 'sinuca' ? Q.steps / 120 * 1000 + 1300 : S.game === 'uno' ? 1700 + (FX && FX.x && FX.x.pairs ? 2600 : 0) : S.game === 'xadrez' || S.game === 'damas' ? 1000 : S.game === 'domino' ? 1700 + (FX && FX.x && FX.x.passed ? FX.x.passed.length * 1300 : 0) : 700) + Math.random() * 500);
   }
   function botTick() {
     S.botT = null;
@@ -2250,6 +2611,7 @@
       else if (S.game === 'uno') a = botUno(t, L);
       else if (S.game === 'sinuca') a = botSinuca(t, L);
       else if (S.game === 'ludo') a = botLudo(t, L);
+      else if (S.game === 'barreira') a = botBarreira(t, L);
     } catch (e) { a = null; }
     if (a) { S.autoActing = true; try { act(t, a); } finally { S.autoActing = false; } }
   }
@@ -3281,7 +3643,7 @@
     return ka <= kb ? { k: g + '|' + ka + '|' + kb, a: a, b: b, swap: false } : { k: g + '|' + kb + '|' + ka, a: b, b: a, swap: true };
   }
   function rankRecord(v) {
-    if (!v.over || (v.game !== 'xadrez' && v.game !== 'damas' && v.game !== 'sinuca')) return;
+    if (!v.over || (v.game !== 'xadrez' && v.game !== 'damas' && v.game !== 'sinuca' && v.game !== 'barreira')) return;
     var a = rkName(v, 0), b = rkName(v, 1);
     if (a.toLowerCase() === b.toLowerCase()) return;
     var p = rkPair(v.game, a, b), r = rankLoad(), e = r[p.k] || { g: v.game, a: p.a, b: p.b, wa: 0, wb: 0, d: 0, h: [] }, res;
@@ -3342,7 +3704,7 @@
   /* =====================================================================
      SALA / REDE (genérico)
      ===================================================================== */
-  function inGame() { return !!({ domino: G, damas: D, uno: U, xadrez: X, sinuca: Q, ludo: L })[S.game]; }
+  function inGame() { return !!({ domino: G, damas: D, uno: U, xadrez: X, sinuca: Q, ludo: L, barreira: BR })[S.game]; }
   function localTurn() { return S.game === 'xadrez' ? xTurnIdx() : S.game === 'sinuca' ? Q.turn : dmTurnIdx(); }
   /* ---------- piloto automático: o bot joga por quem ficou 60 s parado ---------- */
   var IDLE_MS = window.__jogosIdle || 60000;
@@ -3383,6 +3745,7 @@
     else if (S.game === 'xadrez') xAct(i, d);
     else if (S.game === 'sinuca') qAct(i, d);
     else if (S.game === 'ludo') lAct(i, d);
+    else if (S.game === 'barreira') bqAct(i, d);
   }
   function viewFor(i) {
     var v = viewFor0(i), p = S.players[i] || {};
@@ -3391,15 +3754,16 @@
     v.afks = S.players.map(function (q) { return !!q.afk; });
     return v;
   }
-  function viewFor0(i) { return S.game === 'domino' ? domView(i) : S.game === 'damas' ? dmView(i) : S.game === 'xadrez' ? xView(i) : S.game === 'sinuca' ? qView(i) : S.game === 'ludo' ? lView(i) : unoView(i); }
+  function viewFor0(i) { return S.game === 'domino' ? domView(i) : S.game === 'damas' ? dmView(i) : S.game === 'xadrez' ? xView(i) : S.game === 'sinuca' ? qView(i) : S.game === 'ludo' ? lView(i) : S.game === 'barreira' ? bqView(i) : unoView(i); }
   function startGame(fresh) {
-    if (fresh) { G = null; D = null; U = null; X = null; Q = null; L = null; }
+    if (fresh) { G = null; D = null; U = null; X = null; Q = null; L = null; BR = null; }
     if (S.game === 'domino') domNew(fresh);
     else if (S.game === 'damas') dmNew();
     else if (S.game === 'uno') unoNew(fresh);
     else if (S.game === 'xadrez') xNew();
     else if (S.game === 'sinuca') qNew();
     else if (S.game === 'ludo') lNew();
+    else if (S.game === 'barreira') bqNew();
   }
   function broadcast() {
     S.players.forEach(function (p, i) {
@@ -3644,7 +4008,7 @@
     var i = idxOf(c); if (i < 0 || !S.room) return;
     var name = S.players[i].name;
     S.players.splice(i, 1);
-    if (inGame()) { G = null; D = null; U = null; X = null; Q = null; L = null; S.err = name + ' saiu. A partida foi encerrada.'; }
+    if (inGame()) { G = null; D = null; U = null; X = null; Q = null; L = null; BR = null; S.err = name + ' saiu. A partida foi encerrada.'; }
     broadcastLobby();
   }
   function joinRoom(code) {
@@ -3724,7 +4088,7 @@
     S.pubRoom = false;
     S.tok = (S.tok || 0) + 1; S.room = false;
     (S.players || []).forEach(function (pl) { if (pl.conn instanceof RelayConn) try { pl.conn.close(); } catch (e) {} });
-    var p = S.peer; S.peer = null; S.conn = null; G = null; D = null; U = null; X = null; Q = null; L = null; S.qAnim = null; S.lMove = null; S.lDie = null; S.lDieRest = null; S.view = null; S.players = []; S.names = [];
+    var p = S.peer; S.peer = null; S.conn = null; G = null; D = null; U = null; X = null; Q = null; L = null; BR = null; S.bqA = null; S.qAnim = null; S.lMove = null; S.lDie = null; S.lDieRest = null; S.view = null; S.players = []; S.names = [];
     S.code = ''; S.sel = null; S.dsel = null; S.uwild = null; S.local = false; S.isHost = false; S.offline = false; S.room = false; S.joined = false;
     clearTimeout(S.botT); S.botT = null; clearTimeout(S.idleT); S.idleT = null; S.idleWho = null; S.lastFx = 0; S.anim = null; clearInterval(S.hbT);
     if (S.relayEnd) { try { S.relayEnd(); } catch (e) {} S.relayEnd = null; }
@@ -3795,7 +4159,7 @@
     else if (S.screen === 'localnames') h = localNamesH();
     else if (S.screen === 'wait') h = '<div class="card"><p>' + esc(S.msg) + '</p></div>';
     else if (S.screen === 'lobby') h = lobbyH();
-    else h = S.game === 'domino' ? domH() : S.game === 'damas' ? dmH() : S.game === 'xadrez' ? xH() : S.game === 'sinuca' ? qH() : S.game === 'ludo' ? lH() : unoH();
+    else h = S.game === 'domino' ? domH() : S.game === 'damas' ? dmH() : S.game === 'xadrez' ? xH() : S.game === 'sinuca' ? qH() : S.game === 'ludo' ? lH() : S.game === 'barreira' ? bqH() : unoH();
     if (S.screen === 'game' && !g.solo && !S.local && vv) h += autoBarH(vv);
     mainEl.innerHTML = h;
     autoSync(vv);

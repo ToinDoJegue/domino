@@ -9,6 +9,7 @@ Bookmarklet que abre uma janela flutuante (mover, redimensionar, minimizar) com 
 | Xadrez | 2 | online ou no mesmo computador |
 | Sinuca (bola 8, mira assistida) | 2 | online, no mesmo computador ou contra a máquina |
 | Ludo (mesa redonda, dado arremessado) | 2 a 4 | online ou contra a máquina |
+| Barreiras (bloqueio 9×9) | 2 | online ou contra a máquina |
 | Pintar (por números ou livre) | 1 | solo |
 | Uno | 2 a 6 | online, código de sala |
 | Paciência (Klondike) | 1 | sozinho, com desfazer |
