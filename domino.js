@@ -1,7 +1,7 @@
 /* Jogos entre amigos: Dominó, Damas, Xadrez, Uno (online, por código de sala) e Paciência (solo). */
 (function () {
   if (window.__dominoBR && window.__dominoBR.v >= 3) { window.__dominoBR.show(); return; }
-  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.28i';
+  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.28j';
   /* armazenamento: usa o do navegador; onde ele é bloqueado (ex.: aba about:blank), guarda na memória da aba */
   var MEM = window.__jogosMem = window.__jogosMem || {};
   function lsGet(k) { try { var v = localStorage.getItem(k); if (v != null) return v; } catch (e) {} return Object.prototype.hasOwnProperty.call(MEM, k) ? MEM[k] : null; }
@@ -18,6 +18,7 @@
     poker: { name: 'Poker', icon: '🃏', min: 2, max: 8, desc: "Texas Hold'em — 2 a 8 jogadores, online ou contra a máquina" },
     stop: { name: 'Stop', icon: '✋', min: 2, max: 8, nobot: true, desc: 'Adedonha — 2 a 8 jogadores online' },
     desenho: { name: 'Desenha e Adivinha', icon: '✏️', min: 2, max: 8, nobot: true, desc: '2 a 8 jogadores online — um desenha, os outros adivinham' },
+    bomba: { name: 'Bombardeio', icon: '🧨', min: 2, max: 4, rt: true, desc: '2 a 4 jogadores em tempo real — exploda os adversários' },
     ludo: { name: 'Ludo', icon: '🎲', min: 2, max: 4, desc: '2 a 4 jogadores — online ou contra a máquina' },
     uno: { name: 'Uno', icon: '🃏', min: 2, max: 6, desc: '2 a 6 jogadores online' },
     paciencia: { name: 'Paciência', icon: '♠', solo: true, desc: '1 jogador' },
@@ -25,7 +26,7 @@
     mina: { name: 'Campo Minado', icon: '💣', solo: true, desc: '1 jogador — 3 níveis' },
     pintar: { name: 'Pintar', icon: '🎨', solo: true, desc: '1 jogador — pintura por números ou livre' }
   };
-  var ORDER = ['domino', 'damas', 'xadrez', 'sinuca', 'ludo', 'barreira', 'naval', 'poker', 'uno', 'stop', 'desenho', 'paciencia', 'sudoku', 'mina', 'pintar'];
+  var ORDER = ['domino', 'damas', 'xadrez', 'sinuca', 'ludo', 'barreira', 'naval', 'bomba', 'poker', 'uno', 'stop', 'desenho', 'paciencia', 'sudoku', 'mina', 'pintar'];
 
   var CSS = ':host{all:initial}*{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}' +
     '.wrap{position:absolute;inset:0;background:radial-gradient(circle at 50% 30%,#1f6b45,#0d3a25);color:#f3f1e8;display:flex;flex-direction:column;overflow:hidden;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.18)}' +
@@ -227,6 +228,11 @@
     '.dwguess{display:flex;gap:4px;margin-top:8px}.dwguess input{flex:1;min-width:0;margin:0}' +
     '.dwtl{display:inline-flex;flex-direction:column;align-items:center;padding:3px 9px;font-size:17px;line-height:1.1}.dwtl small{font-size:10px;opacity:.75}.dwfill{margin:0 4px}' +
     '.dwtools{display:flex;gap:5px;flex-wrap:wrap;justify-content:center;align-items:center}.dwsw{width:28px;height:28px;border-radius:50%!important;padding:0;border:3px solid rgba(255,255,255,.6)!important}.dwsw.on{border-color:#f2c14e!important;transform:scale(1.2)}.dwsz{width:34px;height:34px;padding:0;display:inline-flex;align-items:center;justify-content:center}.dwsz i{display:block;background:#fff;border-radius:50%}.dwtools button.on{background:#f2c14e;color:#3a2a00}' +
+    '.bmz{width:100%;max-width:820px;display:flex;flex-direction:column;align-items:center;gap:8px}.bmtop{display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;width:100%;align-items:center}' +
+    '.bmhud{background:rgba(0,0,0,.3);padding:5px 12px;border-radius:10px;font-size:14px}.bmsd{color:#ff8a80}.bmpl{display:flex;gap:6px;flex-wrap:wrap}.bmpl span{display:flex;align-items:center;gap:4px;background:rgba(0,0,0,.25);padding:3px 8px;border-radius:9px;font-size:12px}.bmpl span.dead{opacity:.45}.bmpl i{width:12px;height:12px;border-radius:50%;border:1px solid rgba(0,0,0,.4)}' +
+    'canvas.bmc{width:100%;aspect-ratio:15/13;border-radius:10px;box-shadow:0 10px 26px rgba(0,0,0,.45);image-rendering:auto}' +
+    '.bmpad{display:none;gap:20px;align-items:center}.bmdp{display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(3,48px)}.bmdp button{padding:0;font-size:18px;touch-action:none}.bmdp [data-bm=u]{grid-column:2;grid-row:1}.bmdp [data-bm=l]{grid-column:1;grid-row:2}.bmdp [data-bm=r]{grid-column:3;grid-row:2}.bmdp [data-bm=d]{grid-column:2;grid-row:3}' +
+    '.bmbomb{width:72px;height:72px;border-radius:50%!important;font-size:32px;padding:0;touch-action:none}@media (pointer:coarse){.bmpad{display:flex}.bmhelp{display:none}}' +
     '.toast{position:absolute;left:50%;top:38%;z-index:45;background:rgba(20,20,24,.92);color:#fff;border:2px solid #e2453c;border-radius:14px;padding:12px 18px;font-size:16px;box-shadow:0 10px 30px rgba(0,0,0,.45);pointer-events:none;white-space:nowrap}' +
     '.sact.spass{background:#e2453c;color:#fff;animation-duration:3.5s}' +
     '.btable{aspect-ratio:1.25}canvas.barr{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:96%;aspect-ratio:0.8254;z-index:1;cursor:pointer}.btable .seat{max-width:16%;text-align:center;padding:4px 6px}.btable .seat b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.btable .seat small{white-space:nowrap}.btable .felt{inset:3% 6%}' +
@@ -479,6 +485,7 @@
       else if (f.k === 'uno') sfx('uno');
       else if (f.k === 'pass') swish(0, 0.08, 0.2, 2000, 1500);
     }
+    if (g === 'bomba') { bmStartFx(f, v); S.anim = f; return; }
     if (g === 'stop') { stStartFx(f, v); S.anim = f; return; }
     if (g === 'desenho') { dwStartFx(f, v); S.anim = f; return; }
     if (g === 'poker') { pkStartFx(f, v); if (f.k === 'over' || v.over) overSound(v); S.anim = f; return; }
@@ -3301,6 +3308,414 @@
   }, 250);
 
   /* =====================================================================
+     BOMBARDEIO (tempo real, 2 a 4) — host simula a 30 Hz e manda fotos a 15 Hz
+     ===================================================================== */
+  var BMW = 15, BMH = 13, BMTICK = 1000 / 30, BMFUSE = 2.4, BMFLAME = 0.55, BMSUDDEN = 150;
+  var BMCOL = ['#f4f1ea', '#3d3d48', '#e2453c', '#2c7be0'], BMCN = ['branco', 'preto', 'vermelho', 'azul'];
+  var BMITEMS = { b: { e: '💣', n: 'Bomba extra' }, f: { e: '🔥', n: 'Mais potência' }, s: { e: '👟', n: 'Velocidade' }, k: { e: '🦶', n: 'Chute' } };
+  var BMSPAWN = [[1, 1], [BMW - 2, BMH - 2], [BMW - 2, 1], [1, BMH - 2]];
+  var BM = null;
+  function bmIdx(c, r) { return r * BMW + c; }
+  function bmNew() {
+    var g = [], c, r, n = S.players.length;
+    for (r = 0; r < BMH; r++) for (c = 0; c < BMW; c++) {
+      var wall = r === 0 || c === 0 || r === BMH - 1 || c === BMW - 1 || (r % 2 === 0 && c % 2 === 0);
+      g.push(wall ? 1 : 0);
+    }
+    /* caixas, deixando livres os cantos de saída e o centro */
+    var safe = {};
+    BMSPAWN.forEach(function (s) { [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1], [2, 0], [0, 2], [-2, 0], [0, -2]].forEach(function (d) { safe[bmIdx(s[0] + d[0], s[1] + d[1])] = 1; }); });
+    var mc = (BMW - 1) / 2, mr = (BMH - 1) / 2; [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) { safe[bmIdx(mc + d[0], mr + d[1])] = 1; });
+    var drops = {};
+    for (var i = 0; i < g.length; i++) if (!g[i] && !safe[i] && Math.random() < 0.72) { g[i] = 2; if (Math.random() < 0.33) drops[i] = bmRandItem(); }
+    BM = { g: g, gv: 1, drops: drops, items: {}, bombs: [], flames: [], pl: S.players.map(function (p, k) {
+        var s = BMSPAWN[k]; return { x: s[0] + 0.5, y: s[1] + 0.5, alive: true, dir: 2, mv: false, inp: '', bomb: false, max: 1, rng: 2, spd: 0, kick: false, dead: 0, ai: {} };
+      }), t: 0, phase: 'count', t0: Date.now(), over: null, ev: [], sudden: null, nextBuff: 12, bid: 0, log: '' };
+    fx('start'); broadcast();
+    clearInterval(S.bmT); var z = BM, last = performance.now(), acc = 0, snapN = 0;
+    S.bmT = setInterval(function () {
+      if (BM !== z) { clearInterval(S.bmT); return; }
+      var now = performance.now(); acc += Math.min(200, now - last); last = now;
+      while (acc >= BMTICK) { acc -= BMTICK; bmStep(BMTICK / 1000); }
+      if (++snapN % 2 === 0 || z.ev.length) bmSendSnap();
+    }, BMTICK);
+  }
+  function bmRandItem() { var r = Math.random(); return r < 0.3 ? 'b' : r < 0.6 ? 'f' : r < 0.85 ? 's' : 'k'; }
+  function bmSolid(z, c, r, p, ignoreBomb) {
+    if (c < 0 || r < 0 || c >= BMW || r >= BMH) return true;
+    var v = z.g[bmIdx(c, r)]; if (v) return true;
+    if (!ignoreBomb) for (var k = 0; k < z.bombs.length; k++) { var b = z.bombs[k]; if (Math.floor(b.x) === c && Math.floor(b.y) === r && !(p && b.pass[p.id])) return true; }
+    return false;
+  }
+  function bmBombAt(z, c, r) { for (var k = 0; k < z.bombs.length; k++) if (Math.floor(z.bombs[k].x) === c && Math.floor(z.bombs[k].y) === r) return z.bombs[k]; return null; }
+  var BMD = { u: [0, -1], d: [0, 1], l: [-1, 0], r: [1, 0] }, BMDI = { u: 0, r: 1, d: 2, l: 3 };
+  function bmMove(z, p, dt) {
+    var d = BMD[p.inp]; p.mv = false; if (!d) return;
+    p.dir = BMDI[p.inp];
+    var dist = (3.0 + p.spd * 0.55) * dt, dx = d[0], dy = d[1];
+    var cx = Math.floor(p.x), cy = Math.floor(p.y), ccx = cx + 0.5, ccy = cy + 0.5;
+    /* ajuda nas curvas: se a casa da frente está livre, alinha no corredor */
+    var nc = cx + dx, nr = cy + dy, ahead = bmSolid(z, nc, nr, p);
+    if (dx) {
+      var off = p.y - ccy;
+      if (Math.abs(off) > 0.02) {
+        if (!ahead) { var mvy = Math.min(dist, Math.abs(off)); p.y -= Math.sign(off) * mvy; dist -= mvy; p.mv = true; }
+        else { var side = off > 0 ? 1 : -1; if (!bmSolid(z, nc, cy + side, p) && !bmSolid(z, cx, cy + side, p)) { p.y += side * Math.min(dist, 0.5 - Math.abs(off) + 0.02); p.mv = true; return; } }
+      }
+      if (dist <= 0) return;
+      var nx = p.x + dx * dist;
+      if (ahead && (dx > 0 ? nx > ccx : nx < ccx)) { nx = ccx; bmKick(z, p, nc, nr, dx, dy); }
+      if (nx !== p.x) p.mv = true; p.x = nx;
+    } else {
+      var off2 = p.x - ccx;
+      if (Math.abs(off2) > 0.02) {
+        if (!ahead) { var mvx = Math.min(dist, Math.abs(off2)); p.x -= Math.sign(off2) * mvx; dist -= mvx; p.mv = true; }
+        else { var side2 = off2 > 0 ? 1 : -1; if (!bmSolid(z, cx + side2, nr, p) && !bmSolid(z, cx + side2, cy, p)) { p.x += side2 * Math.min(dist, 0.5 - Math.abs(off2) + 0.02); p.mv = true; return; } }
+      }
+      if (dist <= 0) return;
+      var ny = p.y + dy * dist;
+      if (ahead && (dy > 0 ? ny > ccy : ny < ccy)) { ny = ccy; bmKick(z, p, nc, nr, dx, dy); }
+      if (ny !== p.y) p.mv = true; p.y = ny;
+    }
+  }
+  function bmKick(z, p, c, r, dx, dy) {
+    if (!p.kick) return; var b = bmBombAt(z, c, r); if (!b || b.vx || b.vy) return;
+    if (bmSolid(z, c + dx, r + dy, null) || bmPlayerAt(z, c + dx, r + dy)) return;
+    b.vx = dx; b.vy = dy; z.ev.push(['kick', c, r]);
+  }
+  function bmPlayerAt(z, c, r) { return z.pl.some(function (q) { return q.alive && Math.floor(q.x) === c && Math.floor(q.y) === r; }); }
+  function bmStep(dt) {
+    var z = BM; z.t += dt;
+    if (z.phase === 'count') { if (Date.now() - z.t0 > 3200) { z.phase = 'play'; z.t = 0; z.ev.push(['go']); } else return; }
+    if (z.phase === 'end') return;
+    z.pl.forEach(function (p, k) { p.id = k; });
+    /* máquina e quem caiu/está ausente */
+    z.pl.forEach(function (p, k) { var pp = S.players[k]; if (p.alive && pp && (pp.bot || pp.gone)) bmBot(z, p, k, pp.bot ? S.level : 'medio', dt); });
+    z.pl.forEach(function (p) {
+      if (!p.alive) return;
+      bmMove(z, p, dt);
+      var c = Math.floor(p.x), r = Math.floor(p.y), it = z.items[bmIdx(c, r)];
+      if (it) { delete z.items[bmIdx(c, r)]; if (it === 'b') p.max = Math.min(8, p.max + 1); else if (it === 'f') p.rng = Math.min(9, p.rng + 1); else if (it === 's') p.spd = Math.min(6, p.spd + 1); else p.kick = true; z.ev.push(['item', p.id, it]); }
+      if (p.bomb) {
+        p.bomb = false;
+        var mine = z.bombs.filter(function (b) { return b.own === p.id; }).length;
+        if (mine < p.max && !bmBombAt(z, c, r)) {
+          var pass = {}; z.pl.forEach(function (q) { if (q.alive && Math.abs(q.x - (c + 0.5)) < 0.95 && Math.abs(q.y - (r + 0.5)) < 0.95) pass[q.id] = 1; });
+          z.bombs.push({ id: ++z.bid, x: c + 0.5, y: r + 0.5, own: p.id, rng: p.rng, t: BMFUSE, pass: pass, vx: 0, vy: 0 }); z.ev.push(['bomb', c, r]);
+        }
+      }
+    });
+    /* bombas: deixam de ser atravessáveis quando o dono sai; chutadas deslizam */
+    z.bombs.forEach(function (b) {
+      Object.keys(b.pass).forEach(function (id) { var q = z.pl[id]; if (!q || !q.alive || Math.abs(q.x - b.x) >= 0.95 || Math.abs(q.y - b.y) >= 0.95) delete b.pass[id]; });
+      if (b.vx || b.vy) {
+        var nx = b.x + b.vx * 7 * dt, ny = b.y + b.vy * 7 * dt, cc = Math.floor(b.x), cr = Math.floor(b.y), tc = cc + b.vx, tr = cr + b.vy;
+        var crossing = b.vx ? (b.vx > 0 ? nx > cc + 0.5 : nx < cc + 0.5) : (b.vy > 0 ? ny > cr + 0.5 : ny < cr + 0.5);
+        if (crossing && (bmSolid(z, tc, tr, null, true) || z.bombs.some(function (o) { return o !== b && Math.floor(o.x) === tc && Math.floor(o.y) === tr; }) || bmPlayerAt(z, tc, tr))) { b.x = cc + 0.5; b.y = cr + 0.5; b.vx = b.vy = 0; z.ev.push(['stop', cc, cr]); }
+        else { b.x = nx; b.y = ny; }
+      }
+      b.t -= dt;
+    });
+    var boomed = true;
+    while (boomed) { boomed = false; for (var k = 0; k < z.bombs.length; k++) if (z.bombs[k].t <= 0) { bmExplode(z, z.bombs[k]); boomed = true; break; } }
+    z.flames = z.flames.filter(function (f) { f.t -= dt; return f.t > 0; });
+    /* fogo mata */
+    z.pl.forEach(function (p) {
+      if (!p.alive) return; var c = Math.floor(p.x), r = Math.floor(p.y);
+      if (z.flames.some(function (f) { return f.c === c && f.r === r; })) { p.alive = false; p.dead = z.t; z.ev.push(['die', p.id]); }
+    });
+    /* buffs no meio do mapa */
+    if (z.t >= z.nextBuff) {
+      z.nextBuff = z.t + 12; var mc = (BMW - 1) / 2, mr = (BMH - 1) / 2, spots = [[mc, mr], [mc - 1, mr], [mc + 1, mr], [mc, mr - 1], [mc, mr + 1]];
+      var free = spots.filter(function (s) { var i = bmIdx(s[0], s[1]); return !z.g[i] && !z.items[i] && !bmBombAt(z, s[0], s[1]); });
+      if (free.length) { var sp = free[Math.floor(Math.random() * free.length)]; z.items[bmIdx(sp[0], sp[1])] = bmRandItem(); z.ev.push(['buff', sp[0], sp[1]]); }
+    }
+    /* morte súbita: paredes fechando em espiral */
+    if (z.t >= BMSUDDEN) {
+      if (!z.sudden) { z.sudden = { list: bmSpiral(), k: 0, acc: 0 }; z.ev.push(['sudden']); }
+      z.sudden.acc += dt;
+      while (z.sudden.acc >= 0.28 && z.sudden.k < z.sudden.list.length) {
+        z.sudden.acc -= 0.28; var cell = z.sudden.list[z.sudden.k++], ci = bmIdx(cell[0], cell[1]);
+        if (z.g[ci] === 1) continue;
+        z.g[ci] = 1; z.gv++; delete z.items[ci];
+        z.bombs = z.bombs.filter(function (b) { return !(Math.floor(b.x) === cell[0] && Math.floor(b.y) === cell[1]); });
+        z.pl.forEach(function (p) { if (p.alive && Math.floor(p.x) === cell[0] && Math.floor(p.y) === cell[1]) { p.alive = false; p.dead = z.t; z.ev.push(['die', p.id]); } });
+        z.ev.push(['wall', cell[0], cell[1]]);
+      }
+    }
+    /* fim */
+    var alive = z.pl.filter(function (p) { return p.alive; });
+    if (alive.length <= 1 && !z.endAt) z.endAt = z.t + 1.6;
+    if (z.endAt && z.t >= z.endAt && z.phase === 'play') {
+      alive = z.pl.filter(function (p) { return p.alive; });
+      z.phase = 'end'; z.over = alive.length === 1 ? { winner: alive[0].id, why: 'último de pé' } : { winner: null, why: 'todos explodiram juntos' };
+      z.log = alive.length === 1 ? pnames()[alive[0].id] + ' venceu!' : 'Empate!';
+      bmSendSnap(); fx('end'); broadcast();
+    }
+  }
+  function bmSpiral() {
+    var out = [], t = 1, b = BMH - 2, l = 1, r = BMW - 2;
+    while (t <= b && l <= r) {
+      for (var c = l; c <= r; c++) out.push([c, t]); t++;
+      for (var y = t; y <= b; y++) out.push([r, y]); r--;
+      if (t <= b) { for (c = r; c >= l; c--) out.push([c, b]); b--; }
+      if (l <= r) { for (y = b; y >= t; y--) out.push([l, y]); l++; }
+    }
+    return out.slice(0, out.length - 9);
+  }
+  function bmExplode(z, b) {
+    z.bombs.splice(z.bombs.indexOf(b), 1);
+    var c0 = Math.floor(b.x), r0 = Math.floor(b.y);
+    z.flames.push({ c: c0, r: r0, k: 'c', t: BMFLAME });
+    [[1, 0, 'h'], [-1, 0, 'h'], [0, 1, 'v'], [0, -1, 'v']].forEach(function (d) {
+      for (var s = 1; s <= b.rng; s++) {
+        var c = c0 + d[0] * s, r = r0 + d[1] * s, i = bmIdx(c, r), v = z.g[i];
+        if (v === 1) break;
+        if (v === 2) { z.g[i] = 0; z.gv++; z.flames.push({ c: c, r: r, k: 'x', t: BMFLAME }); if (z.drops[i]) { z.items[i] = z.drops[i]; delete z.drops[i]; } z.ev.push(['crate', c, r]); break; }
+        z.flames.push({ c: c, r: r, k: s === b.rng ? d[2] + (d[0] + d[1] > 0 ? '+' : '-') : d[2], t: BMFLAME });
+        if (z.items[i] && !(z.drops[i])) { delete z.items[i]; }
+        var ob = bmBombAt(z, c, r); if (ob) { ob.t = Math.min(ob.t, 0.06); ob.x = c + 0.5; ob.y = r + 0.5; ob.vx = ob.vy = 0; break; }
+      }
+    });
+    z.ev.push(['boom', c0, r0]);
+  }
+  /* ---------- máquina ---------- */
+  function bmDanger(z, extra) {
+    var D = new Float32Array(BMW * BMH).fill(99);
+    z.flames.forEach(function (f) { D[bmIdx(f.c, f.r)] = 0; });
+    if (z.sudden) for (var q = z.sudden.k; q < Math.min(z.sudden.list.length, z.sudden.k + 14); q++) { var sc2 = z.sudden.list[q]; D[bmIdx(sc2[0], sc2[1])] = Math.min(D[bmIdx(sc2[0], sc2[1])], 0.3 + (q - z.sudden.k) * 0.28); }
+    var bs = z.bombs.map(function (b) { return { c: Math.floor(b.x), r: Math.floor(b.y), t: b.t, rng: b.rng }; }); if (extra) bs.push(extra);
+    bs.forEach(function (b) {
+      D[bmIdx(b.c, b.r)] = Math.min(D[bmIdx(b.c, b.r)], b.t);
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) { for (var s = 1; s <= b.rng; s++) { var c = b.c + d[0] * s, r = b.r + d[1] * s, i = bmIdx(c, r); if (z.g[i]) break; D[i] = Math.min(D[i], b.t); } });
+    });
+    return D;
+  }
+  function bmBFS(z, sc, sr, p, ok) {
+    var prev = new Int16Array(BMW * BMH).fill(-1), dist = new Int16Array(BMW * BMH).fill(-1), q = [bmIdx(sc, sr)], s0 = q[0]; dist[s0] = 0;
+    for (var qi = 0; qi < q.length; qi++) {
+      var cur = q[qi], c = cur % BMW, r = (cur / BMW) | 0;
+      if (qi > 0 && ok(cur, dist[cur])) { var path = []; for (var k = cur; k !== s0; k = prev[k]) path.unshift(k); return path; }
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) {
+        var nc = c + d[0], nr = r + d[1], n = bmIdx(nc, nr); if (dist[n] >= 0 || bmSolid(z, nc, nr, null)) return;
+        dist[n] = dist[cur] + 1; prev[n] = cur; q.push(n);
+      });
+    }
+    if (ok(s0, 0)) return [];
+    return null;
+  }
+  function bmBot(z, p, k, Lv, dt) {
+    var A = p.ai; A.cd = (A.cd || 0) - dt;
+    var c = Math.floor(p.x), r = Math.floor(p.y), here = bmIdx(c, r), spd = 3.0 + p.spd * 0.55;
+    /* segue o caminho atual */
+    if (A.path && A.path.length) {
+      var nx = A.path[0] % BMW + 0.5, ny = ((A.path[0] / BMW) | 0) + 0.5;
+      if (Math.abs(p.x - nx) < 0.08 && Math.abs(p.y - ny) < 0.08) { A.path.shift(); }
+      else { p.inp = Math.abs(p.x - nx) > Math.abs(p.y - ny) ? (nx > p.x ? 'r' : 'l') : (ny > p.y ? 'd' : 'u'); }
+      if (A.path.length && A.cd > 0) return;
+    }
+    if (A.cd > 0) return;
+    A.cd = Lv === 'facil' ? 0.5 : Lv === 'medio' ? 0.28 : 0.16;
+    var D = bmDanger(z), stepT = 1 / spd;
+    var safeOK = function (i, d) { return D[i] > 50 && !bmFlameOn(z, i); };
+    var reachSafe = function (i, d) { return D[i] - d * stepT > 0.25; };
+    if (D[here] < 50) {
+      var esc = bmBFS(z, c, r, p, function (i) { return D[i] > 50; }); A.path = esc || []; if (!esc) p.inp = ''; return;
+    }
+    /* coisas boas por perto */
+    var itm = bmBFS(z, c, r, p, function (i, d) { return z.items[i] && d <= (Lv === 'facil' ? 4 : 9) && safeOK(i); });
+    if (itm && itm.length) { A.path = itm.filter(function (i) { return D[i] > 50; }).length === itm.length ? itm : itm.slice(0, 1); return; }
+    /* bomba: perto de caixa ou adversário na linha */
+    var mine = z.bombs.filter(function (b) { return b.own === k; }).length;
+    var target = bmHits(z, c, r, p.rng, k);
+    if (mine < p.max && target && (Lv !== 'facil' || Math.random() < 0.6)) {
+      var D2 = bmDanger(z, { c: c, r: r, t: BMFUSE, rng: p.rng });
+      var esc2 = bmBFS(z, c, r, p, function (i, d) { return D2[i] > 50; });
+      if (esc2 && esc2.length && esc2.length <= 5) { p.bomb = true; A.path = esc2; return; }
+    }
+    /* anda até uma casa ao lado de caixa ou perto de adversário */
+    var aim = bmBFS(z, c, r, p, function (i, d) { if (!safeOK(i)) return false; var cc = i % BMW, rr = (i / BMW) | 0; return !!bmHits(z, cc, rr, p.rng, k, Lv === 'dificil'); });
+    if (z.sudden && !(A.path && A.path.length)) { var mc = (BMW - 1) / 2, mr = (BMH - 1) / 2, cen = bmBFS(z, c, r, p, function (i) { var cc = i % BMW, rr = (i / BMW) | 0; return Math.abs(cc - mc) + Math.abs(rr - mr) <= 2 && D[i] > 50; }); if (cen && cen.length) { A.path = cen.slice(0, 4); return; } }
+    if (aim && aim.length) { var ok = []; for (var j = 0; j < aim.length && D[aim[j]] > 50; j++) ok.push(aim[j]); A.path = ok.slice(0, Lv === 'facil' ? 2 : 6); if (!A.path.length) p.inp = ''; return; }
+    p.inp = '';
+  }
+  function bmFlameOn(z, i) { var c = i % BMW, r = (i / BMW) | 0; return z.flames.some(function (f) { return f.c === c && f.r === r; }); }
+  function bmHits(z, c, r, rng, me, enemiesOnly) {
+    var hit = 0;
+    [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) {
+      for (var s = 1; s <= rng; s++) {
+        var cc = c + d[0] * s, rr = r + d[1] * s, v = z.g[bmIdx(cc, rr)];
+        if (v === 1) break;
+        if (z.pl.some(function (q, j) { return j !== me && q.alive && Math.floor(q.x) === cc && Math.floor(q.y) === rr; })) hit += 3;
+        if (v === 2) { if (!enemiesOnly) hit += 1; break; }
+      }
+    });
+    return hit;
+  }
+  /* ---------- rede ---------- */
+  function bmAct(i, d) {
+    var z = BM; if (!z) return;
+    if (d.t === 'in') { var p = z.pl[i]; if (!p) return; p.inp = ({ u: 1, d: 1, l: 1, r: 1 })[d.d] ? d.d : ''; if (d.b) p.bomb = true; }
+  }
+  function bmSnap() {
+    var z = BM;
+    var s = { t: 'bms', ph: z.phase, tm: Math.round(z.t * 10) / 10, cd: z.phase === 'count' ? Math.max(0, 3200 - (Date.now() - z.t0)) : 0,
+      p: z.pl.map(function (p) { return [Math.round(p.x * 100), Math.round(p.y * 100), p.alive ? 1 : 0, p.dir, p.mv ? 1 : 0, p.max, p.rng, p.spd, p.kick ? 1 : 0]; }),
+      b: z.bombs.map(function (b) { return [b.id, Math.round(b.x * 100), Math.round(b.y * 100), Math.round(b.t * 10), b.own]; }),
+      f: z.flames.map(function (f) { return [f.c, f.r, f.k]; }), it: Object.keys(z.items).map(function (i) { return [+i, z.items[i]]; }),
+      ev: z.ev, gv: z.gv, sd: !!z.sudden };
+    z.gN = (z.gN || 0) + 1;
+    if (z.gv !== z.sentGv || z.gN % 30 === 0) { s.g = z.g.join(''); z.sentGv = z.gv; }
+    return s;
+  }
+  function bmSendSnap() {
+    var s = bmSnap(); BM.ev = [];
+    relayAll(s); bmRecv(s);
+  }
+  function bmView(i) { return { t: 'state', game: 'bomba', you: i, my: false, names: pnames(), over: BM.over, phase: BM.phase, log: BM.log, fx: FX, g: BM.g.join('') }; }
+  /* ---------- cliente ---------- */
+  function bmRecv(s) {
+    var C = S.bmC || (S.bmC = { pp: [], g: null });
+    if (s.g) C.g = s.g.split('').map(Number);
+    var now = performance.now();
+    s.p.forEach(function (q, k) { var o = C.pp[k]; if (!o) C.pp[k] = { x: q[0] / 100, y: q[1] / 100 }; C.pp[k].tx = q[0] / 100; C.pp[k].ty = q[1] / 100; C.pp[k].q = q; if (!q[2] && !C.pp[k].deadAt) C.pp[k].deadAt = now; if (q[2]) C.pp[k].deadAt = 0; });
+    C.b = s.b; C.f = s.f; C.it = s.it; C.ph = s.ph; C.tm = s.tm; C.cd = s.cd; C.sd = s.sd; C.at = now;
+    var me = S.view ? S.view.you : 0;
+    (s.ev || []).forEach(function (e) {
+      if (e[0] === 'boom') { knock(0, 70, 0.3, 1, 1.3, 40); swish(0, 0.35, 0.18, 300, 900); C.shake = now; }
+      else if (e[0] === 'bomb') knock(0, 400, 0.05, 0.5, 3, 200);
+      else if (e[0] === 'item') { if (e[1] === me) { [880, 1175, 1568].forEach(function (f, j) { tone(j * 0.06, f, 0.12, 0.04, 'triangle'); }); toast(BMITEMS[e[2]].e + ' <b>' + BMITEMS[e[2]].n + '</b>', 0, 1100); } else tone(0, 990, 0.08, 0.02, 'triangle'); }
+      else if (e[0] === 'die') { [440, 330, 220, 150].forEach(function (f, j) { tone(j * 0.09, f, 0.15, 0.05, 'square'); }); }
+      else if (e[0] === 'kick') knock(0, 160, 0.08, 0.8, 2.5, 80);
+      else if (e[0] === 'go') { tone(0, 1046, 0.3, 0.06, 'triangle'); }
+      else if (e[0] === 'buff') { tone(0, 1318, 0.15, 0.03, 'sine'); tone(0.08, 1760, 0.2, 0.03, 'sine'); }
+      else if (e[0] === 'sudden') { toast('⚠️ <b>Morte súbita!</b> As paredes estão fechando', 0, 2200); [220, 196, 175].forEach(function (f, j) { tone(j * 0.2, f, 0.3, 0.06, 'sawtooth'); }); }
+      else if (e[0] === 'wall') knock(0, 120, 0.06, 0.5, 2, 60);
+    });
+    if (C.ph === 'count') { var sec = Math.ceil(C.cd / 1000); if (sec !== C.lastSec && sec > 0) { C.lastSec = sec; tone(0, 660, 0.12, 0.05, 'triangle'); } }
+  }
+  function bmDraw() {
+    var cv = mainEl.querySelector('canvas.bmc'); if (!cv || !S.bmC || !S.bmC.g) return;
+    var C = S.bmC, rw = cv.clientWidth; if (!rw) return;
+    var dpr = window.devicePixelRatio || 1, w = Math.round(rw * dpr), h = Math.round(w * BMH / BMW);
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    var ctx = cv.getContext('2d'), u = w / BMW, now = performance.now();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    var sh = C.shake && now - C.shake < 220 ? (1 - (now - C.shake) / 220) * u * 0.08 : 0;
+    ctx.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
+    ctx.scale(u, u);
+    for (var r = 0; r < BMH; r++) for (var c = 0; c < BMW; c++) {
+      var v = C.g[bmIdx(c, r)];
+      if (v === 1) { ctx.fillStyle = '#5d6a73'; ctx.fillRect(c, r, 1, 1); ctx.fillStyle = '#7b8a94'; ctx.fillRect(c + 0.06, r + 0.06, 0.88, 0.62); ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(c, r + 0.9, 1, 0.1); }
+      else { ctx.fillStyle = (c + r) % 2 ? '#8fc97a' : '#86c171'; ctx.fillRect(c, r, 1, 1); }
+      if (v === 2) {
+        ctx.fillStyle = '#b97a43'; qRR(ctx, c + 0.05, r + 0.05, 0.9, 0.9, 0.12); ctx.fill();
+        ctx.strokeStyle = '#8a5530'; ctx.lineWidth = 0.07; ctx.strokeRect(c + 0.18, r + 0.18, 0.64, 0.64);
+        ctx.beginPath(); ctx.moveTo(c + 0.18, r + 0.18); ctx.lineTo(c + 0.82, r + 0.82); ctx.moveTo(c + 0.82, r + 0.18); ctx.lineTo(c + 0.18, r + 0.82); ctx.stroke();
+      }
+    }
+    /* itens */
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    (C.it || []).forEach(function (q) {
+      var i = q[0], c2 = i % BMW, r2 = (i / BMW) | 0, bob = Math.sin(now / 250 + i) * 0.05;
+      ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.arc(c2 + 0.5, r2 + 0.5 + bob, 0.38, 0, 7); ctx.fill();
+      ctx.strokeStyle = 'hsl(' + (now / 6 % 360) + ',80%,55%)'; ctx.lineWidth = 0.06; ctx.stroke();
+      ctx.font = '0.5px sans-serif'; ctx.fillStyle = '#000'; ctx.fillText(BMITEMS[q[1]].e, c2 + 0.5, r2 + 0.53 + bob);
+    });
+    /* bombas */
+    (C.b || []).forEach(function (q) {
+      var x = q[1] / 100, y = q[2] / 100, t = q[3] / 10, pul = 1 + Math.sin(now / (t < 0.8 ? 50 : 110)) * 0.07;
+      ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x + 0.05, y + 0.33, 0.3, 0.1, 0, 0, 7); ctx.fill();
+      var gr = ctx.createRadialGradient(x - 0.1, y - 0.1, 0.02, x, y, 0.36 * pul); gr.addColorStop(0, '#6a6a78'); gr.addColorStop(1, '#16161c');
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, 0.33 * pul, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#c9a36a'; ctx.lineWidth = 0.06; ctx.beginPath(); ctx.moveTo(x + 0.15, y - 0.25); ctx.quadraticCurveTo(x + 0.28, y - 0.42, x + 0.36, y - 0.36); ctx.stroke();
+      ctx.fillStyle = Math.random() < 0.5 ? '#ffd23f' : '#ff7a1a'; ctx.beginPath(); ctx.arc(x + 0.37, y - 0.37, 0.06 + Math.random() * 0.04, 0, 7); ctx.fill();
+      if (t < 0.8) { ctx.fillStyle = 'rgba(255,60,40,' + (0.25 + 0.2 * Math.sin(now / 40)) + ')'; ctx.beginPath(); ctx.arc(x, y, 0.33 * pul, 0, 7); ctx.fill(); }
+    });
+    /* fogo */
+    (C.f || []).forEach(function (q) {
+      var c3 = q[0], r3 = q[1], k = q[2], fl = 0.75 + Math.sin(now / 45 + c3 * 3 + r3) * 0.12;
+      ctx.save(); ctx.translate(c3 + 0.5, r3 + 0.5);
+      var g2 = ctx.createRadialGradient(0, 0, 0.05, 0, 0, 0.6); g2.addColorStop(0, '#fffbe0'); g2.addColorStop(0.35, '#ffd23f'); g2.addColorStop(1, 'rgba(255,90,20,0)');
+      ctx.fillStyle = g2;
+      if (k === 'c' || k === 'x') { ctx.beginPath(); ctx.arc(0, 0, 0.55 * fl, 0, 7); ctx.fill(); }
+      else if (k[0] === 'h') ctx.fillRect(-0.5, -0.38 * fl, 1, 0.76 * fl);
+      else ctx.fillRect(-0.38 * fl, -0.5, 0.76 * fl, 1);
+      ctx.fillStyle = 'rgba(255,255,230,.8)';
+      if (k[0] === 'h') ctx.fillRect(-0.5, -0.12, 1, 0.24); else if (k[0] === 'v') ctx.fillRect(-0.12, -0.5, 0.24, 1); else { ctx.beginPath(); ctx.arc(0, 0, 0.2, 0, 7); ctx.fill(); }
+      ctx.restore();
+    });
+    /* jogadores (suaviza entre as fotos) */
+    var names = S.view ? S.view.names : [];
+    C.pp.forEach(function (o, k) {
+      if (!o.q) return;
+      var a = Math.min(1, 0.35 + (o.q[7] || 0) * 0.04); o.x += (o.tx - o.x) * a; o.y += (o.ty - o.y) * a;
+      if (Math.abs(o.tx - o.x) > 1.5 || Math.abs(o.ty - o.y) > 1.5) { o.x = o.tx; o.y = o.ty; }
+      var dead = !o.q[2], dt2 = dead ? (now - o.deadAt) / 900 : 0; if (dead && dt2 > 1) return;
+      var bob = o.q[4] ? Math.abs(Math.sin(now / 90)) * 0.07 : 0, x = o.x, y = o.y - bob;
+      ctx.save(); ctx.translate(x, y); if (dead) { ctx.rotate(dt2 * 8); ctx.scale(1 - dt2, 1 - dt2); ctx.globalAlpha = 1 - dt2; }
+      ctx.fillStyle = 'rgba(0,0,0,.25)'; if (!dead) { ctx.beginPath(); ctx.ellipse(0.02, 0.36 + bob, 0.27, 0.09, 0, 0, 7); ctx.fill(); }
+      var col = BMCOL[k];
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(0, 0.06, 0.3, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, -0.2, 0.24, 0, 7); ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 0.03; ctx.stroke();
+      ctx.fillStyle = k === 0 ? '#f2a0a0' : '#ffd6a8'; ctx.beginPath(); ctx.ellipse(0, -0.18, 0.16, 0.12, 0, 0, 7); ctx.fill();
+      var dx = [0, 0.06, 0, -0.06][o.q[3]], dy = [-0.04, 0, 0.03, 0][o.q[3]];
+      if (o.q[3] !== 0) { ctx.fillStyle = '#1b1b1b'; ctx.beginPath(); ctx.arc(-0.06 + dx, -0.19 + dy, 0.03, 0, 7); ctx.arc(0.06 + dx, -0.19 + dy, 0.03, 0, 7); ctx.fill(); }
+      ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(0, -0.46, 0.05, 0, 7); ctx.fill();
+      ctx.restore();
+      if (!dead) { ctx.font = 'bold 0.26px sans-serif'; ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillText(k === (S.view && S.view.you) ? 'Você' : String(names[k] || '').replace(/ 🤖$/, ''), x + 0.02, y - 0.62); ctx.fillStyle = '#fff'; ctx.fillText(k === (S.view && S.view.you) ? 'Você' : String(names[k] || '').replace(/ 🤖$/, ''), x, y - 0.64); }
+    });
+    if (C.ph === 'count') { var sec = Math.ceil((C.cd - (now - C.at)) / 1000); ctx.font = 'bold 2.4px sans-serif'; ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.fillText(sec > 0 ? sec : 'JÁ!', BMW / 2 + 0.08, BMH / 2 + 0.1); ctx.fillStyle = '#fff'; ctx.fillText(sec > 0 ? sec : 'JÁ!', BMW / 2, BMH / 2); }
+    mainEl.querySelectorAll('.bmpl span').forEach(function (sp, k) { var o = C.pp[k], dead = o && o.q && !o.q[2]; if (sp.classList.contains('dead') !== !!dead) { sp.classList.toggle('dead', !!dead); sp.lastChild.textContent = dead ? ' 💀' : ''; } });
+    var hud = mainEl.querySelector('.bmhud'); if (hud && S.view) {
+      var me = C.pp[S.view.you], q2 = me && me.q, tl = Math.max(0, BMSUDDEN - (C.tm || 0));
+      var txt = q2 ? '💣 ' + q2[5] + ' · 🔥 ' + q2[6] + ' · 👟 ' + q2[7] + (q2[8] ? ' · 🦶' : '') : '';
+      txt += ' · ⏱ ' + (C.sd ? '<b class="bmsd">morte súbita</b>' : Math.floor(tl / 60) + ':' + ('0' + Math.floor(tl % 60)).slice(-2));
+      if (hud.innerHTML !== txt) hud.innerHTML = txt;
+    }
+  }
+  if (window.__jogosTest) window.__bmC = function () { return S.bmC; };
+  function bmFrame() { requestAnimationFrame(bmFrame); if (S.game === 'bomba' && S.screen === 'game') bmDraw(); }
+  requestAnimationFrame(bmFrame);
+  function bmH() {
+    var v = S.view;
+    var h = '<div class="bmz"><div class="bmtop"><div class="bmhud"></div><div class="bmpl">' + v.names.map(function (nm, k) {
+      var q = S.bmC && S.bmC.pp[k] && S.bmC.pp[k].q, dead = q && !q[2];
+      return '<span class="' + (dead ? 'dead' : '') + '"><i style="background:' + BMCOL[k] + '"></i>' + esc(k === v.you ? 'Você' : nm) + '<b>' + (dead ? ' 💀' : '') + '</b></span>';
+    }).join('') + '</div></div>' +
+      '<canvas class="bmc"></canvas>' +
+      '<div class="bmpad"><div class="bmdp"><button data-bm="u">▲</button><button data-bm="l">◀</button><button data-bm="r">▶</button><button data-bm="d">▼</button></div><button data-bm="b" class="bmbomb">💣</button></div>' +
+      '<p class="mut bmhelp">Setas ou WASD para andar · Espaço para soltar bomba</p>';
+    if (v.over) h += '<div class="ov late"><div class="card"><h2>' + (v.over.winner == null ? 'Empate! 💥' : esc(v.names[v.over.winner]) + ' venceu! 🧨') + '</h2><p class="mut">' + esc(v.over.winner == null ? 'Todo mundo explodiu junto.' : 'Último de pé.') + '</p>' + nextBtn('Jogar de novo') + '</div></div>';
+    return h + '</div>';
+  }
+  /* controles: guarda as teclas apertadas e manda só quando muda */
+  S.bmKeys = [];
+  function bmInput(bomb) {
+    var d = S.bmKeys.length ? S.bmKeys[S.bmKeys.length - 1] : '';
+    if (d === S.bmSent && !bomb) return; S.bmSent = d;
+    send({ t: 'in', d: d, b: bomb ? 1 : 0 });
+  }
+  var BMKEY = { ArrowUp: 'u', ArrowDown: 'd', ArrowLeft: 'l', ArrowRight: 'r', w: 'u', s: 'd', a: 'l', d: 'r', W: 'u', S: 'd', A: 'l', D: 'r' };
+  function bmActive() { return S.game === 'bomba' && S.screen === 'game' && S.view && !S.view.over && !MINI; }
+  window.addEventListener('keydown', function (e) {
+    if (!bmActive()) return; var t = e.composedPath && e.composedPath()[0]; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+    var k = BMKEY[e.key];
+    if (k) { e.preventDefault(); if (S.bmKeys.indexOf(k) < 0) { S.bmKeys.push(k); bmInput(false); } }
+    else if (e.key === ' ' || e.key === 'Enter' || e.key === 'x' || e.key === 'X') { e.preventDefault(); if (!e.repeat) bmInput(true); }
+  }, true);
+  window.addEventListener('keyup', function (e) { var k = BMKEY[e.key]; if (!k) return; S.bmKeys = S.bmKeys.filter(function (x) { return x !== k; }); if (bmActive()) bmInput(false); }, true);
+  window.addEventListener('blur', function () { S.bmKeys = []; if (bmActive()) bmInput(false); });
+  mainEl.addEventListener('pointerdown', function (e) {
+    var b = e.target.closest && e.target.closest('[data-bm]'); if (!b || !bmActive()) return; e.preventDefault();
+    var k = b.getAttribute('data-bm'); if (k === 'b') { bmInput(true); return; }
+    S.bmKeys = [k]; bmInput(false);
+    var up = function () { S.bmKeys = []; bmInput(false); window.removeEventListener('pointerup', up, true); }; window.addEventListener('pointerup', up, true);
+  });
+  function bmStartFx(f, v) { if (f.k === 'start') { S.bmC = null; S.bmKeys = []; S.bmSent = null; } if (f.k === 'end') overSound(v); }
+
+  /* =====================================================================
      UNO
      ===================================================================== */
   var UCOL = ['r', 'y', 'g', 'b'], UCN = { r: 'vermelho', y: 'amarelo', g: 'verde', b: 'azul' };
@@ -3610,7 +4025,7 @@
     if (S.game === 'ludo') return L.over ? null : L.turn;
     if (S.game === 'barreira') return BR.over ? null : BR.turn;
     if (S.game === 'naval') return NV.over || NV.phase !== 'battle' ? null : NV.turn;
-    if (S.game === 'stop' || S.game === 'desenho') return null;
+    if (S.game === 'stop' || S.game === 'desenho' || S.game === 'bomba') return null;
     if (S.game === 'poker') return PK.over || PK.stage === 'end' || PK.stage === 'wait' || !(PK.toAct >= 0) ? null : PK.toAct;
     return null;
   }
@@ -4967,7 +5382,7 @@
   /* =====================================================================
      SALA / REDE (genérico)
      ===================================================================== */
-  function inGame() { return !!({ domino: G, damas: D, uno: U, xadrez: X, sinuca: Q, ludo: L, barreira: BR, naval: NV, poker: PK, stop: ST, desenho: DW })[S.game]; }
+  function inGame() { return !!({ domino: G, damas: D, uno: U, xadrez: X, sinuca: Q, ludo: L, barreira: BR, naval: NV, poker: PK, stop: ST, desenho: DW, bomba: BM })[S.game]; }
   function localTurn() { return S.game === 'xadrez' ? xTurnIdx() : S.game === 'sinuca' ? Q.turn : dmTurnIdx(); }
   /* ---------- piloto automático: o bot joga por quem ficou 60 s parado ---------- */
   var IDLE_MS = window.__jogosIdle || 60000;
@@ -5013,6 +5428,7 @@
     else if (S.game === 'naval') nvAct(i, d);
     else if (S.game === 'poker') pkAct(i, d);
     else if (S.game === 'stop') stAct(i, d);
+    else if (S.game === 'bomba') bmAct(i, d);
     else if (S.game === 'desenho') dwAct(i, d);
   }
   function viewFor(i) {
@@ -5023,13 +5439,13 @@
     v.rs = S.rscore;
     return v;
   }
-  function viewFor0(i) { return S.game === 'domino' ? domView(i) : S.game === 'damas' ? dmView(i) : S.game === 'xadrez' ? xView(i) : S.game === 'sinuca' ? qView(i) : S.game === 'ludo' ? lView(i) : S.game === 'barreira' ? bqView(i) : S.game === 'naval' ? nvView(i) : S.game === 'poker' ? pkView(i) : S.game === 'stop' ? stView(i) : S.game === 'desenho' ? dwView(i) : unoView(i); }
+  function viewFor0(i) { return S.game === 'domino' ? domView(i) : S.game === 'damas' ? dmView(i) : S.game === 'xadrez' ? xView(i) : S.game === 'sinuca' ? qView(i) : S.game === 'ludo' ? lView(i) : S.game === 'barreira' ? bqView(i) : S.game === 'naval' ? nvView(i) : S.game === 'poker' ? pkView(i) : S.game === 'stop' ? stView(i) : S.game === 'desenho' ? dwView(i) : S.game === 'bomba' ? bmView(i) : unoView(i); }
   function startGame(fresh) {
     if (fresh && S.players.some(function (p) { return p.gone; })) {
       S.players = S.players.filter(function (p) { return !p.gone; });
       if (S.players.length < GAMES[S.game].min) { S.err = 'Falta gente para começar.'; broadcastLobby(); return; }
     }
-    if (fresh) { G = null; D = null; U = null; X = null; Q = null; L = null; BR = null; NV = null; PK = null; if (ST) clearTimeout(ST.tm); ST = null; if (DW) clearTimeout(DW.tm); DW = null; }
+    if (fresh) { G = null; D = null; U = null; X = null; Q = null; L = null; BR = null; NV = null; PK = null; if (ST) clearTimeout(ST.tm); ST = null; if (DW) clearTimeout(DW.tm); DW = null; clearInterval(S.bmT); BM = null; }
     if (S.game === 'domino') domNew(fresh);
     else if (S.game === 'damas') dmNew();
     else if (S.game === 'uno') unoNew(fresh);
@@ -5041,6 +5457,7 @@
     else if (S.game === 'poker') pkNew();
     else if (S.game === 'stop') stNew();
     else if (S.game === 'desenho') dwNew();
+    else if (S.game === 'bomba') bmNew();
   }
   function broadcast() {
     roomScore();
@@ -5308,7 +5725,7 @@
     }
     S.players.splice(i, 1);
     roomSys(name + ' saiu da sala');
-    if (inGame()) { G = null; D = null; U = null; X = null; Q = null; L = null; BR = null; NV = null; PK = null; ST = null; DW = null; S.err = name + ' saiu. A partida foi encerrada.'; }
+    if (inGame()) { G = null; D = null; U = null; X = null; Q = null; L = null; BR = null; NV = null; PK = null; ST = null; DW = null; clearInterval(S.bmT); BM = null; S.err = name + ' saiu. A partida foi encerrada.'; }
     broadcastLobby();
   }
   function joinRoom(code) {
@@ -5380,6 +5797,7 @@
     else if (d.t === 'chat' || d.t === 'react') chatRecv(d);
     else if (d.t === 'chatlog') chatLoad(d.list);
     else if (d.t === 'dwall') dwRemoteAll(d.s);
+    else if (d.t === 'bms') bmRecv(d);
     else if (d.t === 'dwline' && typeof dwRemoteLine === 'function') dwRemoteLine(d);
     else if (d.t === 'err') fail(d.m);
   }
@@ -5499,6 +5917,7 @@
     naval: ['Arrume seus 5 navios no seu mar (clique para virar o navio na hora de posicionar ou use "Sortear").', 'Na sua vez, atire numa casa do mar do adversário: 💥 acertou, 🌊 água.', 'Acertou? Atire de novo. Afundou o navio inteiro? Ele aparece para todos.', 'Ganha quem afundar todos os navios do outro primeiro.'],
     poker: ["Texas Hold'em: cada um recebe 2 cartas fechadas; 5 cartas comunitárias abrem na mesa (3, depois 1, depois 1).", 'Nas rodadas de aposta: passar, pagar, aumentar ou desistir (fold).', 'Vence a mão quem tiver o melhor jogo de 5 cartas, ou quem ficar sozinho na mão.', 'Ordem: carta alta, par, dois pares, trinca, sequência, cor, full house, quadra, straight flush.', 'Fichas são de brincadeira. Quem ficar sem fichas sai da mesa.'],
     stop: ['Uma letra é sorteada. Preencha cada categoria com uma palavra que comece com ela.', 'Quem terminar tudo pode apertar STOP! — todos param na hora.', 'Depois, todos votam nas respostas duvidosas.', 'Pontos: 10 por resposta única, 5 se alguém repetir, 0 se vazia ou recusada.'],
+    bomba: ['Ande pelo labirinto e solte bombas (Espaço) para explodir caixas e adversários.', 'A explosão sai em cruz; cuidado para não ficar na linha do fogo!', 'Caixas quebradas podem esconder bônus: 💣 bomba extra, 🔥 mais potência, 👟 velocidade e 🦶 chute (empurre bombas andando contra elas).', 'De tempos em tempos aparece um bônus no meio do mapa.', 'Depois de 2:30 vem a morte súbita: as paredes fecham em espiral. Ganha o último de pé.'],
     sudoku: ['Complete a grade para que cada linha, cada coluna e cada quadrado 3×3 tenham os números de 1 a 9, sem repetir.', 'Clique numa casa e escolha o número (ou digite no teclado).', 'Ligue as anotações ✏️ para marcar números possíveis pequenininhos.', 'Números errados ficam vermelhos. Use 💡 se travar.'],
     mina: ['Abra todas as casas que não têm bomba.', 'O número mostra quantas bombas existem nas 8 casas em volta.', 'Marque as bombas com bandeira (botão direito, ou o modo 🚩 no celular).', 'Clique num número já aberto para abrir tudo em volta quando as bandeiras batem.', 'O primeiro clique nunca tem bomba.'],
     desenho: ['Na sua vez, você recebe uma palavra secreta e desenha para os outros adivinharem.', 'Quem não está desenhando escreve os palpites no chat. Acertou primeiro, ganha mais pontos.', 'Quem desenha ganha pontos quando alguém acerta.', 'Com o tempo vão aparecendo dicas com as letras da palavra.']
@@ -5514,7 +5933,7 @@
     S.pubRoom = false;
     S.tok = (S.tok || 0) + 1; S.room = false;
     (S.players || []).forEach(function (pl) { if (pl.conn instanceof RelayConn) try { pl.conn.close(); } catch (e) {} });
-    var p = S.peer; S.peer = null; S.conn = null; G = null; D = null; U = null; X = null; Q = null; L = null; BR = null; NV = null; PK = null; if (ST) clearTimeout(ST.tm); ST = null; if (DW) clearTimeout(DW.tm); DW = null; S.stAns = null; S.nvP = null; S.nvA = null; S.bqA = null; S.qAnim = null; S.lMove = null; S.lDie = null; S.lDieRest = null; S.view = null; S.players = []; S.names = [];
+    var p = S.peer; S.peer = null; S.conn = null; G = null; D = null; U = null; X = null; Q = null; L = null; BR = null; NV = null; PK = null; if (ST) clearTimeout(ST.tm); ST = null; if (DW) clearTimeout(DW.tm); DW = null; clearInterval(S.bmT); BM = null; S.bmC = null; S.stAns = null; S.nvP = null; S.nvA = null; S.bqA = null; S.qAnim = null; S.lMove = null; S.lDie = null; S.lDieRest = null; S.view = null; S.players = []; S.names = [];
     S.code = ''; S.sel = null; S.dsel = null; S.uwild = null; S.local = false; S.isHost = false; S.offline = false; S.room = false; S.joined = false;
     clearTimeout(S.botT); S.botT = null; clearTimeout(S.idleT); S.idleT = null; S.idleWho = null; S.lastFx = 0; S.anim = null; clearInterval(S.hbT);
     if (S.relayEnd) { try { S.relayEnd(); } catch (e) {} S.relayEnd = null; }
@@ -5610,8 +6029,8 @@
     else if (S.screen === 'localnames') h = localNamesH();
     else if (S.screen === 'wait') h = '<div class="card"><p>' + esc(S.msg) + '</p></div>';
     else if (S.screen === 'lobby') h = lobbyH();
-    else h = S.game === 'domino' ? domH() : S.game === 'damas' ? dmH() : S.game === 'xadrez' ? xH() : S.game === 'sinuca' ? qH() : S.game === 'ludo' ? lH() : S.game === 'barreira' ? bqH() : S.game === 'naval' ? nvH() : S.game === 'poker' ? pkH() : S.game === 'stop' ? stH() : S.game === 'desenho' ? dwH() : unoH();
-    if (S.screen === 'game' && !g.solo && !g.nobot && !S.local && vv && !vv.over) h += autoBarH(vv);
+    else h = S.game === 'domino' ? domH() : S.game === 'damas' ? dmH() : S.game === 'xadrez' ? xH() : S.game === 'sinuca' ? qH() : S.game === 'ludo' ? lH() : S.game === 'barreira' ? bqH() : S.game === 'naval' ? nvH() : S.game === 'poker' ? pkH() : S.game === 'stop' ? stH() : S.game === 'desenho' ? dwH() : S.game === 'bomba' ? bmH() : unoH();
+    if (S.screen === 'game' && !g.solo && !g.nobot && !g.rt && !S.local && vv && !vv.over) h += autoBarH(vv);
     if (S.room && !S.local && (S.screen === 'lobby' || S.screen === 'game')) h += roomScoreH(S.isHost ? S.rscore : (vv && vv.rs) || S.lobbyRs, S.isHost ? pnames() : vv ? vv.names : S.names);
     if (S.help) h += helpH();
     mainEl.innerHTML = h;

@@ -11,6 +11,7 @@ Bookmarklet que abre uma janela flutuante (mover, redimensionar, minimizar) com 
 | Ludo (mesa redonda, dado arremessado) | 2 a 4 | online ou contra a máquina |
 | Barreiras (bloqueio 9×9) | 2 | online ou contra a máquina |
 | Batalha Naval | 2 | online ou contra a máquina |
+| Bombardeio (tempo real) | 2 a 4 | online ou contra a máquina |
 | Poker (Texas Hold'em) | 2 a 8 | online ou contra a máquina |
 | Stop / Adedonha | 2 a 8 | online |
 | Desenha e Adivinha | 2 a 8 | online |
