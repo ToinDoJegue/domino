@@ -1,7 +1,7 @@
 /* Jogos entre amigos: Dominó, Damas, Xadrez, Uno (online, por código de sala) e Paciência (solo). */
 (function () {
   if (window.__dominoBR && window.__dominoBR.v >= 3) { window.__dominoBR.show(); return; }
-  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.28e';
+  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.28f';
   /* armazenamento: usa o do navegador; onde ele é bloqueado (ex.: aba about:blank), guarda na memória da aba */
   var MEM = window.__jogosMem = window.__jogosMem || {};
   function lsGet(k) { try { var v = localStorage.getItem(k); if (v != null) return v; } catch (e) {} return Object.prototype.hasOwnProperty.call(MEM, k) ? MEM[k] : null; }
@@ -15,6 +15,7 @@
     sinuca: { name: 'Sinuca', icon: '🎱', min: 2, max: 2, local: true, desc: 'bola 8 com mira assistida — 2 jogadores online, no mesmo computador ou contra a máquina' },
     barreira: { name: 'Barreiras', icon: '🧱', min: 2, max: 2, desc: '2 jogadores — leve seu peão ao outro lado e bloqueie o caminho do adversário' },
     naval: { name: 'Batalha Naval', icon: '⚓', min: 2, max: 2, desc: '2 jogadores — afunde a frota do adversário' },
+    poker: { name: 'Poker', icon: '🃏', min: 2, max: 8, desc: "Texas Hold'em — 2 a 8 jogadores, online ou contra a máquina" },
     ludo: { name: 'Ludo', icon: '🎲', min: 2, max: 4, desc: '2 a 4 jogadores — online ou contra a máquina' },
     uno: { name: 'Uno', icon: '🃏', min: 2, max: 6, desc: '2 a 6 jogadores online' },
     paciencia: { name: 'Paciência', icon: '♠', solo: true, desc: '1 jogador' },
@@ -22,7 +23,7 @@
     mina: { name: 'Campo Minado', icon: '💣', solo: true, desc: '1 jogador — 3 níveis' },
     pintar: { name: 'Pintar', icon: '🎨', solo: true, desc: '1 jogador — pintura por números ou livre' }
   };
-  var ORDER = ['domino', 'damas', 'xadrez', 'sinuca', 'ludo', 'barreira', 'naval', 'uno', 'paciencia', 'sudoku', 'mina', 'pintar'];
+  var ORDER = ['domino', 'damas', 'xadrez', 'sinuca', 'ludo', 'barreira', 'naval', 'poker', 'uno', 'paciencia', 'sudoku', 'mina', 'pintar'];
 
   var CSS = ':host{all:initial}*{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}' +
     '.wrap{position:absolute;inset:0;background:radial-gradient(circle at 50% 30%,#1f6b45,#0d3a25);color:#f3f1e8;display:flex;flex-direction:column;overflow:hidden;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.18)}' +
@@ -190,6 +191,21 @@
     '.nvmis{position:absolute;z-index:20;width:14px;height:14px;font-size:14px;line-height:14px;color:#ffd36b;text-shadow:0 0 8px #ff8a2e;pointer-events:none}' +
     '.nvships{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}.nvships button.on{background:#f2c14e;color:#3a2a00}.nvships small{letter-spacing:-2px;opacity:.7}' +
     '.nvleg{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;font-size:11px;justify-content:center}.nvleg span{background:rgba(255,255,255,.12);padding:1px 6px;border-radius:6px}.nvleg span.dead{text-decoration:line-through;opacity:.5}.nvwait{text-align:center}' +
+    '.pktable{aspect-ratio:1.6;max-width:820px}.pkfelt{background:radial-gradient(ellipse at 50% 45%,#2f7a4e,#164a2f 70%);box-shadow:inset 0 0 0 10px #5b3a22,inset 0 0 0 13px #3e2715,inset 0 0 40px rgba(0,0,0,.5)}' +
+    '.pkmid{position:absolute;left:50%;top:48%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:6px;z-index:1}' +
+    '.pkboard{display:flex;gap:5px}.pkpot{font-weight:800;font-size:14px;display:flex;gap:6px;align-items:center}.pkinfo{font-size:11px;opacity:.7}' +
+    '.pkc{width:clamp(30px,6.2cqw,54px);aspect-ratio:.7;border-radius:6px;background:#fbfaf6;color:#1c1c1c;box-shadow:0 3px 6px rgba(0,0,0,.45);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;position:relative}' +
+    '.pktable{container-type:inline-size}.pkc b{font-size:clamp(12px,2.4cqw,20px);font-weight:800}.pkc i{font-style:normal;font-size:clamp(13px,2.7cqw,23px)}.pkc.red{color:#c8312b}' +
+    '.pkc.back{background:repeating-linear-gradient(45deg,#2b4f9a 0 5px,#21407f 5px 10px);border:3px solid #fbfaf6}.pkc.slot{background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 2px rgba(255,255,255,.15)}' +
+    '.pkc.flip{animation:pkflip .55s ease backwards}@keyframes pkflip{0%{transform:rotateY(90deg) translateY(-14px);opacity:.2}100%{transform:none}}' +
+    '.pkc.deal{animation:pkdeal .5s cubic-bezier(.2,.8,.3,1) backwards}@keyframes pkdeal{0%{transform:translate(var(--dx,0),var(--dy,-120px)) rotate(-25deg) scale(.6);opacity:0}100%{transform:none;opacity:1}}' +
+    '.pkseat{display:flex;flex-direction:column;align-items:center;min-width:76px}.pkseat.fold{opacity:.45}.pkseat.out{opacity:.3}.pkseat.win{box-shadow:0 0 0 3px #f2c14e,0 0 20px rgba(242,193,78,.6)}' +
+    '.pkhole{display:flex;gap:2px;margin-bottom:3px}.pkhole .pkc{width:clamp(26px,4.6cqw,42px)}.pkseat.me .pkhole .pkc{width:clamp(32px,6cqw,52px)}' +
+    '.pkd{display:inline-block;background:#fff;color:#222;border-radius:50%;width:16px;height:16px;font-size:10px;line-height:16px;text-align:center;font-weight:800}' +
+    '.pkbet{position:absolute;transform:translate(-50%,-50%);z-index:2}.pkbet.pop{animation:pkpop .45s ease}@keyframes pkpop{0%{transform:translate(-50%,-50%) scale(.3)}70%{transform:translate(-50%,-50%) scale(1.2)}100%{transform:translate(-50%,-50%)}}' +
+    '.pkchip{display:inline-flex;align-items:center;gap:3px;background:rgba(0,0,0,.45);padding:2px 8px 2px 3px;border-radius:12px;font-size:12px;font-weight:700}.pkchip::before{content:"";width:13px;height:13px;border-radius:50%;background:radial-gradient(circle,#fff 0 25%,#e2453c 26% 60%,#fff 61% 70%,#e2453c 71%)}' +
+    '.pkwin{background:#f2c14e!important;color:#3a2a00!important}' +
+    '.pkact{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}.pkr{display:flex;gap:6px;align-items:center;background:rgba(0,0,0,.25);padding:4px 8px;border-radius:12px}.pkr input{width:140px}.pkact .allin{background:#c8312b;color:#fff;border-color:#c8312b}' +
     '.toast{position:absolute;left:50%;top:38%;z-index:45;background:rgba(20,20,24,.92);color:#fff;border:2px solid #e2453c;border-radius:14px;padding:12px 18px;font-size:16px;box-shadow:0 10px 30px rgba(0,0,0,.45);pointer-events:none;white-space:nowrap}' +
     '.sact.spass{background:#e2453c;color:#fff;animation-duration:3.5s}' +
     '.btable{aspect-ratio:1.25}canvas.barr{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:96%;aspect-ratio:0.8254;z-index:1;cursor:pointer}.btable .seat{max-width:16%;text-align:center;padding:4px 6px}.btable .seat b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.btable .seat small{white-space:nowrap}.btable .felt{inset:3% 6%}' +
@@ -442,6 +458,7 @@
       else if (f.k === 'uno') sfx('uno');
       else if (f.k === 'pass') swish(0, 0.08, 0.2, 2000, 1500);
     }
+    if (g === 'poker') { pkStartFx(f, v); if (f.k === 'over' || v.over) overSound(v); S.anim = f; return; }
     if (g === 'naval') { nvStartFx(f, v); if (f.k === 'resign') overSound(v); if (v.over) rankRecord(v); S.anim = f; return; }
     if (g === 'barreira') { bqStartFx(f, v); if (f.k === 'start') sfx('wood'); if (f.k === 'resign') overSound(v); if (v.over) rankRecord(v); S.anim = f; return; }
     if (g === 'ludo') { lStartFx(f, v); if (f.k === 'start') sfx('clatter'); if (f.k === 'resign') overSound(v); S.anim = f; return; }
@@ -2549,6 +2566,277 @@
   window.addEventListener('keydown', function (e) { if (S.game === 'naval' && S.nvP && (e.key === 'r' || e.key === 'R')) { var t = e.composedPath && e.composedPath()[0]; if (t && t.tagName === 'INPUT') return; S.nvP.h = !S.nvP.h; render(); } }, true);
 
   /* =====================================================================
+     POKER — Texas Hold'em, 2 a 8 jogadores, fichas de brincadeira
+     ===================================================================== */
+  var PKSTART = 1000, PKCAT = ['Carta alta', 'Par', 'Dois pares', 'Trinca', 'Sequência', 'Flush', 'Full house', 'Quadra', 'Straight flush', 'Royal flush'];
+  var PKR = ['', '', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'], PKS = ['♠', '♥', '♦', '♣'];
+  function pkRank(c) { return c % 13 + 2; } function pkSuit(c) { return (c / 13) | 0; }
+  /* avalia 5 cartas: número maior = melhor */
+  function pkEval5(cs) {
+    var r = cs.map(pkRank).sort(function (a, b) { return b - a; }), fl = cs.every(function (c) { return pkSuit(c) === pkSuit(cs[0]); });
+    var cnt = {}; r.forEach(function (x) { cnt[x] = (cnt[x] || 0) + 1; });
+    var g = Object.keys(cnt).map(Number).sort(function (a, b) { return cnt[b] - cnt[a] || b - a; }), c0 = cnt[g[0]], c1 = cnt[g[1]] || 0;
+    var uniq = g.length === 5, hi = r[0], st = uniq && r[0] - r[4] === 4;
+    if (uniq && r[0] === 14 && r[1] === 5) { st = true; hi = 5; }
+    var cat, tb;
+    if (st && fl) { cat = hi === 14 ? 9 : 8; tb = [hi]; }
+    else if (c0 === 4) { cat = 7; tb = g; }
+    else if (c0 === 3 && c1 === 2) { cat = 6; tb = g; }
+    else if (fl) { cat = 5; tb = r; }
+    else if (st) { cat = 4; tb = [hi]; }
+    else if (c0 === 3) { cat = 3; tb = g; }
+    else if (c0 === 2 && c1 === 2) { cat = 2; tb = g; }
+    else if (c0 === 2) { cat = 1; tb = g; }
+    else { cat = 0; tb = r; }
+    var sc = cat; for (var k = 0; k < 5; k++) sc = sc * 15 + (tb[k] || 0);
+    return { sc: sc, cat: cat };
+  }
+  var PKC5 = (function () { var o = []; for (var a = 0; a < 7; a++) for (var b = a + 1; b < 7; b++) { var s = []; for (var k = 0; k < 7; k++) if (k !== a && k !== b) s.push(k); o.push(s); } return o; })();
+  function pkBest(cards) {
+    if (cards.length <= 5) return pkEval5(cards.concat([]).slice(0, 5));
+    var best = null, n = cards.length;
+    if (n === 6) { for (var x = 0; x < 6; x++) { var e = pkEval5(cards.filter(function (_, k) { return k !== x; })); if (!best || e.sc > best.sc) best = e; } return best; }
+    PKC5.forEach(function (ix) { var e = pkEval5(ix.map(function (k) { return cards[k]; })); if (!best || e.sc > best.sc) best = e; });
+    return best;
+  }
+  function pkNew() {
+    PK = { chips: S.players.map(function () { return PKSTART; }), dealer: Math.floor(Math.random() * S.players.length) - 1, hand: 0, sb: 10, bb: 20, over: null, log: 'Embaralhando…', stage: 'wait' };
+    fx('start'); broadcast();
+    setTimeout(function () { pkDeal(); }, 900);
+  }
+  function pkNext(i, pred) { var n = S.players.length; for (var k = 1; k <= n; k++) { var j = (i + k) % n; if (pred(j)) return j; } return -1; }
+  function pkPut(i, amt) { amt = Math.max(0, Math.min(amt, PK.chips[i])); PK.chips[i] -= amt; PK.bet[i] += amt; PK.tot[i] += amt; if (!PK.chips[i]) PK.allin[i] = true; return amt; }
+  function pkDeal() {
+    var z = PK; if (!z || z.over || PK !== z) return;
+    var n = S.players.length, alive = function (j) { return z.chips[j] > 0; };
+    var cnt = z.chips.filter(function (c) { return c > 0; }).length;
+    if (cnt < 2) { var w = z.chips.findIndex(function (c) { return c > 0; }); z.over = { winner: w, why: 'ficou com todas as fichas' }; z.log = pnames()[w] + ' ficou com todas as fichas!'; fx('over'); broadcast(); return; }
+    z.hand++;
+    if (z.hand > 1 && (z.hand - 1) % 10 === 0) { z.sb *= 2; z.bb *= 2; }
+    z.dealer = pkNext(z.dealer, alive);
+    z.deck = shuffle(Array.from({ length: 52 }, function (_, k) { return k; }));
+    z.inH = z.chips.map(function (c) { return c > 0; });
+    z.cards = z.inH.map(function (on) { return on ? [z.deck.pop(), z.deck.pop()] : null; });
+    z.board = []; z.bet = new Array(n).fill(0); z.tot = new Array(n).fill(0); z.folded = z.inH.map(function (on) { return !on; }); z.allin = new Array(n).fill(false); z.acted = new Array(n).fill(false);
+    z.result = null; z.stage = 'pre';
+    var hu = cnt === 2;
+    z.sbI = hu ? z.dealer : pkNext(z.dealer, alive); z.bbI = pkNext(z.sbI, alive);
+    pkPut(z.sbI, z.sb); pkPut(z.bbI, z.bb);
+    z.curBet = z.bb; z.minRaise = z.bb;
+    z.toAct = pkNext(z.bbI, function (j) { return z.inH[j] && !z.folded[j] && !z.allin[j]; });
+    z.log = 'Mão ' + z.hand + ' · blinds ' + z.sb + '/' + z.bb;
+    fx('deal', { hand: z.hand });
+    pkAfter(true);
+  }
+  function pkCanAct(j) { return PK.inH[j] && !PK.folded[j] && !PK.allin[j]; }
+  function pkPot() { return PK.tot ? PK.tot.reduce(function (a, b) { return a + b; }, 0) : 0; }
+  function pkAct(i, d) {
+    var z = PK; if (!z) return;
+    var nm = pnames();
+    if (d.t === 'resign' && !z.over) { return; }
+    if (z.over || z.stage === 'end' || z.stage === 'wait' || z.stage === 'run' || z.toAct !== i) return;
+    var need = z.curBet - z.bet[i], what = '';
+    if (d.t === 'fold') { z.folded[i] = true; what = 'desistiu'; fx('fold', { who: i }); }
+    else if (d.t === 'check') { if (need > 0) return; what = 'passou'; fx('check', { who: i }); }
+    else if (d.t === 'call') { if (need <= 0) return; var pd = pkPut(i, need); what = z.allin[i] ? 'pagou ' + pd + ' (all-in)' : 'pagou ' + pd; fx('chips', { who: i, amt: pd, k: 'call' }); }
+    else if (d.t === 'raise' || d.t === 'allin') {
+      var to = d.t === 'allin' ? z.bet[i] + z.chips[i] : Math.floor(+d.to || 0);
+      var maxTo = z.bet[i] + z.chips[i];
+      if (to > maxTo) to = maxTo;
+      if (to <= z.curBet) { if (d.t === 'allin' && to > z.bet[i]) { pkPut(i, to - z.bet[i]); what = 'all-in de ' + to; fx('chips', { who: i, amt: to, k: 'allin' }); } else return; }
+      else {
+        if (to < z.curBet + z.minRaise && to < maxTo) return;
+        var inc = to - z.curBet; pkPut(i, to - z.bet[i]);
+        if (inc >= z.minRaise) z.minRaise = inc;
+        z.curBet = to;
+        z.acted = z.acted.map(function (a, j) { return j === i ? a : false; });
+        what = z.allin[i] ? 'all-in de ' + to + '!' : 'aumentou para ' + to;
+        fx('chips', { who: i, amt: to, k: z.allin[i] ? 'allin' : 'raise' });
+      }
+    } else return;
+    z.acted[i] = true;
+    z.log = nm[i] + ' ' + what;
+    pkAfter(false);
+  }
+  function pkAfter(fresh) {
+    var z = PK, live = [];
+    z.inH.forEach(function (on, j) { if (on && !z.folded[j]) live.push(j); });
+    if (live.length === 1) { pkCollect(); pkAward([[pkPot(), [live[0]]]], false); return; }
+    var can = live.filter(function (j) { return !z.allin[j]; });
+    var done = can.every(function (j) { return z.acted[j] && z.bet[j] === z.curBet; }) && live.every(function (j) { return z.allin[j] || z.bet[j] === z.curBet; });
+    if (can.length <= 1 && live.every(function (j) { return z.allin[j] || z.bet[j] >= z.curBet; })) done = true;
+    if (!done) {
+      if (!fresh || !pkCanAct(z.toAct)) z.toAct = pkNext(fresh ? z.toAct - 1 + S.players.length : z.toAct, pkCanAct);
+      broadcast(); return;
+    }
+    /* próxima rua */
+    pkCollect();
+    if (z.stage === 'river') { pkShowdown(); return; }
+    var runOut = can.length <= 1;
+    pkStreet();
+    if (runOut) { z.toAct = -1; z.stage = z.stage; z.running = true; broadcast(); setTimeout(function () { if (PK === z) pkRun(); }, 1500); return; }
+    z.toAct = pkNext(z.dealer, pkCanAct);
+    broadcast();
+  }
+  function pkStreet() {
+    var z = PK;
+    if (z.stage === 'pre') { z.deck.pop(); z.board.push(z.deck.pop(), z.deck.pop(), z.deck.pop()); z.stage = 'flop'; }
+    else if (z.stage === 'flop') { z.deck.pop(); z.board.push(z.deck.pop()); z.stage = 'turn'; }
+    else if (z.stage === 'turn') { z.deck.pop(); z.board.push(z.deck.pop()); z.stage = 'river'; }
+    z.acted = z.acted.map(function () { return false; }); z.curBet = 0; z.minRaise = z.bb;
+    fx('board', { stage: z.stage, n: z.board.length });
+  }
+  function pkRun() { var z = PK; if (z.stage === 'river') { z.running = false; pkShowdown(); return; } pkStreet(); z.toAct = -1; broadcast(); setTimeout(function () { if (PK === z) pkRun(); }, 1500); }
+  function pkCollect() { var z = PK; z.bet = z.bet.map(function () { return 0; }); }
+  function pkShowdown() {
+    var z = PK, live = [];
+    z.inH.forEach(function (on, j) { if (on && !z.folded[j]) live.push(j); });
+    /* potes paralelos pelos níveis de aposta */
+    var levels = [].concat(z.tot).filter(function (x, j) { return x > 0 && live.indexOf(j) >= 0; }).sort(function (a, b) { return a - b; }).filter(function (x, k, a) { return a.indexOf(x) === k; });
+    var pots = [], prev = 0;
+    levels.forEach(function (lv) {
+      var amt = 0; z.tot.forEach(function (t) { amt += Math.max(0, Math.min(t, lv) - prev); });
+      var elig = live.filter(function (j) { return z.tot[j] >= lv; });
+      if (amt > 0) pots.push([amt, elig]);
+      prev = lv;
+    });
+    var rest = pkPot() - pots.reduce(function (a, p) { return a + p[0]; }, 0); if (rest > 0 && pots.length) pots[pots.length - 1][0] += rest;
+    pkAward(pots, true);
+  }
+  function pkAward(pots, show) {
+    var z = PK, nm = pnames(), wins = [], ev = {};
+    if (show) z.inH.forEach(function (on, j) { if (on && !z.folded[j]) ev[j] = pkBest(z.cards[j].concat(z.board)); });
+    pots.forEach(function (p) {
+      var amt = p[0], el = p[1], ws = el;
+      if (show && el.length > 1) { var best = Math.max.apply(null, el.map(function (j) { return ev[j].sc; })); ws = el.filter(function (j) { return ev[j].sc === best; }); }
+      var share = Math.floor(amt / ws.length), extra = amt - share * ws.length;
+      ws.forEach(function (j, k) { var got = share + (k === 0 ? extra : 0); z.chips[j] += got; wins.push({ i: j, amt: got, hand: show ? PKCAT[ev[j].cat] : null }); });
+    });
+    /* junta por jogador */
+    var by = {}; wins.forEach(function (w) { if (!by[w.i]) by[w.i] = { i: w.i, amt: 0, hand: w.hand }; by[w.i].amt += w.amt; });
+    z.result = { wins: Object.keys(by).map(function (k) { return by[k]; }), show: show, reveal: show ? Object.keys(ev).map(Number) : [] };
+    z.stage = 'end'; z.toAct = -1; z.tot = z.tot.map(function () { return 0; });
+    z.log = z.result.wins.map(function (w) { return nm[w.i] + ' ganhou ' + w.amt + (w.hand ? ' com ' + w.hand : ''); }).join(' · ');
+    fx('win', { wins: z.result.wins });
+    broadcast();
+    var zz = z; setTimeout(function () { if (PK === zz && !zz.over) pkDeal(); }, show ? 6000 : 3800);
+  }
+  function pkView(i) {
+    var z = PK, my = !z.over && z.toAct === i && z.stage !== 'end';
+    var v = { t: 'state', game: 'poker', you: i, my: my, names: pnames(), chips: z.chips, stage: z.stage, hand: z.hand, sb: z.sb, bb: z.bb, dealer: z.dealer, over: z.over, log: z.log, fx: FX, toAct: z.toAct };
+    if (z.inH) {
+      v.inH = z.inH; v.folded = z.folded; v.allin = z.allin; v.bet = z.bet; v.board = z.board; v.pot = pkPot(); v.sbI = z.sbI; v.bbI = z.bbI; v.result = z.result;
+      v.cards = z.cards.map(function (cs, j) { return cs && (j === i || (z.result && z.result.reveal.indexOf(j) >= 0)) ? cs : cs ? [-1, -1] : null; });
+      if (my) { var need = z.curBet - z.bet[i]; v.opt = { call: Math.min(need, z.chips[i]), canCheck: need <= 0, minTo: Math.min(z.curBet + z.minRaise, z.bet[i] + z.chips[i]), maxTo: z.bet[i] + z.chips[i], curBet: z.curBet, myBet: z.bet[i] }; }
+      if (z.cards[i] && z.board.length >= 3) { var e = pkBest(z.cards[i].concat(z.board)); v.myHand = PKCAT[e.cat]; }
+    }
+    return v;
+  }
+  /* ---------- máquina: chance de vencer por simulação ---------- */
+  function pkEquity(hole, board, nOpp, sims) {
+    var used = {}; hole.concat(board).forEach(function (c) { used[c] = 1; });
+    var rest = []; for (var c = 0; c < 52; c++) if (!used[c]) rest.push(c);
+    var win = 0;
+    for (var s = 0; s < sims; s++) {
+      var d = rest.slice(), k = 0, pick = function () { var j = k + Math.floor(Math.random() * (d.length - k)), t = d[k]; d[k] = d[j]; d[j] = t; return d[k++]; };
+      var b = board.slice(); while (b.length < 5) b.push(pick());
+      var me = pkBest(hole.concat(b)).sc, best = 0, tie = 0;
+      for (var o = 0; o < nOpp; o++) { var e = pkBest([pick(), pick()].concat(b)).sc; if (e > best) { best = e; tie = 0; } if (e === best) tie++; }
+      if (me > best) win++; else if (me === best) win += 1 / (tie + 1);
+    }
+    return win / sims;
+  }
+  function botPoker(t, Lv) {
+    var z = PK; if (z.toAct !== t || z.stage === 'end') return null;
+    var nOpp = z.inH.filter(function (on, j) { return on && !z.folded[j] && j !== t; }).length;
+    var eq = pkEquity(z.cards[t], z.board, nOpp, Lv === 'dificil' ? 260 : 140);
+    var need = z.curBet - z.bet[t], pot = pkPot(), odds = need / (pot + need || 1), chips = z.chips[t];
+    if (Lv === 'facil') eq += (Math.random() - 0.5) * 0.3;
+    var bluff = Math.random() < (Lv === 'dificil' ? 0.08 : Lv === 'medio' ? 0.05 : 0.02);
+    var strong = 1 / (nOpp + 1) + (Lv === 'dificil' ? 0.22 : 0.28);
+    var raiseTo = function (f) { var to = z.curBet + Math.max(z.minRaise, Math.round(pot * f / 10) * 10); return Math.min(to, z.bet[t] + chips); };
+    if ((eq > strong + 0.18 || (bluff && z.stage !== 'pre')) && chips > need) {
+      if (eq > 0.85 && Math.random() < 0.3) return { t: 'allin' };
+      return { t: 'raise', to: raiseTo(eq > strong + 0.3 ? 0.9 : 0.6) };
+    }
+    if (need <= 0) return { t: 'check' };
+    if (eq > odds + (Lv === 'facil' ? -0.05 : 0.03) || (Lv === 'facil' && Math.random() < 0.3)) return { t: 'call' };
+    return { t: 'fold' };
+  }
+  function pkBotDelay() { var f = FX || {}; return f.k === 'deal' ? 2200 : f.k === 'board' ? 1900 : 1500; }
+  function pkGone() {}
+
+  /* ---------- tela ---------- */
+  function pkCard(c, cls, st) {
+    if (c == null) return '';
+    if (c < 0) return '<div class="pkc back' + (cls ? ' ' + cls : '') + '"' + (st ? ' style="' + st + '"' : '') + '></div>';
+    var red = pkSuit(c) === 1 || pkSuit(c) === 2;
+    return '<div class="pkc' + (red ? ' red' : '') + (cls ? ' ' + cls : '') + '"' + (st ? ' style="' + st + '"' : '') + '><b>' + PKR[pkRank(c)] + '</b><i>' + PKS[pkSuit(c)] + '</i></div>';
+  }
+  function pkChips(n) { return '<span class="pkchip">' + n + '</span>'; }
+  function pkH() {
+    var v = S.view, n = v.names.length, f = v.fx || {}, fx2 = f.x || {};
+    var h = '<div class="utable pktable"><div class="felt pkfelt"></div>';
+    /* centro: mesa, pote e cartas comunitárias */
+    h += '<div class="pkmid">' + (v.pot ? '<div class="pkpot">Pote ' + pkChips(v.pot) + '</div>' : '') + '<div class="pkboard">';
+    for (var b = 0; b < 5; b++) {
+      var c = v.board && v.board[b], fresh = f.k === 'board' && b >= (fx2.n === 3 ? 0 : fx2.n - 1) && b < fx2.n;
+      h += c != null ? pkCard(c, fresh ? 'flip' : '', fresh ? 'animation-delay:' + (b - (fx2.n === 3 ? 0 : fx2.n - 1)) * 180 + 'ms' : '') : '<div class="pkc slot"></div>';
+    }
+    h += '</div><div class="pkinfo">Mão ' + (v.hand || 0) + ' · blinds ' + v.sb + '/' + v.bb + '</div></div>';
+    v.names.forEach(function (nm, i) {
+      var j = (i - v.you + n) % n, ang = (90 + j * 360 / n) * Math.PI / 180;
+      var x = 50 + 41 * Math.cos(ang), y = 50 + 39 * Math.sin(ang);
+      var bx = 50 + 24 * Math.cos(ang), by = 50 + 22 * Math.sin(ang);
+      var out = !v.chips[i] && !(v.inH && v.inH[i] && !v.folded[i]), fold = v.folded && v.folded[i] && v.inH[i];
+      var win = v.result && v.result.wins.filter(function (w) { return w.i === i; })[0];
+      var act = f.x && f.x.who === i ? ({ fold: 'desistiu', check: 'passou', chips: fx2.k === 'call' ? 'pagou' : fx2.k === 'allin' ? 'ALL-IN!' : 'aumentou' })[f.k] : '';
+      var cs = v.cards && v.cards[i], dealCls = f.k === 'deal' ? 'deal' : '';
+      h += '<div class="seat pkseat' + (v.toAct === i && v.stage !== 'end' ? ' on' : '') + (i === v.you ? ' me' : '') + (fold ? ' fold' : '') + (out ? ' out' : '') + (win ? ' win' : '') + (y < 25 ? ' stop' : '') + '" style="left:' + x + '%;top:' + y + '%">' +
+        (cs ? '<div class="pkhole">' + pkCard(cs[0], dealCls, 'animation-delay:' + (j * 90) + 'ms') + pkCard(cs[1], dealCls, 'animation-delay:' + (j * 90 + n * 90) + 'ms') + '</div>' : '') +
+        '<b>' + (i === v.you ? 'Você' : esc(nm)) + (i === v.dealer ? ' <span class="pkd">D</span>' : '') + '</b><small>' + (out ? 'fora' : '💰 ' + v.chips[i]) + (v.allin && v.allin[i] && !fold ? ' · all-in' : '') + '</small>' +
+        (win ? '<span class="sact pkwin">+' + win.amt + (win.hand ? ' · ' + win.hand : '') + '</span>' : act ? '<span class="sact">' + act + '</span>' : '') + '</div>';
+      if (v.bet && v.bet[i]) h += '<div class="pkbet' + (f.k === 'chips' && fx2.who === i ? ' pop' : '') + '" style="left:' + bx + '%;top:' + by + '%">' + pkChips(v.bet[i]) + '</div>';
+    });
+    h += '</div>';
+    h += '<div class="st">' + esc(v.log) + (v.myHand && v.cards && v.cards[v.you] && !(v.folded && v.folded[v.you]) ? ' · <b>Seu jogo: ' + esc(v.myHand) + '</b>' : '') + '</div>';
+    if (v.my && v.opt) {
+      var o = v.opt, val = S.pkRaise && S.pkRaise >= o.minTo && S.pkRaise <= o.maxTo ? S.pkRaise : o.minTo;
+      h += '<div class="pkact"><button data-a="pkfold">Desistir</button>' +
+        (o.canCheck ? '<button data-a="pkcheck" class="pri">Passar</button>' : '<button data-a="pkcall" class="pri">Pagar ' + o.call + '</button>') +
+        (o.maxTo > o.curBet ? '<span class="pkr"><input type="range" data-a="pkrange" min="' + o.minTo + '" max="' + o.maxTo + '" step="' + Math.max(1, Math.round(v.bb / 2)) + '" value="' + val + '"><button data-a="pkraise">' + (o.curBet ? 'Aumentar' : 'Apostar') + ' <b class="pkrv">' + val + '</b></button></span>' +
+          '<button data-a="pkallin" class="allin">All-in ' + o.maxTo + '</button>' : '') + '</div>';
+    }
+    if (v.over) h += '<div class="ov late"><div class="card"><h2>' + esc(v.names[v.over.winner]) + ' venceu! 🃏</h2><p class="mut">Ficou com todas as fichas.</p>' + nextBtn('Jogar de novo') + '</div></div>';
+    return h;
+  }
+  function pkStartFx(f, v) {
+    var x = f.x || {};
+    if (f.k === 'deal') { for (var k = 0; k < Math.min(16, v.names.length * 2); k++) swish(k * 0.09, 0.08, 0.05, 1800, 2600); S.pkRaise = null; }
+    else if (f.k === 'board') { [0, 1, 2].slice(0, x.n === 3 ? 3 : 1).forEach(function (k) { swish(k * 0.18, 0.1, 0.07, 1500, 2400); knock(k * 0.18 + 0.08, 1400, 0.02, 0.2, 4, 400); }); }
+    else if (f.k === 'chips') { var nn = x.k === 'allin' ? 7 : x.k === 'raise' ? 4 : 2; for (var j = 0; j < nn; j++) knock(j * 0.05, 2600 + Math.random() * 900, 0.025, 0.35, 5, 1200); }
+    else if (f.k === 'check') knock(0, 500, 0.04, 0.5, 3, 200), knock(0.12, 500, 0.04, 0.5, 3, 200);
+    else if (f.k === 'fold') swish(0, 0.2, 0.05, 700, 1400);
+    else if (f.k === 'win') { for (var w = 0; w < 10; w++) knock(0.2 + w * 0.045, 2400 + Math.random() * 1200, 0.025, 0.3, 5, 1200); if ((x.wins || []).some(function (q) { return q.i === v.you; })) [659, 784, 988].forEach(function (fq, k) { tone(0.5 + k * 0.1, fq, 0.25, 0.04, 'triangle'); }); }
+    if (v.my && f.k !== 'win') sfx('ping', 0.1);
+  }
+  function pkAction(a, el) {
+    var v = S.view; if (!v || v.game !== 'poker' || !v.my) return false;
+    if (a === 'pkfold') send({ t: 'fold' });
+    else if (a === 'pkcheck') send({ t: 'check' });
+    else if (a === 'pkcall') send({ t: 'call' });
+    else if (a === 'pkallin') send({ t: 'allin' });
+    else if (a === 'pkraise') send({ t: 'raise', to: S.pkRaise || v.opt.minTo });
+    else if (a === 'pkrange') return true;
+    else return false;
+    return true;
+  }
+  mainEl.addEventListener('input', function (e) {
+    if (S.game !== 'poker' || !e.target.matches || !e.target.matches('[data-a=pkrange]')) return;
+    S.pkRaise = +e.target.value; var b = mainEl.querySelector('.pkrv'); if (b) b.textContent = S.pkRaise;
+  });
+
+  /* =====================================================================
      UNO
      ===================================================================== */
   var UCOL = ['r', 'y', 'g', 'b'], UCN = { r: 'vermelho', y: 'amarelo', g: 'verde', b: 'azul' };
@@ -2858,6 +3146,7 @@
     if (S.game === 'ludo') return L.over ? null : L.turn;
     if (S.game === 'barreira') return BR.over ? null : BR.turn;
     if (S.game === 'naval') return NV.over || NV.phase !== 'battle' ? null : NV.turn;
+    if (S.game === 'poker') return PK.over || PK.stage === 'end' || PK.stage === 'wait' || !(PK.toAct >= 0) ? null : PK.toAct;
     return null;
   }
   function botSchedule() {
@@ -2874,7 +3163,7 @@
     }
     var t = curTurn();
     idleSchedule();
-    if (t != null && isBotNow(t)) S.botT = setTimeout(botTick, (S.game === 'ludo' ? lBotDelay() : S.game === 'barreira' ? bqBotDelay() : S.game === 'naval' ? nvBotDelay() : S.game === 'sinuca' ? Q.steps / 120 * 1000 + 1300 : S.game === 'uno' ? 1700 + (FX && FX.x && FX.x.pairs ? 2600 : 0) : S.game === 'xadrez' || S.game === 'damas' ? 1000 : S.game === 'domino' ? 1700 + (FX && FX.x && FX.x.passed ? FX.x.passed.length * 1300 : 0) : 700) + Math.random() * 500);
+    if (t != null && isBotNow(t)) S.botT = setTimeout(botTick, (S.game === 'ludo' ? lBotDelay() : S.game === 'barreira' ? bqBotDelay() : S.game === 'naval' ? nvBotDelay() : S.game === 'poker' ? pkBotDelay() : S.game === 'sinuca' ? Q.steps / 120 * 1000 + 1300 : S.game === 'uno' ? 1700 + (FX && FX.x && FX.x.pairs ? 2600 : 0) : S.game === 'xadrez' || S.game === 'damas' ? 1000 : S.game === 'domino' ? 1700 + (FX && FX.x && FX.x.passed ? FX.x.passed.length * 1300 : 0) : 700) + Math.random() * 500);
   }
   function botTick() {
     S.botT = null;
@@ -2889,6 +3178,7 @@
       else if (S.game === 'ludo') a = botLudo(t, L);
       else if (S.game === 'barreira') a = botBarreira(t, L);
       else if (S.game === 'naval') a = botNaval(t, L);
+      else if (S.game === 'poker') a = botPoker(t, L);
     } catch (e) { a = null; }
     if (a) { S.autoActing = true; try { act(t, a); } finally { S.autoActing = false; } }
   }
@@ -4212,7 +4502,7 @@
   /* =====================================================================
      SALA / REDE (genérico)
      ===================================================================== */
-  function inGame() { return !!({ domino: G, damas: D, uno: U, xadrez: X, sinuca: Q, ludo: L, barreira: BR, naval: NV })[S.game]; }
+  function inGame() { return !!({ domino: G, damas: D, uno: U, xadrez: X, sinuca: Q, ludo: L, barreira: BR, naval: NV, poker: PK })[S.game]; }
   function localTurn() { return S.game === 'xadrez' ? xTurnIdx() : S.game === 'sinuca' ? Q.turn : dmTurnIdx(); }
   /* ---------- piloto automático: o bot joga por quem ficou 60 s parado ---------- */
   var IDLE_MS = window.__jogosIdle || 60000;
@@ -4256,6 +4546,7 @@
     else if (S.game === 'ludo') lAct(i, d);
     else if (S.game === 'barreira') bqAct(i, d);
     else if (S.game === 'naval') nvAct(i, d);
+    else if (S.game === 'poker') pkAct(i, d);
   }
   function viewFor(i) {
     var v = viewFor0(i), p = S.players[i] || {};
@@ -4265,13 +4556,13 @@
     v.rs = S.rscore;
     return v;
   }
-  function viewFor0(i) { return S.game === 'domino' ? domView(i) : S.game === 'damas' ? dmView(i) : S.game === 'xadrez' ? xView(i) : S.game === 'sinuca' ? qView(i) : S.game === 'ludo' ? lView(i) : S.game === 'barreira' ? bqView(i) : S.game === 'naval' ? nvView(i) : unoView(i); }
+  function viewFor0(i) { return S.game === 'domino' ? domView(i) : S.game === 'damas' ? dmView(i) : S.game === 'xadrez' ? xView(i) : S.game === 'sinuca' ? qView(i) : S.game === 'ludo' ? lView(i) : S.game === 'barreira' ? bqView(i) : S.game === 'naval' ? nvView(i) : S.game === 'poker' ? pkView(i) : unoView(i); }
   function startGame(fresh) {
     if (fresh && S.players.some(function (p) { return p.gone; })) {
       S.players = S.players.filter(function (p) { return !p.gone; });
       if (S.players.length < GAMES[S.game].min) { S.err = 'Falta gente para começar.'; broadcastLobby(); return; }
     }
-    if (fresh) { G = null; D = null; U = null; X = null; Q = null; L = null; BR = null; NV = null; }
+    if (fresh) { G = null; D = null; U = null; X = null; Q = null; L = null; BR = null; NV = null; PK = null; }
     if (S.game === 'domino') domNew(fresh);
     else if (S.game === 'damas') dmNew();
     else if (S.game === 'uno') unoNew(fresh);
@@ -4280,6 +4571,7 @@
     else if (S.game === 'ludo') lNew();
     else if (S.game === 'barreira') bqNew();
     else if (S.game === 'naval') nvNew();
+    else if (S.game === 'poker') pkNew();
   }
   function broadcast() {
     roomScore();
@@ -4546,7 +4838,7 @@
     }
     S.players.splice(i, 1);
     roomSys(name + ' saiu da sala');
-    if (inGame()) { G = null; D = null; U = null; X = null; Q = null; L = null; BR = null; NV = null; S.err = name + ' saiu. A partida foi encerrada.'; }
+    if (inGame()) { G = null; D = null; U = null; X = null; Q = null; L = null; BR = null; NV = null; PK = null; S.err = name + ' saiu. A partida foi encerrada.'; }
     broadcastLobby();
   }
   function joinRoom(code) {
@@ -4751,7 +5043,7 @@
     S.pubRoom = false;
     S.tok = (S.tok || 0) + 1; S.room = false;
     (S.players || []).forEach(function (pl) { if (pl.conn instanceof RelayConn) try { pl.conn.close(); } catch (e) {} });
-    var p = S.peer; S.peer = null; S.conn = null; G = null; D = null; U = null; X = null; Q = null; L = null; BR = null; NV = null; S.nvP = null; S.nvA = null; S.bqA = null; S.qAnim = null; S.lMove = null; S.lDie = null; S.lDieRest = null; S.view = null; S.players = []; S.names = [];
+    var p = S.peer; S.peer = null; S.conn = null; G = null; D = null; U = null; X = null; Q = null; L = null; BR = null; NV = null; PK = null; S.nvP = null; S.nvA = null; S.bqA = null; S.qAnim = null; S.lMove = null; S.lDie = null; S.lDieRest = null; S.view = null; S.players = []; S.names = [];
     S.code = ''; S.sel = null; S.dsel = null; S.uwild = null; S.local = false; S.isHost = false; S.offline = false; S.room = false; S.joined = false;
     clearTimeout(S.botT); S.botT = null; clearTimeout(S.idleT); S.idleT = null; S.idleWho = null; S.lastFx = 0; S.anim = null; clearInterval(S.hbT);
     if (S.relayEnd) { try { S.relayEnd(); } catch (e) {} S.relayEnd = null; }
@@ -4839,7 +5131,7 @@
     else if (S.screen === 'localnames') h = localNamesH();
     else if (S.screen === 'wait') h = '<div class="card"><p>' + esc(S.msg) + '</p></div>';
     else if (S.screen === 'lobby') h = lobbyH();
-    else h = S.game === 'domino' ? domH() : S.game === 'damas' ? dmH() : S.game === 'xadrez' ? xH() : S.game === 'sinuca' ? qH() : S.game === 'ludo' ? lH() : S.game === 'barreira' ? bqH() : S.game === 'naval' ? nvH() : unoH();
+    else h = S.game === 'domino' ? domH() : S.game === 'damas' ? dmH() : S.game === 'xadrez' ? xH() : S.game === 'sinuca' ? qH() : S.game === 'ludo' ? lH() : S.game === 'barreira' ? bqH() : S.game === 'naval' ? nvH() : S.game === 'poker' ? pkH() : unoH();
     if (S.screen === 'game' && !g.solo && !S.local && vv && !vv.over) h += autoBarH(vv);
     if (S.room && !S.local && (S.screen === 'lobby' || S.screen === 'game')) h += roomScoreH(S.isHost ? S.rscore : (vv && vv.rs) || S.lobbyRs, S.isHost ? pnames() : vv ? vv.names : S.names);
     if (S.help) h += helpH();
@@ -4939,6 +5231,7 @@
     }
     if (a === 'leave') { if (S.screen !== 'game' || confirm('Sair da sala?')) { cleanup(); S.screen = 'menu'; S.err = ''; render(); } return; }
     if (S.game === 'naval' && nvAction(a, el)) return;
+    if (S.game === 'poker' && pkAction(a, el)) return;
     if (S.game === 'pintar') { pnAct(a, el); return; }
     if (S.game === 'sudoku') { skAct(a, el); return; }
     if (S.game === 'mina') { mnAct(a, el, e); return; }
