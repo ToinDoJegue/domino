@@ -1,7 +1,7 @@
 /* Jogos entre amigos: Dominó, Damas, Xadrez, Uno (online, por código de sala) e Paciência (solo). */
 (function () {
   if (window.__dominoBR && window.__dominoBR.v >= 3) { window.__dominoBR.show(); return; }
-  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.28g';
+  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.28h';
   /* armazenamento: usa o do navegador; onde ele é bloqueado (ex.: aba about:blank), guarda na memória da aba */
   var MEM = window.__jogosMem = window.__jogosMem || {};
   function lsGet(k) { try { var v = localStorage.getItem(k); if (v != null) return v; } catch (e) {} return Object.prototype.hasOwnProperty.call(MEM, k) ? MEM[k] : null; }
@@ -3167,19 +3167,26 @@
     var cur = null, sendT = null, buf = [];
     function pt(e) { var r = cv.getBoundingClientRect(); return [Math.round((e.clientX - r.left) / r.width * 800), Math.round((e.clientY - r.top) / r.height * 600)]; }
     function flush() { if (buf.length && cur) { send({ t: 'line', id: cur.id, c: cur.c, w: cur.w, p: buf }); buf = []; } }
+    function canDraw() { var v = S.view; return !!(v && v.game === 'desenho' && v.phase === 'draw' && v.drawer === v.you); }
     cv.addEventListener('pointerdown', function (e) {
-      var v = S.view; if (!v || v.game !== 'desenho' || v.phase !== 'draw' || v.drawer !== v.you) return;
+      if (cur) end();
+      if (!canDraw() || (e.pointerType === 'mouse' && e.button !== 0)) return;
       try { cv.setPointerCapture(e.pointerId); } catch (x) {}
       cur = { id: Math.random().toString(36).slice(2, 10), c: S.dwErase ? '#ffffff' : S.dwCol, w: S.dwErase ? S.dwW * 2.5 : S.dwW, p: [pt(e)] };
       S.dwStrokes.push(cur); buf = [cur.p[0]]; dwPaint(cur, 0);
       sendT = setInterval(flush, 60);
     });
     cv.addEventListener('pointermove', function (e) {
-      if (!cur) return; var p = pt(e), l = cur.p[cur.p.length - 1]; if (Math.abs(p[0] - l[0]) + Math.abs(p[1] - l[1]) < 2) return;
+      if (!cur) return;
+      /* só desenha com o botão apertado e na própria vez */
+      if ((e.pointerType === 'mouse' && !(e.buttons & 1)) || !canDraw()) { end(); return; }
+      var p = pt(e), l = cur.p[cur.p.length - 1]; if (Math.abs(p[0] - l[0]) + Math.abs(p[1] - l[1]) < 2) return;
       cur.p.push(p); buf.push(p); dwPaint(cur, cur.p.length - 2);
     });
-    var end = function () { if (!cur) return; flush(); clearInterval(sendT); cur = null; };
-    cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+    function end() { clearInterval(sendT); if (!cur) return; if (canDraw()) flush(); buf = []; cur = null; }
+    S.dwEnd = end;
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (ev) { cv.addEventListener(ev, end); });
+    window.addEventListener('pointerup', end, true); window.addEventListener('blur', end);
     return cv;
   }
   function dwPaint(st, from) {
@@ -3231,6 +3238,7 @@
   }
   function dwStartFx(f, v) {
     var x = f.x || {};
+    if (S.dwEnd) S.dwEnd();
     if (f.k === 'choose') { dwRemoteAll([]); S.dwErase = false; if (x.who === v.you) sfx('ping'); }
     else if (f.k === 'draw') { tone(0, 660, 0.15, 0.04, 'triangle'); tone(0.12, 880, 0.2, 0.04, 'triangle'); }
     else if (f.k === 'got') { [784, 988, 1175].forEach(function (fq, k) { tone(k * 0.08, fq, 0.18, 0.04, 'sine'); }); if (x.who === v.you) confetti(false); }
