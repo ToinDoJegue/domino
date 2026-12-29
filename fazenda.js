@@ -1878,7 +1878,7 @@
       .then(function () { btn.disabled = false; btn.textContent = '📥 Abrir esta fazenda'; });
   };
   /* ================== versão, bichos do pátio, maçãs e colheita por amigos ================== */
-  var VERSION = '2026.12.29.13';
+  var VERSION = '2026.12.29.17';
   (function () { var v = $('ver'); if (v) v.textContent = 'v' + VERSION; })();
   /* --- nomes e carinho no cachorro e no burrinho --- */
   var PETDEF = { cachorro: { n: 'Cachorro', def: 'Totó' }, burro: { n: 'Burrinho', def: 'Pipoca' } };
@@ -2064,8 +2064,8 @@
      - Ajustes (moedas, itens, enfeites) só valem com assinatura da chave do admin.
      - O código de recuperação é trancado com a chave pública do admin (ECDH + AES-GCM);
        só o painel, com a senha do admin, consegue abrir. */
-  /* chaves públicas do admin, fixadas em 29/12/2026 (selo do painel) */
-  var ADMIN_KEYS = {"sig":{"kty":"EC","crv":"P-256","x":"U4OydT9hNCAiBs3dSVy8LwMIGj9djq0VPxLFmish2Ow","y":"zE1pmBlGzHzfrDbZmi8ZzMlRgHgarg38ArSro6YLjso"},"ecdh":{"kty":"EC","crv":"P-256","x":"mo8Y_Qac2X5KJsXi8JsXAPdVx-YeEk0KFQ8KSSmgIJA","y":"VdMb3KupG9sf-oouanAB8LjhQVCdzGDWVC3Dlh0at0c"},"fp":"10705a2faac01ccc"};
+  /* chaves públicas do admin, fixadas em 29/12/2026 (selo do painel, segunda versão: a senha da primeira se perdeu) */
+  var ADMIN_KEYS = {"sig":{"kty":"EC","crv":"P-256","x":"9HytLXC9MefpwFRuYzHzG5yqKt2wG0vB58o4vfe7XC8","y":"5nH2EXZ6vt1EVJgABuDVYjj60nv_6EtucHp9NHvq0Xs"},"ecdh":{"kty":"EC","crv":"P-256","x":"MqeGmZ_shyyB9XktISif9f5AwHQIVG1GaTX2MbNaCqA","y":"63apN65QXPQSZbB7dq0yEJjARUlATG0PCN8RMvii-ak"},"fp":"317e0502efd1e192"};
   var grantsT = 0;
   function adminReady() { return !!(ADMIN_KEYS && ADMIN_KEYS.sig && ADMIN_KEYS.ecdh && SUBTLE && CLOUD); }
   function escrowCode() {

@@ -4,7 +4,7 @@
   /* ---------- configuração ---------- */
   var FB = { apiKey: 'AIzaSyD5D9dBV50PY1OJsDtZmufIVbfOyI1Hf7o', projectId: 'fubascord', appId: 'fubascord-prod-v1' };
   var ALLOWED = ['cef08086120e00b7963e9db57a44da7d0da60636d4a9475dad111ee326f24b8c'];   /* SHA-256 do email em minúsculas (não é segredo: só não deixa o endereço em texto) */
-  var PINNED_FP = '10705a2faac01ccc';
+  var PINNED_FP = '317e0502efd1e192';
   /* EMAIL_AUTH: login por email e senha do Firebase, ligado (a senha também tranca as chaves).
      Com false, volta a entrada anônima + senha do painel. */
   var EMAIL_AUTH = true, MINPASS = 10;      /* impressão digital das chaves fixadas no jogo */

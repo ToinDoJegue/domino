@@ -17,7 +17,7 @@
 ## Publicar
 - **Minificar:** `npx -y terser@5 domino.js -c -m -o domino.min.js`.
 - **Commit e push:** `git -c user.name="ToinDoJegue" -c user.email="ToinDoJegue@users.noreply.github.com" commit -m "..."` e depois `git -c push.negotiate=true push`.
-- **Versão da Fazendinha:** a cada versão, troque `VERSION` em `fazenda.js` e o `?v=` do `<script src="fazenda.js?v=...">` em `fazenda.html`. Acrescente também uma entrada em **📝 Notas de atualização**, no modal ❓ do `fazenda.html`. Versão atual: **2026.12.29.13**. Ao mudar `admin.js`, troque também o `?v=` em `admin.html`.
+- **Versão da Fazendinha:** a cada versão, troque `VERSION` em `fazenda.js` e o `?v=` do `<script src="fazenda.js?v=...">` em `fazenda.html`. Acrescente também uma entrada em **📝 Notas de atualização**, no modal ❓ do `fazenda.html`. Versão atual: **2026.12.29.17**. Ao mudar `admin.js`, troque também o `?v=` em `admin.html`.
 - **Cache:** o hub abre a fazenda com `?v=<tempo>`, então as atualizações chegam sem precisar limpar o cache.
 
 ## Fazendinha — arquitetura (`fazenda.js`, um IIFE)
@@ -48,10 +48,10 @@
     - `fazendinha_admin/chaves`: chaves do admin, trancadas com a senha dele.
     - `fazendinha_admin/banidos`: lista de banidos, assinada.
   - **Backup em arquivo:** `backup_fazenda_NOME_DD-MM-AAAA.txt`, com o conteúdo `FAZ2:` e lacre.
-- **Chaves do admin fixadas:** `ADMIN_KEYS` em `fazenda.js` e `PINNED_FP = '10705a2faac01ccc'` em `admin.js`. Com o selo fixado, o painel não cria chaves novas se `fazendinha_admin/chaves` sumir. Se o admin recriar as chaves, ele manda um selo novo (`FZADMIN1:...`) para fixar de novo.
+- **Chaves do admin fixadas:** `ADMIN_KEYS` em `fazenda.js` e `PINNED_FP = '317e0502efd1e192'` em `admin.js`. Com o selo fixado, o painel não cria chaves novas se `fazendinha_admin/chaves` sumir. Se o admin recriar as chaves, ele manda um selo novo (`FZADMIN1:...`) para fixar de novo.
 
 ## Painel do admin (`admin.html` + `admin.js`)
-- **Entrada:** só o email do admin (lista `ALLOWED` em `admin.js`, com o SHA-256 do email em minúsculas; não grave o email em código nem na nuvem), com a senha do painel, que tranca as chaves. O login com confirmação por email (`EMAIL_AUTH`) está desligado até o dono ativar Email/Senha no Firebase.
+- **Entrada:** só o email do admin (lista `ALLOWED` em `admin.js`, com o SHA-256 do email em minúsculas; não grave o email em código nem na nuvem), com a senha do painel, que tranca as chaves. O login Email/Senha do Firebase (`EMAIL_AUTH`) está ligado. A senha é criada colando o link do email no próprio painel: a página padrão do Firebase é recusada pela restrição de origem da chave de API e mostra "expirado".
 - **Ajustes assinados:**
   - moedas (dar, tirar, definir);
   - itens, celeiro e enfeites;
@@ -73,6 +73,5 @@
 - O laboratório fica fora do repositório (pasta `lab-seguranca` da sessão): `node servidor.js` (http://127.0.0.1:8787, Firebase simulado, chaves de teste) e `node --test testes.js`. Nunca teste contra o Firebase real.
 
 ## Pendências e ideias
-- Ativar Email/Senha no Firebase e religar `EMAIL_AUTH` no painel.
-- Proteção definitiva das moedas: regras do Firestore (o dono ainda não tem acesso ao console) ou um servidor.
+- Proteção definitiva das moedas: só com um servidor. As regras do Firestore já estão publicadas (29/12/2026): saves sem listagem; ajustes, banidos, chaves e cópias só para o admin. Se as chaves do admin mudarem, troque também o selo na regra de `fazendinha_escrow`, no console.
 - Possível "Loja de moedas" com chave Pix. As vendas são pessoais e as moedas são enviadas pelo painel.
