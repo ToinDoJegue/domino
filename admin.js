@@ -88,7 +88,7 @@
       (tab === 'entrar' ? '<p class="mut">Entre com o email do admin e a senha que você criou pelo link do email.</p><div class="row"><input id="em" type="email" placeholder="seu email" style="flex:1" autocomplete="username"></div><div class="row" style="margin-top:8px"><input id="pw" type="password" placeholder="senha" style="flex:1" autocomplete="current-password"></div><div class="row" style="margin-top:10px"><button class="pri" id="go">Entrar</button></div>'
         : '<h3>1. Receber o email</h3><p class="mut">' + (tab === 'primeiro' ? 'Vamos mandar um email para você criar a senha do painel. Só o email do admin é aceito. A senha precisa ter pelo menos ' + MINPASS + ' caracteres. Se você já usa uma senha no painel, é melhor criar a mesma; se criar outra, o painel vai pedir a antiga uma vez.' : 'Vamos mandar um email com o link para criar uma senha nova. Ela precisa ter pelo menos ' + MINPASS + ' caracteres.') + '</p><div class="row"><input id="em" type="email" placeholder="seu email" style="flex:1"></div><div class="row" style="margin-top:10px"><button class="pri" id="go">Enviar email</button></div><p class="mut">O email vem do Firebase (remetente noreply). Se não aparecer, olhe a caixa de spam.</p>' +
         '<h3>2. Criar a senha</h3><p class="mut">Não abra o link do email: ele mostra “expirado” por engano. Clique nele com o botão direito, escolha “Copiar endereço do link” e cole aqui.</p>' +
-        '<div class="row"><input id="lk" type="text" placeholder="cole aqui o link do email" style="flex:1" autocomplete="off" spellcheck="false"></div><div class="row" style="margin-top:8px"><input id="n1" type="password" placeholder="senha nova" style="flex:1" autocomplete="new-password"></div><div class="row" style="margin-top:8px"><input id="n2" type="password" placeholder="repita a senha nova" style="flex:1" autocomplete="new-password"></div><div class="row" style="margin-top:10px"><button class="pri" id="mkpw">Criar senha</button></div>') +
+        '<div class="row"><textarea id="lk" placeholder="cole aqui o link do email" style="flex:1;height:60px" autocomplete="off" spellcheck="false"></textarea></div><div class="row" style="margin-top:8px"><input id="n1" type="password" placeholder="senha nova" style="flex:1" autocomplete="new-password"></div><div class="row" style="margin-top:8px"><input id="n2" type="password" placeholder="repita a senha nova" style="flex:1" autocomplete="new-password"></div><div class="row" style="margin-top:10px"><button class="pri" id="mkpw">Criar senha</button></div>') +
       '<div class="msg" id="lm"></div></div>';
     [].forEach.call(app.querySelectorAll('[data-t]'), function (b) { b.onclick = function () { tab = b.getAttribute('data-t'); viewLogin(); }; });
     $('go').onclick = tab === 'entrar' ? doLogin : doFirst;
@@ -199,15 +199,34 @@
     app.innerHTML = '<div class="card" style="max-width:620px;margin:20px auto"><h2>🔐 Criar as chaves do admin</h2><p>É a primeira vez que o painel é aberto. Vou criar as chaves que:</p><ul><li>assinam os ajustes que você mandar (moedas, itens, enfeites), para o jogo saber que vieram mesmo de você;</li><li>abrem a cópia trancada do código de recuperação dos jogadores.</li></ul><p class="mut">As chaves ficam guardadas na nuvem trancadas com a sua senha do painel.</p><button class="pri" id="mk">Criar chaves</button><div class="msg" id="sm"></div></div>';
     $('mk').onclick = createKeys;
   }
+  function gerarChaves() {
+    return Promise.all([SUB.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']), SUB.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey'])]).then(function (r) {
+      return Promise.all([SUB.exportKey('jwk', r[0].privateKey), SUB.exportKey('jwk', r[0].publicKey), SUB.exportKey('jwk', r[1].privateKey), SUB.exportKey('jwk', r[1].publicKey)]); })
+      .then(function (j) { var bundle = { sig: j[0], ecdh: j[2] }, pubs = { sig: pubOnly(j[1]), ecdh: pubOnly(j[3]) };
+        return sealPriv(bundle, pass).then(function (s) { return fs('PATCH', 'fazendinha_admin/chaves', { fields: { at: { integerValue: String(Date.now()) }, salt: { stringValue: s.salt }, iv: { stringValue: s.iv }, ct: { stringValue: s.ct }, sigPub: { stringValue: JSON.stringify(pubs.sig) }, ecdhPub: { stringValue: JSON.stringify(pubs.ecdh) } } }).then(function () { return importKeys(bundle, pubs); }); }); });
+  }
   function createKeys() { if (PINNED_FP) return viewSumiu(); var b = $('mk'); b.disabled = true; msg('sm', '⏳ Criando…');
-      Promise.all([SUB.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']), SUB.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey'])]).then(function (r) {
-        return Promise.all([SUB.exportKey('jwk', r[0].privateKey), SUB.exportKey('jwk', r[0].publicKey), SUB.exportKey('jwk', r[1].privateKey), SUB.exportKey('jwk', r[1].publicKey)]); })
-        .then(function (j) { var bundle = { sig: j[0], ecdh: j[2] }, pubs = { sig: pubOnly(j[1]), ecdh: pubOnly(j[3]) };
-          return sealPriv(bundle, pass).then(function (s) { return fs('PATCH', 'fazendinha_admin/chaves', { fields: { at: { integerValue: String(Date.now()) }, salt: { stringValue: s.salt }, iv: { stringValue: s.iv }, ct: { stringValue: s.ct }, sigPub: { stringValue: JSON.stringify(pubs.sig) }, ecdhPub: { stringValue: JSON.stringify(pubs.ecdh) } } }).then(function () { return importKeys(bundle, pubs); }); }); })
-        .then(viewMain, function (e) { b.disabled = false; msg('sm', 'Não deu para criar: ' + esc(e.message), true); });
+      gerarChaves().then(viewMain, function (e) { b.disabled = false; msg('sm', 'Não deu para criar: ' + esc(e.message), true); });
+  }
+  function viewTrocarChaves() {
+    app.innerHTML = '<div class="card" style="max-width:600px;margin:20px auto"><h2>🔐 Criar chaves novas</h2><ul><li>As fazendas e os saves não mudam.</li><li>A cópia das chaves antigas fica guardada, trancada, caso a senha antiga apareça.</li><li>Ajustes ainda não recebidos e banimentos precisam ser refeitos.</li><li>As cópias de recuperação antigas deixam de abrir até cada jogador entrar de novo.</li><li>Depois é preciso mandar o selo para o Claude, e até lá os ajustes não valem no jogo.</li></ul>' +
+      '<p><label><input type="checkbox" id="okc"> Entendi e quero criar chaves novas</label></p><div class="row"><button class="pri" id="mk" disabled>Criar chaves novas</button><button id="back">Voltar</button></div><div class="msg" id="sm"></div></div>';
+    $('okc').onchange = function () { $('mk').disabled = !$('okc').checked; };
+    $('mk').onclick = function () { trocarChaves(); };
+    $('back').onclick = function () { sess = null; pass = null; viewLogin(); };
+  }
+  function trocarChaves() {
+    var b = $('mk'), c = $('okc'), v = $('back'); if (b.disabled) return; b.disabled = c.disabled = v.disabled = true; msg('sm', '⏳ Criando…');   /* trava tudo: sair no meio zeraria a senha */
+    fs('GET', 'fazendinha_admin/chaves').then(function (d) {   /* primeiro guarda as antigas; sem a cópia, não sobrescreve nada */
+      return fpOf(JSON.parse(d.fields.sigPub.stringValue), JSON.parse(d.fields.ecdhPub.stringValue)).then(function (fp) {
+        var copia = {}; ['at', 'salt', 'iv', 'ct', 'sigPub', 'ecdhPub'].forEach(function (k) { if (has(d.fields, k)) copia[k] = d.fields[k]; });
+        return fs('PATCH', 'fazendinha_admin/chaves_' + fp + '?currentDocument.exists=false', { fields: copia }).catch(function (e) { if (/ALREADY_EXISTS|already exists/i.test(e.message)) return; throw e; });
+      });
+    }).then(gerarChaves).then(viewMain).catch(function (e) { c.disabled = v.disabled = false; b.disabled = !c.checked; msg('sm', e.status === 403 ? 'O Firebase não deixou gravar as chaves. As regras do admin ainda não foram publicadas.' : 'Não deu para criar: ' + esc(e.message), true); });
   }
   function viewOldPass(doc, pubs) {
-    app.innerHTML = '<div class="card" style="max-width:560px;margin:20px auto"><h2>🔑 Senha antiga</h2><p>Sua senha mudou depois que as chaves foram criadas. Digite a senha antiga uma vez para eu trancar as chaves com a senha nova.</p><div class="row"><input id="op" type="password" placeholder="senha antiga" style="flex:1"><button class="pri" id="og">Continuar</button></div><div class="msg" id="om"></div></div>';
+    app.innerHTML = '<div class="card" style="max-width:560px;margin:20px auto"><h2>🔑 Senha antiga</h2><p>Sua senha mudou depois que as chaves foram criadas. Digite a senha antiga uma vez para eu trancar as chaves com a senha nova.</p><div class="row"><input id="op" type="password" placeholder="senha antiga" style="flex:1"><button class="pri" id="og">Continuar</button></div><div class="row" style="margin-top:8px"><button id="lost" class="mut" style="background:none;box-shadow:none;padding:0;text-decoration:underline">Perdi a senha antiga</button></div><div class="msg" id="om"></div></div>';
+    $('lost').onclick = function () { viewTrocarChaves(); };
     $('og').onclick = function () { var btn = $('og'); btn.disabled = true; msg('om', '⏳ Abrindo…');
       openPriv(doc, $('op').value).then(function (b) {
         return sealPriv(b, pass).then(function (s) { return fs('PATCH', 'fazendinha_admin/chaves?updateMask.fieldPaths=salt&updateMask.fieldPaths=iv&updateMask.fieldPaths=ct', { fields: { salt: { stringValue: s.salt }, iv: { stringValue: s.iv }, ct: { stringValue: s.ct } } }); })
@@ -222,8 +241,9 @@
   function viewMain() {
     var pinned = PINNED_FP && PINNED_FP === keys.fp, wrong = PINNED_FP && PINNED_FP !== keys.fp;
     app.innerHTML = '<div class="card"><div class="row" style="justify-content:space-between"><div>Logado como <b>' + esc(sess.email) + '</b> · chaves <code>' + keys.fp + '</code></div><div class="row"><button id="rf">🔄 Atualizar</button><button id="out">Sair</button></div></div>' +
-      (wrong ? '<p class="warn">⚠️ As chaves desta conta não são as que estão fixadas no jogo. Os ajustes não vão valer. Fale com quem cuida do código.</p>' : pinned ? '' :
-        '<div class="warn" style="margin-top:10px"><b>Falta um passo:</b> mande este selo para o Claude fixar no jogo. Sem ele, os ajustes e a recuperação de contas ainda não funcionam nos jogos.<textarea readonly id="sl" style="margin-top:6px">' + selo() + '</textarea><div class="row" style="margin-top:6px"><button id="slc">📋 Copiar selo</button></div></div>') +
+      (pinned ? '' :
+        '<div class="warn" style="margin-top:10px">' + (wrong ? '⚠️ As chaves desta conta ainda não estão fixadas no jogo. Mande este selo para o Claude fixar. Até lá, os ajustes, os banimentos e a recuperação de contas não funcionam.' : '<b>Falta um passo:</b> mande este selo para o Claude fixar no jogo. Sem ele, os ajustes e a recuperação de contas ainda não funcionam nos jogos.') +
+        '<textarea readonly id="sl" style="margin-top:6px">' + selo() + '</textarea><div class="row" style="margin-top:6px"><button id="slc">📋 Copiar selo</button></div></div>') +
       '</div><div class="grid"><div class="card"><h2>👥 Jogadores <span class="mut" id="cnt"></span></h2><input id="q" placeholder="Buscar por nome ou código" style="width:100%;margin-bottom:8px"><div class="list" id="pls"><p class="mut">⏳ Carregando…</p></div></div><div class="card" id="det"><p class="mut">Escolha um jogador na lista.</p></div></div>';
     $('out').onclick = function () { sess = null; pass = null; keys = null; viewLogin(); };
     $('rf').onclick = loadPlayers;
