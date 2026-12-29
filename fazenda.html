@@ -55,6 +55,7 @@
   <div class="spacer"></div>
   <button id="bFriends">👥 Amigos</button>
   <button id="bShop">🛒 Loja</button>
+  <button id="bBag">🎒 Inventário</button>
   <button id="bBarn">🏚️ Celeiro <span id="invc"></span></button>
   <button id="bSave" title="Backup da fazenda">💾</button>
   <button id="bHelp" title="Regras">❓</button>
@@ -66,6 +67,7 @@
 <div class="tip" id="tip"></div>
 <div class="toast" id="toast"></div>
 <div class="modal" id="mShop"><div class="card"><button class="x" data-close>✕</button><h2>🛒 Loja</h2><div class="tabs" id="shopTabs"></div><div class="grid" id="shopGrid"></div></div></div>
+<div class="modal" id="mBag"><div class="card"><button class="x" data-close>✕</button><h2>🎒 Inventário</h2><div id="bagBody"></div></div></div>
 <div class="modal" id="mBarn"><div class="card"><button class="x" data-close>✕</button><h2>🏚️ Celeiro</h2><div id="barnBody"></div></div></div>
 <div class="modal" id="mSave"><div class="card"><button class="x" data-close>✕</button><h2>💾 Backup da fazenda</h2>
   <p class="mut">A fazenda salva sozinha neste navegador. Para levar a outro computador, copie o código abaixo e cole lá em "Carregar".</p>
@@ -92,6 +94,7 @@
     <li>Venda colheitas e produtos no celeiro. Subir de nível libera sementes, animais e construções.</li>
     <li>Todo dia que você volta ganha um bônus, maior a cada dia seguido.</li>
     <li>As plantas crescem pelo relógio real, mesmo com a página fechada.</li></ol>
+  <h3>🎒 Inventário e temporadas</h3><ol class="rules"><li>Tudo o que você compra (construções, enfeites e enfeites especiais) é seu para sempre e fica no 🎒 Inventário. Ao remover algo do mapa, ele volta para lá.</li><li>Itens de temporada, como os de 🎄 Natal, só ficam à venda na loja durante a temporada. Quem comprou continua com eles depois.</li></ol>
   <h3>👥 Amigos</h3><ol class="rules"><li>No 👥 Amigos aparece a fazenda de todo mundo. Clique em Visitar para passear por ela (só olhar).</li><li>Sua fazenda aparece lá com o nome que você escolheu e é atualizada sozinha enquanto você joga.</li></ol>
   <p class="mut">Desenhos feitos no código da própria fazenda.</p>
 </div></div>

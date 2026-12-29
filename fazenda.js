@@ -20,9 +20,10 @@
     galinha: { n: 'Galinha', lv: 2, cost: 150, home: 'galinheiro', prod: 'ovo', t: 3 * HOUR, feed: 5, xp: 6 },
     porco: { n: 'Porco', lv: 3, cost: 400, home: 'chiqueiro', prod: 'trufa', t: 10 * HOUR, feed: 12, xp: 14 },
     ovelha: { n: 'Ovelha', lv: 4, cost: 450, home: 'curral', prod: 'la', t: 8 * HOUR, feed: 15, xp: 15 },
-    vaca: { n: 'Vaca', lv: 5, cost: 700, home: 'curral', prod: 'leite', t: 6 * HOUR, feed: 20, xp: 18 }
+    vaca: { n: 'Vaca', lv: 5, cost: 700, home: 'curral', prod: 'leite', t: 6 * HOUR, feed: 20, xp: 18 },
+    rena: { n: 'Rena', lv: 4, cost: 1500, home: 'curral', prod: 'sino', t: 12 * HOUR, feed: 25, xp: 30, season: 'natal' }
   };
-  var PRODUCTS = { ovo: { n: 'Ovo', e: '🥚', sell: 25 }, trufa: { n: 'Trufa', e: '🍄', sell: 120 }, la: { n: 'Lã', e: '🧶', sell: 90 }, leite: { n: 'Leite', e: '🥛', sell: 110 } };
+  var PRODUCTS = { sino: { n: 'Sininho dourado', e: '🔔', sell: 260 }, ovo: { n: 'Ovo', e: '🥚', sell: 25 }, trufa: { n: 'Trufa', e: '🍄', sell: 120 }, la: { n: 'Lã', e: '🧶', sell: 90 }, leite: { n: 'Leite', e: '🥛', sell: 110 } };
   var BUILD = {
     galinheiro: { n: 'Galinheiro', lv: 2, cost: 300, w: 2, h: 2, cap: 6, d: 'Casa para até 6 galinhas' },
     chiqueiro: { n: 'Chiqueiro', lv: 3, cost: 500, w: 2, h: 2, cap: 4, d: 'Casa para até 4 porcos' },
@@ -34,8 +35,16 @@
   var DECO = {
     flores: { n: 'Canteiro de flores', lv: 1, cost: 20, w: 1, h: 1 }, arvore: { n: 'Árvore frutífera', lv: 1, cost: 60, w: 1, h: 1 },
     banco: { n: 'Banco', lv: 2, cost: 50, w: 1, h: 1 }, cerca: { n: 'Cerca', lv: 1, cost: 8, w: 1, h: 1 },
-    lampiao: { n: 'Lampião', lv: 3, cost: 70, w: 1, h: 1 }, caixa: { n: 'Caixa de mel', lv: 4, cost: 120, w: 1, h: 1 }
+    lampiao: { n: 'Lampião', lv: 3, cost: 70, w: 1, h: 1 }, caixa: { n: 'Caixa de mel', lv: 4, cost: 120, w: 1, h: 1 },
+    /* temporada de Natal: à venda só na temporada; quem comprou fica com eles para sempre */
+    bengala: { n: 'Bengala doce', lv: 1, cost: 30, w: 1, h: 1, season: 'natal' }, cerca_luz: { n: 'Cerca com pisca-pisca', lv: 1, cost: 25, w: 1, h: 1, season: 'natal' },
+    presentes: { n: 'Pilha de presentes', lv: 1, cost: 90, w: 1, h: 1, season: 'natal' }, lampiao_natal: { n: 'Lampião natalino', lv: 1, cost: 130, w: 1, h: 1, season: 'natal' },
+    boneco: { n: 'Boneco de neve', lv: 1, cost: 160, w: 1, h: 1, season: 'natal' }, arvore_natal: { n: 'Árvore de Natal', lv: 2, cost: 600, w: 1, h: 1, season: 'natal' },
+    treno: { n: 'Trenó do Papai Noel', lv: 3, cost: 1200, w: 2, h: 1, season: 'natal' }
   };
+  /* temporadas: repetem todo ano (mês, dia) */
+  var SEASONS = { natal: { n: 'Natal', e: '🎄', ini: [12, 1], fim: [1, 6], ate: '6 de janeiro' } };
+  function seasonActive(k) { var s = SEASONS[k]; if (!s) return true; var d = new Date(window.__fzNow || Date.now()), v = (d.getMonth() + 1) * 100 + d.getDate(), a = s.ini[0] * 100 + s.ini[1], b = s.fim[0] * 100 + s.fim[1]; return a <= b ? v >= a && v <= b : v >= a || v <= b; }
   var PLOW = 5, START_LOTS = [6, 7, 11, 12];
   function lvlNeed(l) { return 40 + (l - 1) * 70; }
 
@@ -59,7 +68,7 @@
   function saveNow() { if (visiting) return; S.seen = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { if (storeOk) { storeOk = false; toast('⚠️ Este navegador não deixou salvar. Use o 💾 Backup.'); } } }
   addEventListener('visibilitychange', function () { if (document.hidden) saveNow(); });
   addEventListener('pagehide', saveNow);
-  S = load() || fresh(); if (!S.wildGone) S.wildGone = {};
+  S = load() || fresh(); if (!S.wildGone) S.wildGone = {}; if (!S.bag) S.bag = {}; if (!S.xmas) S.xmas = { owned: {}, on: {} };
 
   /* ================== mapa fixo (o mesmo para todos) ================== */
   function rnd(seed) { var a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) | 0; var t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -585,6 +594,166 @@
   function drawSoil(x, y, p, now) { var wet = !!(p.crop && p.w && !needsWater(p, now)), c = iso(x + 0.5, y + 0.5); stamp('soil' + (wet ? 1 : 0), 104, 66, 52, 38, function () { drawSoilRaw(wet); }, c[0], c[1], 0); }
   function drawCrop(id, st, cx, cy, sw, k, dead) { stamp('crop' + id + st + (dead ? 'm' : ''), 120, 122, 60, 104, function () { drawCropRaw(id, st, 0, 0, 0, 0, dead); }, cx, cy, sw * 0.9); }
 
+
+  /* ===================== PACOTE DE NATAL =====================
+     Enfeites para colocar no mapa, enfeites da casa/celeiro, cosméticos dos animais, rena e neve caindo.
+     Cosméticos e efeitos são comprados uma vez e podem ser ligados e desligados. */
+  var PREVX = null;
+  function xmasOn(k) { return !!((PREVX && PREVX[k]) || (S.xmas && S.xmas.on && S.xmas.on[k])); }
+  var XMAS = {
+    casa_guirlanda: { n: 'Guirlanda na porta', cost: 80, g: 'casa', d: 'Guirlanda com laço vermelho na porta da sua casa' },
+    neve_telhado: { n: 'Neve nos telhados', cost: 220, g: 'casa', d: 'Casa, celeiro e casinha com neve e pingentes de gelo' },
+    pisca_casa: { n: 'Pisca-pisca na casa', cost: 350, g: 'casa', d: 'Luzinhas coloridas piscando no telhado da casa' },
+    pisca_celeiro: { n: 'Pisca-pisca no celeiro', cost: 300, g: 'casa', d: 'Luzinhas coloridas no telhado do celeiro' },
+    sininhos: { n: 'Coleiras de sininho', cost: 150, g: 'bichos', d: 'Todos os animais ganham um sininho dourado' },
+    cachecois: { n: 'Cachecóis listrados', cost: 220, g: 'bichos', d: 'Cachecol vermelho e branco em todos os animais' },
+    gorros: { n: 'Gorros de Papai Noel', cost: 320, g: 'bichos', d: 'Todos os animais com gorrinho de Natal' },
+    nariz: { n: 'Nariz brilhante', cost: 180, g: 'bichos', d: 'As renas ganham um nariz vermelho que brilha' },
+    neve: { n: 'Neve caindo', cost: 900, g: 'efeito', d: 'Flocos de neve caindo sobre toda a fazenda' }
+  };
+  function xmasState() { if (!S.xmas) S.xmas = { owned: {}, on: {} }; return S.xmas; }
+
+  /* ---------- enfeites do mapa ---------- */
+  function bulbCol(i) { return ['#ff4d4d', '#ffd23f', '#4dd2ff', '#7dff6a', '#ff7ae0'][i % 5]; }
+  function bulb(x, y, i, r) { var on = 0.55 + 0.45 * Math.sin(WT / 260 + i * 1.9); ell(x, y, r || 2.6, (r || 2.6) * 1.2); ctx.fillStyle = bulbCol(i); ctx.globalAlpha = 0.45 + 0.55 * on; ctx.fill(); ctx.globalAlpha = 1; stroke(0.9);
+    if (on > 0.8) { ell(x, y, (r || 2.6) * 2.6, (r || 2.6) * 2.6); ctx.fillStyle = bulbCol(i); ctx.globalAlpha = 0.18; ctx.fill(); ctx.globalAlpha = 1; } }
+  function lightString(a, b, n, sag, seed) {
+    ctx.beginPath(); for (var k = 0; k <= 20; k++) { var f = k / 20, x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f + Math.sin(f * Math.PI * n) * sag; ctx[k ? 'lineTo' : 'moveTo'](x, y); } ctx.strokeStyle = '#2a3a22'; ctx.lineWidth = 1.3; ctx.stroke();
+    for (k = 0; k < n; k++) { f = (k + 0.5) / n; bulb(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f + Math.abs(Math.sin(f * Math.PI * n)) * sag + 3, k + (seed || 0)); }
+  }
+  function star(x, y, r, col) { ctx.beginPath(); for (var k = 0; k < 10; k++) { var a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * 0.45 : r; ctx[k ? 'lineTo' : 'moveTo'](x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); fillS(col, 1.4); }
+  function drawXTree(x, y, now, night) {
+    var p = iso(x + 0.5, y + 0.5), a = wind(x, y, 0.25) * 6; shadow(p[0], p[1], 30, 11);
+    ctx.beginPath(); ctx.rect(p[0] - 5, p[1] - 16, 10, 14); fillS('#7a4a26', 1.6);
+    [[-30, 34, 28], [-52, 28, 26], [-72, 21, 23], [-88, 14, 19]].forEach(function (t, i) { var top = p[1] + t[0] - t[2], sx = a * (i + 1) * 0.3;
+      ctx.beginPath(); ctx.moveTo(p[0] + sx, top); ctx.quadraticCurveTo(p[0] + t[1] * 0.6 + sx, p[1] + t[0] - 6, p[0] + t[1], p[1] + t[0] + 2); ctx.quadraticCurveTo(p[0], p[1] + t[0] + 8, p[0] - t[1], p[1] + t[0] + 2); ctx.quadraticCurveTo(p[0] - t[1] * 0.6 + sx, p[1] + t[0] - 6, p[0] + sx, top); ctx.closePath();
+      var g = ctx.createLinearGradient(p[0] - t[1], 0, p[0] + t[1], 0); g.addColorStop(0, '#3fa64a'); g.addColorStop(1, '#1f6e35'); ctx.fillStyle = g; ctx.fill(); stroke(1.8);
+      ctx.beginPath(); ctx.moveTo(p[0] - t[1] * 0.8, p[1] + t[0] - 2); ctx.quadraticCurveTo(p[0], p[1] + t[0] + 6, p[0] + t[1] * 0.8, p[1] + t[0] - 6); ctx.strokeStyle = '#f2c94c'; ctx.lineWidth = 2; ctx.stroke(); });
+    [[-16, -34, '#e23b30'], [14, -40, '#f2c94c'], [-6, -58, '#3c7fd6'], [12, -64, '#e23b30'], [-10, -78, '#f2c94c'], [20, -22, '#3c7fd6'], [-22, -18, '#f2c94c'], [2, -26, '#e23b30']].forEach(function (o) { blob(p[0] + o[0], p[1] + o[1], 3.6, 3.6, o[2], 1.2); });
+    var L = [[-24, -26], [-4, -30], [20, -32], [-14, -50], [8, -52], [16, -46], [-4, -70], [10, -74], [-8, -86], [4, -92], [-26, -12], [26, -14]];
+    L.forEach(function (q, i) { bulb(p[0] + q[0], p[1] + q[1], i, 2); });
+    var sg = 0.75 + 0.25 * Math.sin(WT / 400); if (night || sg > 0.9) { ell(p[0] + a * 1.2, p[1] - 118, 16 * sg, 16 * sg); ctx.fillStyle = 'rgba(255,230,120,.3)'; ctx.fill(); }
+    star(p[0] + a * 1.2, p[1] - 118, 10, '#ffd23f');
+    if (night) { var gl = ctx.createRadialGradient(p[0], p[1] - 50, 4, p[0], p[1] - 50, 80); gl.addColorStop(0, 'rgba(255,220,140,.35)'); gl.addColorStop(1, 'rgba(255,220,140,0)'); ctx.fillStyle = gl; ell(p[0], p[1] - 50, 80, 80); ctx.fill(); }
+    giftBox(p[0] - 22, p[1] + 2, 9, '#e23b30', '#ffd23f'); giftBox(p[0] + 20, p[1] + 4, 8, '#3c7fd6', '#ffffff');
+  }
+  function giftBox(cx, cy, s, col, rib) {
+    var A = [cx - s, cy - s * 0.5], B = [cx, cy - s], C = [cx + s, cy - s * 0.5], D = [cx, cy], h = s * 1.3;
+    poly([[A[0], A[1]], [D[0], D[1]], [D[0], D[1] - h], [A[0], A[1] - h]]); fillS(col, 1.4);
+    poly([[D[0], D[1]], [C[0], C[1]], [C[0], C[1] - h], [D[0], D[1] - h]]); fillS(shade(col, -0.2), 1.4);
+    poly([[A[0], A[1] - h], [B[0], B[1] - h], [C[0], C[1] - h], [D[0], D[1] - h]]); fillS(shade(col, 0.2), 1.4);
+    ctx.strokeStyle = rib; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo((A[0] + D[0]) / 2, (A[1] + D[1]) / 2); ctx.lineTo((A[0] + D[0]) / 2, (A[1] + D[1]) / 2 - h); ctx.lineTo((B[0] + C[0]) / 2, (B[1] + C[1]) / 2 - h); ctx.moveTo((D[0] + C[0]) / 2, (D[1] + C[1]) / 2); ctx.lineTo((D[0] + C[0]) / 2, (D[1] + C[1]) / 2 - h); ctx.lineTo((A[0] + B[0]) / 2, (A[1] + B[1]) / 2 - h); ctx.stroke();
+    ell(cx - 2.5, cy - s * 0.5 - h - 1.5, 2.6, 1.8, -0.4); fillS(rib, 1); ell(cx + 2.5, cy - s * 0.5 - h - 1.5, 2.6, 1.8, 0.4); fillS(rib, 1);
+  }
+  function drawGifts(x, y) { var p = iso(x + 0.5, y + 0.5); shadow(p[0], p[1], 26, 9); giftBox(p[0] - 12, p[1] + 2, 11, '#e23b30', '#ffd23f'); giftBox(p[0] + 13, p[1] + 1, 9, '#2f9e4f', '#ffffff'); giftBox(p[0] + 1, p[1] + 8, 8, '#8a4fd6', '#ffd23f'); giftBox(p[0] - 2, p[1] - 10, 7, '#ffd23f', '#e23b30'); }
+  function drawCandyCane(x, y) {
+    var p = iso(x + 0.5, y + 0.5); shadow(p[0], p[1], 10, 4);
+    function path() { ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(p[0], p[1] - 44); ctx.arc(p[0] + 8, p[1] - 44, 8, Math.PI, 0); ctx.lineTo(p[0] + 16, p[1] - 38); }
+    path(); ctx.lineWidth = 9; ctx.strokeStyle = OL; ctx.lineCap = 'round'; ctx.stroke(); path(); ctx.lineWidth = 6.5; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+    path(); ctx.setLineDash([5, 5]); ctx.lineDashOffset = 0; ctx.lineWidth = 6.5; ctx.strokeStyle = '#e23b30'; ctx.lineCap = 'butt'; ctx.stroke(); ctx.setLineDash([]); ctx.lineCap = 'round';
+    ell(p[0] + 2, p[1] - 30, 7, 4, -0.3); fillS('#2f9e4f', 1.2); ell(p[0] - 3, p[1] - 30, 3, 3); fillS('#e23b30', 1);
+  }
+  function drawSnowman(x, y) {
+    var p = iso(x + 0.5, y + 0.5), sw = Math.sin(WT / 900) * 0.12; shadow(p[0], p[1], 20, 7);
+    ctx.save(); ctx.translate(p[0], p[1]);
+    ctx.save(); ctx.rotate(-0.5 + sw); ctx.beginPath(); ctx.moveTo(-8, -32); ctx.lineTo(-26, -40); ctx.moveTo(-20, -37); ctx.lineTo(-24, -46); ctx.lineWidth = 3; ctx.strokeStyle = '#6a4222'; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.rotate(0.3 - sw); ctx.beginPath(); ctx.moveTo(8, -34); ctx.lineTo(26, -42); ctx.moveTo(20, -39); ctx.lineTo(23, -48); ctx.lineWidth = 3; ctx.strokeStyle = '#6a4222'; ctx.stroke(); ctx.restore();
+    blob(0, -12, 17, 14, '#ffffff', 2); blob(0, -33, 13, 11, '#ffffff', 2);
+    [[0, -36], [0, -30], [0, -16]].forEach(function (b) { ell(b[0], b[1], 1.8, 1.8); ctx.fillStyle = '#2a2a2a'; ctx.fill(); });
+    ctx.beginPath(); ctx.moveTo(-10, -43); ctx.quadraticCurveTo(0, -38, 10, -43); ctx.lineTo(10, -39); ctx.quadraticCurveTo(0, -34, -10, -39); ctx.closePath(); fillS('#e23b30', 1.4);
+    ctx.beginPath(); ctx.moveTo(6, -40); ctx.lineTo(10, -28); ctx.lineTo(14, -30); ctx.lineTo(9, -41); fillS('#e23b30', 1.2);
+    blob(0, -51, 10, 9, '#ffffff', 2);
+    ell(-3.5, -53, 1.6, 1.8); ell(3.5, -53, 1.6, 1.8); ctx.fillStyle = '#1a1a1a'; ctx.fill();
+    poly([[0, -50], [11, -48], [0, -47]]); fillS('#f08a24', 1.2);
+    [-5, -2.5, 0, 2.5, 5].forEach(function (k) { ell(k, -45.5 + Math.abs(k) * -0.3, 1, 1); ctx.fillStyle = '#333'; ctx.fill(); });
+    ell(0, -59, 13, 3.5); fillS('#2a2a30', 1.4); ctx.beginPath(); ctx.rect(-8, -73, 16, 14); fillS('#2a2a30', 1.4); ctx.beginPath(); ctx.rect(-8, -63, 16, 3); ctx.fillStyle = '#e23b30'; ctx.fill();
+    ctx.restore();
+  }
+  function drawLightFence(x, y) {
+    drawFenceTile(x, y);
+    var a = iso(x + 0.08, y + 0.5), b = iso(x + 0.92, y + 0.5), c = iso(x + 0.5, y + 0.08), d = iso(x + 0.5, y + 0.92);
+    lightString([a[0], a[1] - 25], [b[0], b[1] - 25], 4, 3, x + y); lightString([c[0], c[1] - 25], [d[0], d[1] - 25], 4, 3, x * 2 + y + 2);
+  }
+  function drawXLamp(x, y, now, night) {
+    drawLamp(x, y, now, true);
+    var p = iso(x + 0.5, y + 0.5);
+    ctx.beginPath(); ctx.arc(p[0], p[1] - 40, 9, 0, TAU); ctx.lineWidth = 6; ctx.strokeStyle = OL; ctx.stroke(); ctx.lineWidth = 4.5; ctx.strokeStyle = '#2f9e4f'; ctx.stroke();
+    [0.3, 1.5, 2.6, 3.7, 4.8].forEach(function (an) { ell(p[0] + Math.cos(an) * 9, p[1] - 40 + Math.sin(an) * 9, 1.8, 1.8); ctx.fillStyle = '#e23b30'; ctx.fill(); });
+    ell(p[0] - 4, p[1] - 31, 4, 2.6, -0.5); fillS('#e23b30', 1); ell(p[0] + 4, p[1] - 31, 4, 2.6, 0.5); fillS('#e23b30', 1);
+    ctx.beginPath(); ctx.moveTo(p[0] - 1, p[1] - 31); ctx.lineTo(p[0] - 5, p[1] - 22); ctx.moveTo(p[0] + 1, p[1] - 31); ctx.lineTo(p[0] + 5, p[1] - 22); ctx.lineWidth = 2.5; ctx.strokeStyle = '#e23b30'; ctx.stroke();
+  }
+  function drawSleigh(o) {
+    var p = iso(o.x + 1, o.y + 0.5); shadow(p[0] + 4, p[1] + 2, 50, 14);
+    ctx.save(); ctx.translate(p[0], p[1]);
+    ctx.beginPath(); ctx.moveTo(-44, -2); ctx.lineTo(34, -2); ctx.quadraticCurveTo(52, -2, 50, -16); ctx.quadraticCurveTo(48, -24, 40, -20); ctx.lineWidth = 6; ctx.strokeStyle = OL; ctx.stroke(); ctx.lineWidth = 4; ctx.strokeStyle = '#f2c94c'; ctx.stroke();
+    [-30, 0, 26].forEach(function (lx) { ctx.beginPath(); ctx.rect(lx - 2, -14, 4, 12); fillS('#c9a040', 1.2); });
+    ctx.beginPath(); ctx.moveTo(-46, -14); ctx.lineTo(32, -14); ctx.quadraticCurveTo(44, -16, 42, -32); ctx.lineTo(18, -30); ctx.quadraticCurveTo(-8, -28, -20, -40); ctx.quadraticCurveTo(-40, -58, -50, -44); ctx.quadraticCurveTo(-54, -24, -46, -14); ctx.closePath();
+    var g = ctx.createLinearGradient(0, -58, 0, -14); g.addColorStop(0, '#ff5a46'); g.addColorStop(1, '#b3262a'); ctx.fillStyle = g; ctx.fill(); stroke(2);
+    ctx.beginPath(); ctx.moveTo(-44, -18); ctx.lineTo(30, -18); ctx.strokeStyle = '#f2c94c'; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-46, -46); ctx.quadraticCurveTo(-40, -52, -34, -44); ctx.strokeStyle = '#f2c94c'; ctx.lineWidth = 2; ctx.stroke();
+    blob(-4, -40, 17, 14, '#a8763e', 2); ctx.beginPath(); ctx.moveTo(-10, -53); ctx.quadraticCurveTo(-4, -60, 2, -53); stroke(2);
+    giftBox(14, -30, 7, '#2f9e4f', '#ffd23f'); giftBox(-20, -38, 6, '#3c7fd6', '#ffffff'); giftBox(26, -30, 5, '#ffd23f', '#e23b30');
+    ctx.restore();
+  }
+  /* ---------- enfeites da casa e do celeiro ---------- */
+  function roofSnow(dl, cl, bl, r1, r2) {
+    ctx.save(); ctx.globalAlpha = 0.95;
+    function face(P, Q, R1, R2) { ctx.beginPath(); ctx.moveTo(R1[0], R1[1] - 2); ctx.lineTo(R2[0], R2[1] - 2); var n = 7; for (var k = n; k >= 0; k--) { var f = k / n, x = P[0] + (Q[0] - P[0]) * f, y = P[1] + (Q[1] - P[1]) * f - 6; ctx.lineTo(x, y + (k % 2 ? 4 : -1)); } ctx.closePath(); fillS('#fbfdff', 1.6); }
+    face(dl, cl, r1, r2); ctx.beginPath(); ctx.moveTo(r2[0], r2[1] - 2); for (var k = 0; k <= 4; k++) { var f = k / 4; ctx.lineTo(cl[0] + (bl[0] - cl[0]) * f, cl[1] + (bl[1] - cl[1]) * f - 5 + (k % 2 ? 3 : 0)); } ctx.closePath(); fillS('#e6eef8', 1.6);
+    ctx.restore();
+    for (k = 1; k < 9; k++) { f = k / 9; var x = dl[0] + (cl[0] - dl[0]) * f, y = dl[1] + (cl[1] - dl[1]) * f, L = 4 + ((k * 7) % 5); poly([[x - 2, y], [x + 2, y], [x, y + L]]); fillS('#dff3ff', 1); }
+  }
+  function houseDeco(o, R) {
+    if (xmasOn('neve_telhado')) roofSnow(R.dl, R.cl, R.bl, R.r1, R.r2);
+    if (xmasOn('pisca_casa')) { lightString(R.dl, R.cl, 9, 4, 0); lightString(R.cl, R.bl, 5, 3, 4); }
+  }
+  function doorWreath(x, y) { ctx.beginPath(); ctx.arc(x, y, 8, 0, TAU); ctx.lineWidth = 6; ctx.strokeStyle = OL; ctx.stroke(); ctx.lineWidth = 4.5; ctx.strokeStyle = '#2f9e4f'; ctx.stroke(); [0.3, 1.5, 2.6, 3.7, 4.8].forEach(function (an) { ell(x + Math.cos(an) * 8, y + Math.sin(an) * 8, 1.7, 1.7); ctx.fillStyle = '#e23b30'; ctx.fill(); }); ell(x - 3.5, y + 8, 3.6, 2.4, -0.5); fillS('#e23b30', 1); ell(x + 3.5, y + 8, 3.6, 2.4, 0.5); fillS('#e23b30', 1); }
+
+  /* ---------- cosméticos dos animais ---------- */
+  function santaHat(x, y, s, ang) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang || -0.25); ctx.scale(s, s);
+    ctx.beginPath(); ctx.moveTo(-10, 0); ctx.quadraticCurveTo(-6, -16, 4, -20); ctx.quadraticCurveTo(14, -22, 16, -12); ctx.quadraticCurveTo(10, -14, 9, -6); ctx.lineTo(10, 0); ctx.closePath(); var g = ctx.createLinearGradient(-10, -20, 10, 0); g.addColorStop(0, '#ff5a46'); g.addColorStop(1, '#c4262a'); ctx.fillStyle = g; ctx.fill(); stroke(1.6);
+    blob(16, -11, 4, 4, '#ffffff', 1.4);
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-12, -3, 24, 6, 3); else ctx.rect(-12, -3, 24, 6); fillS('#ffffff', 1.5);
+    ctx.restore();
+  }
+  function headAcc(x, y, s, ang) { if (xmasOn('gorros')) santaHat(x, y, s, ang); }
+  function neckAcc(x, y, s) {
+    if (xmasOn('cachecois')) { ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ell(0, 0, 6, 9); fillS('#e23b30', 1.5); ctx.save(); ell(0, 0, 6, 9); ctx.clip(); ctx.fillStyle = '#ffffff'; for (var k = -2; k <= 2; k++) ctx.fillRect(-7, k * 4 - 1, 14, 2); ctx.restore(); ctx.beginPath(); ctx.moveTo(-2, 6); ctx.lineTo(-7, 18); ctx.lineTo(-1, 19); ctx.lineTo(3, 7); ctx.closePath(); fillS('#e23b30', 1.3); ctx.beginPath(); ctx.rect(-7, 15, 6, 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.restore(); }
+    if (xmasOn('sininhos')) { ctx.save(); ctx.translate(x + 2, y + 8); ctx.scale(s, s); ctx.beginPath(); ctx.moveTo(-5, 4); ctx.quadraticCurveTo(-5, -5, 0, -5); ctx.quadraticCurveTo(5, -5, 5, 4); ctx.closePath(); ctx.fillStyle = lit(0, 0, 6, '#f2c230'); ctx.fill(); stroke(1.3); ell(0, 5, 1.6, 1.6); fillS('#8a6a10', 1); ctx.restore(); }
+  }
+  /* ---------- rena ---------- */
+  function reindeerA(id, mv) {
+    var g = graze(id, 8, mv), b = breath(id, 750), sw = Math.sin(WT / 400 + id) * 0.3;
+    ctx.save(); ctx.translate(-26, -36); ctx.rotate(sw); blob(-3, 0, 5, 4, '#fff4e4', 1.4); ctx.restore();
+    legA(-16, -legStep(mv, 0), 6, 22, '#7a4a28'); legA(12, -legStep(mv, 1), 6, 22, '#7a4a28');
+    ctx.save(); ctx.translate(0, -32); ctx.scale(1, b); blob(-2, 0, 26, 13, '#a8743f', 2); ell(-2, 6, 16, 5); ctx.fillStyle = 'rgba(255,240,220,.45)'; ctx.fill(); ctx.restore();
+    legA(-8, 1 - legStep(mv, 1), 6, 21, '#8a5530'); legA(20, 1 - legStep(mv, 0), 6, 21, '#8a5530');
+    [-16, -8, 12, 20].forEach(function (lx) { ell(lx, -1, 3.8, 2.4); fillS('#2a1a10', 1.1); });
+    ctx.save(); ctx.translate(22, -40); ctx.rotate(-0.1 + g * 0.85); ctx.translate(0, g * 6);
+    ctx.beginPath(); ctx.moveTo(-10, 8); ctx.quadraticCurveTo(-6, -10, 4, -14); ctx.lineTo(10, -8); ctx.quadraticCurveTo(4, 4, 2, 12); ctx.closePath(); ctx.fillStyle = lit(0, 0, 14, '#a8743f'); ctx.fill(); stroke(1.8);
+    ell(0, 6, 5, 5); ctx.fillStyle = 'rgba(255,245,230,.6)'; ctx.fill();
+    [[-1, 1], [1, -1]].forEach(function (sd, i) { ctx.save(); ctx.translate(4 + i * 6, -18); ctx.rotate(-0.3 + i * 0.4); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-3, -12); ctx.lineTo(-9, -18); ctx.moveTo(-3, -12); ctx.lineTo(1, -20); ctx.lineTo(-1, -26); ctx.moveTo(1, -20); ctx.lineTo(6, -24); ctx.lineWidth = 4.5; ctx.strokeStyle = OL; ctx.stroke(); ctx.lineWidth = 2.6; ctx.strokeStyle = '#e8d2a8'; ctx.stroke(); ctx.restore(); });
+    ctx.save(); ctx.translate(2, -14); ctx.rotate(-0.9); ell(0, -4, 3, 6); fillS('#8a5530', 1.4); ctx.restore();
+    blob(8, -6, 10, 9, '#b07a45', 1.9); ell(16, -2, 7, 6, 0.3); fillS('#c48a55', 1.6);
+    var red = xmasOn('nariz'), pulse = 0.7 + 0.3 * Math.sin(WT / 300 + id);
+    if (red) { ell(21, -3, 9 * pulse, 9 * pulse); ctx.fillStyle = 'rgba(255,60,60,.25)'; ctx.fill(); }
+    blob(21, -3, 3.6, 3.2, red ? '#ff3030' : '#2a1a10', 1.2);
+    eye(7, -9, 2.8, id, true); headAcc(6, -15, 0.65, -0.35); ctx.restore();
+    neckAcc(20, -34, 0.85);
+  }
+  /* ---------- neve caindo (na tela) ---------- */
+  var flakes = [];
+  function drawSnowfall(dt) {
+    if (!xmasOn('neve')) return;
+    while (flakes.length < 140) flakes.push({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.6, v: 20 + Math.random() * 40, ph: Math.random() * 7 });
+    var g = env(WT / 1000 - 0.6);
+    ctx.fillStyle = '#ffffff';
+    flakes.forEach(function (f) { f.y += f.v * dt; f.x += (Math.sin(WT / 1000 + f.ph) * 12 + g * 80) * dt; if (f.y > H + 5) { f.y = -5; f.x = Math.random() * W; } if (f.x > W + 5) f.x = -5;
+      ctx.globalAlpha = 0.85; ell(f.x, f.y, f.r, f.r); ctx.fill(); });
+    ctx.globalAlpha = 1;
+  }
+
   /* ---------- casa do jogador ---------- */
   function gableRoof(r, z, rise, ov, wall, c1, c2, c3) {
     var A = r.a, B = r.b, C = r.c, D = r.d, r1 = [(A[0] + D[0]) / 2, (A[1] + D[1]) / 2 - z - rise], r2 = [(B[0] + C[0]) / 2, (B[1] + C[1]) / 2 - z - rise];
@@ -593,7 +762,7 @@
     poly([dl, cl, r2, r1]); var g = ctx.createLinearGradient(r1[0], r1[1], cl[0], cl[1]); g.addColorStop(0, c1); g.addColorStop(1, c2); ctx.fillStyle = g; ctx.fill(); stroke(2.2);
     ctx.strokeStyle = 'rgba(110,20,10,.4)'; ctx.lineWidth = 1.3; for (var k = 1; k < 6; k++) { var f = k / 6; ctx.beginPath(); ctx.moveTo(dl[0] + (r1[0] - dl[0]) * f, dl[1] + (r1[1] - dl[1]) * f); ctx.lineTo(cl[0] + (r2[0] - cl[0]) * f, cl[1] + (r2[1] - cl[1]) * f); ctx.stroke(); }
     poly([cl, bl, r2]); fillS(c3, 2.2);
-    return { r1: r1, r2: r2 };
+    return { r1: r1, r2: r2, dl: dl, cl: cl, bl: bl };
   }
   function winIso(P, Q, f, z1, z2, w, lit2) {
     var p = [P[0] + (Q[0] - P[0]) * f, P[1] + (Q[1] - P[1]) * f], s = (Q[1] - P[1]) / (Q[0] - P[0]), pts = [[p[0], p[1] - z1], [p[0] + w, p[1] - z1 + w * s], [p[0] + w, p[1] - z2 + w * s], [p[0], p[1] - z2]];
@@ -608,13 +777,13 @@
     var z = 66, r = box(o.x + 0.12, o.y + 0.12, 1.76, 1.76, z, null, '#f6e7c8', '#e2c9a0');
     poly([r.d, r.c, [r.c[0], r.c[1] - 10], [r.d[0], r.d[1] - 10]]); fillS('#c9b79a', 1.6); poly([r.c, r.b, [r.b[0], r.b[1] - 10], [r.c[0], r.c[1] - 10]]); fillS('#b3a184', 1.6);
     var lit2 = night ? '#ffd98a' : '#9fd6f0';
-    var top = gableRoof(r, z, 46, 10, '#ead5ae', '#ff6a50', '#c23d2c', '#9a2f24');
+    var top = gableRoof(r, z, 46, 10, '#ead5ae', '#ff6a50', '#c23d2c', '#9a2f24'); houseDeco(o, top);
     var ch = [top.r2[0] - 30, top.r2[1] + 10]; ctx.beginPath(); ctx.rect(ch[0], ch[1] - 26, 15, 30); fillS('#b98a6a', 1.8); ctx.beginPath(); ctx.rect(ch[0] - 2, ch[1] - 31, 19, 6); fillS('#8a6a50', 1.8);
     for (var s = 0; s < 4; s++) { var t = ((now / 2600) + s / 4) % 1; ell(ch[0] + 7 + Math.sin(t * 6 + s) * 5 + t * 16 + wind(o.x, o.y) * 30 * t, ch[1] - 36 - t * 50, 6 + t * 10, 6 + t * 10); ctx.fillStyle = 'rgba(245,245,245,' + (0.7 * (1 - t)) + ')'; ctx.fill(); }
     winIso(r.d, r.c, 0.1, 50, 28, 18, lit2); winIso(r.d, r.c, 0.68, 50, 28, 18, lit2); winIso(r.c, r.b, 0.38, 50, 28, 16, lit2);
     var m = [(r.d[0] + r.c[0]) / 2, (r.d[1] + r.c[1]) / 2];
     ctx.beginPath(); ctx.moveTo(m[0] - 11, m[1] - 5); ctx.lineTo(m[0] - 11, m[1] - 36); ctx.quadraticCurveTo(m[0] + 1, m[1] - 50, m[0] + 12, m[1] - 24); ctx.lineTo(m[0] + 12, m[1] + 6); ctx.closePath(); fillS('#8a5530', 2);
-    ell(m[0] + 6, m[1] - 14, 1.8, 1.8); ctx.fillStyle = '#ffd23f'; ctx.fill();
+    ell(m[0] + 6, m[1] - 14, 1.8, 1.8); ctx.fillStyle = '#ffd23f'; ctx.fill(); if (xmasOn('casa_guirlanda')) doorWreath(m[0] + 1, m[1] - 26);
     poly([[m[0] - 16, m[1] - 2], [m[0] + 16, m[1] + 14], [m[0] + 24, m[1] + 10], [m[0] - 8, m[1] - 6]]); fillS('#d9c4a0', 1.5);
   }
   /* ---------- celeiro de madeira + caixa de correio ---------- */
@@ -629,6 +798,7 @@
     poly([dl, cl, r2, r1]); var g = ctx.createLinearGradient(r1[0], r1[1], cl[0], cl[1]); g.addColorStop(0, '#e2553e'); g.addColorStop(1, '#b3392a'); ctx.fillStyle = g; ctx.fill(); stroke(2.2);
     ctx.strokeStyle = 'rgba(110,20,10,.45)'; ctx.lineWidth = 1.3; for (k = 1; k < 6; k++) { f = k / 6; ctx.beginPath(); ctx.moveTo(dl[0] + (r1[0] - dl[0]) * f, dl[1] + (r1[1] - dl[1]) * f); ctx.lineTo(cl[0] + (r2[0] - cl[0]) * f, cl[1] + (r2[1] - cl[1]) * f); ctx.stroke(); }
     poly([cl, bl, r2]); ctx.fillStyle = '#8e2c20'; ctx.fill(); stroke(2.2);
+    if (xmasOn('neve_telhado')) roofSnow(dl, cl, bl, r1, r2); if (xmasOn('pisca_celeiro')) { lightString(dl, cl, 9, 4, 2); lightString(cl, bl, 5, 3, 6); }
     var m = [(D[0] + C[0]) / 2, (D[1] + C[1]) / 2], dw = 22, dh = 42, door = [[m[0] - dw, m[1] - dw / 2], [m[0] + dw, m[1] + dw / 2], [m[0] + dw, m[1] + dw / 2 - dh], [m[0] - dw, m[1] - dw / 2 - dh]];
     poly(door); fillS('#8a4a22', 2); ctx.strokeStyle = '#f3e2c0'; ctx.lineWidth = 3.5; poly(door); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(door[0][0], door[0][1]); ctx.lineTo(door[2][0], door[2][1]); ctx.moveTo(door[1][0], door[1][1]); ctx.lineTo(door[3][0], door[3][1]); ctx.moveTo(m[0], m[1]); ctx.lineTo(m[0], m[1] - dh); ctx.stroke();
@@ -707,7 +877,7 @@
     shadow(px, py, t === 'galinha' ? 13 : big ? 32 : 24, t === 'galinha' ? 5 : big ? 10 : 8);
     var bob = moving ? Math.abs(Math.sin(WT / 120 + id)) * 2 : 0;
     FACE = face; ctx.save(); ctx.translate(px, py - bob); ctx.scale(face * 0.82, 0.82);
-    if (t === 'vaca') cowA(id, moving); else if (t === 'ovelha') sheepA(id, moving); else if (t === 'galinha') henA(id, moving); else if (t === 'porco') pigA(id, moving); else if (t === 'cachorro') dogA(id, moving); else if (t === 'burro') donkeyA(id, moving);
+    if (t === 'vaca') cowA(id, moving); else if (t === 'ovelha') sheepA(id, moving); else if (t === 'galinha') henA(id, moving); else if (t === 'porco') pigA(id, moving); else if (t === 'cachorro') dogA(id, moving); else if (t === 'rena') reindeerA(id, moving); else if (t === 'burro') donkeyA(id, moving);
     ctx.restore(); FACE = 1;
   }
   function tailLine(x, y, ang, len, col, tip) { ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(-5, len * 0.5, -2, len); ctx.lineWidth = 5; ctx.strokeStyle = OL; ctx.stroke(); ctx.lineWidth = 3; ctx.strokeStyle = col; ctx.stroke(); if (tip) { ell(-2, len + 2, 3.4, 5.5); fillS(tip, 1.3); } ctx.restore(); }
@@ -724,7 +894,7 @@
     ctx.beginPath(); ctx.moveTo(-5, -17); ctx.quadraticCurveTo(-9, -25, -4, -27); stroke(3); ctx.beginPath(); ctx.moveTo(-5, -17); ctx.quadraticCurveTo(-9, -25, -4, -27); ctx.lineWidth = 2; ctx.strokeStyle = '#f0e2b6'; ctx.stroke();
     blob(0, -6, 13, 12, '#faf7f0', 2); ell(-4, -10, 6, 5, 0.3); ctx.fillStyle = '#2b2522'; ctx.fill();
     ell(6, 6 + chew * 0.3, 10, 7.5, 0.2); fillS('#f6a9b4', 1.8); ell(4, 6, 1.5, 2); ell(9, 5, 1.5, 2); ctx.fillStyle = '#9a4a5a'; ctx.fill();
-    eye(2, -8, 3.2, id, true); ctx.restore();
+    eye(2, -8, 3.2, id, true); headAcc(-2, -16, 0.9, -0.25); ctx.restore(); neckAcc(22, -30, 1);
   }
   function sheepA(id, mv) {
     var g = graze(id, 6, mv), b = breath(id, 700), wig = Math.sin(WT / 160) * 0.3;
@@ -737,7 +907,7 @@
     ctx.save(); ctx.translate(-2, -2); ctx.rotate(-0.6); ell(-6, 0, 7, 3.5); fillS('#3e3539', 1.5); ctx.restore();
     blob(4, 2, 9, 11, '#3e3539', 1.8, 0.3); blob(0, -7, 8, 6, '#f7f3ea', 1.5);
     ctx.save(); ctx.translate(10, -2); ctx.rotate(0.5); ell(4, 0, 6, 3); fillS('#3e3539', 1.5); ctx.restore();
-    eye(7, 0, 2.8, id, true); ctx.restore();
+    eye(7, 0, 2.8, id, true); headAcc(3, -11, 0.75, -0.2); ctx.restore(); neckAcc(18, -26, 0.8);
   }
   function henA(id, mv) {
     var t = (WT / 1000 + id * 0.7) % 2.2, peck = !mv && t < 0.5 ? Math.sin(t / 0.5 * Math.PI * 2) * 0.5 + 0.5 : 0, st = mv ? Math.sin(WT / 70) * 2.5 : 0;
@@ -748,7 +918,7 @@
     blob(0, -4, 7, 7, '#fffdf8', 1.8);
     ell(-1, -12, 3, 3.4); fillS('#e5302a', 1.3); ell(3, -11.5, 2.8, 3.2); fillS('#e5302a', 1.3); ell(-4.5, -10, 2.4, 2.8); fillS('#e5302a', 1.3);
     poly([[6, -5], [13, -3], [6, -1]]); fillS('#f5b230', 1.4); ell(5, 2, 2.2, 3); fillS('#e5302a', 1.1);
-    eye(2, -5, 2.2, id, false); ctx.restore();
+    eye(2, -5, 2.2, id, false); headAcc(0, -10, 0.5, -0.2); ctx.restore(); neckAcc(7, -17, 0.5);
   }
   function pigA(id, mv) {
     var t = (WT / 1000 + id * 0.4) % 3, root = !mv && t < 2 ? Math.abs(Math.sin(t * Math.PI * 2.5)) : 0, b = breath(id, 450), tail = WT / 200;
@@ -761,7 +931,7 @@
     blob(2, 0, 11, 10, '#fbb8c5', 2);
     ctx.save(); ctx.translate(6, -7); ctx.rotate(0.4); poly([[-3, 3], [4, -8], [7, 3]]); fillS('#f29aac', 1.6); ctx.restore();
     ell(12, 4, 5, 6, 0.2); fillS('#f58ea2', 1.6); ell(11, 2.5, 1.1, 1.6); ell(13.5, 5, 1.1, 1.6); ctx.fillStyle = '#b0506a'; ctx.fill();
-    eye(5, -2, 2.6, id, true); ctx.restore();
+    eye(5, -2, 2.6, id, true); headAcc(2, -9, 0.75, -0.25); ctx.restore(); neckAcc(16, -18, 0.7);
     if (root > 0.92 && Math.random() < 0.25) dirtFx.push({ id: id, ox: 30 * FACE, oy: -2, vx: (1 + Math.random() * 2) * FACE, vy: -2.5 - Math.random() * 2, t: WT });
   }
   var dirtFx = [];
@@ -776,7 +946,7 @@
     blob(2, -2, 12, 11, '#3a3a41', 2);
     ctx.save(); ctx.translate(-6, -6); ctx.rotate(0.3 + Math.sin(WT / 1300) * 0.08); ell(0, 6, 5, 10, 0.25); fillS('#232328', 1.8); ctx.restore();
     blob(12, 4, 8, 6, '#46464e', 1.8); ell(19, 1, 3.4, 2.6); fillS('#111', 1.1);
-    ell(15, 10, 3.5, 3 + pant * 0.4); fillS('#f27a8a', 1.3); eye(7, -4, 3, id, true); ctx.restore();
+    ell(15, 10, 3.5, 3 + pant * 0.4); fillS('#f27a8a', 1.3); eye(7, -4, 3, id, true); headAcc(1, -12, 0.8, -0.3); ctx.restore(); neckAcc(14, -25, 0.7);
   }
   function donkeyA(id, mv) {
     var b = breath(id, 800), sw = Math.sin(WT / 600) * 0.35, ear = Math.max(0, Math.sin(WT / 400 + 3)) > 0.97 ? 0.35 : 0, g = graze(id, 9, mv);
@@ -791,7 +961,7 @@
     ctx.save(); ctx.translate(2, -18); ctx.rotate(-0.4 - ear); ell(0, -10, 4, 12); fillS('#a6502f', 1.8); ell(0, -10, 2, 8); ctx.fillStyle = '#e8a090'; ctx.fill(); ctx.restore();
     ctx.save(); ctx.translate(8, -16); ctx.rotate(0.15 + ear * 0.5); ell(0, -10, 4, 12); fillS('#9a4a2c', 1.8); ctx.restore();
     blob(10, -6, 12, 10, '#ad5634', 2); ell(20, 0, 9, 8, 0.3); fillS('#f4ece2', 1.8); ell(24, -1, 1.4, 2); ctx.fillStyle = '#5a3a2a'; ctx.fill();
-    eye(8, -9, 3.2, id, true); ctx.restore();
+    eye(8, -9, 3.2, id, true); headAcc(10, -15, 0.8, -0.2); ctx.restore(); neckAcc(24, -38, 0.9);
   }
   /* bichos do pátio: cachorro perto da casinha e burro perto do celeiro (enfeite, não produzem) */
   var yard = {};
@@ -876,7 +1046,7 @@
         if (st === 3 && !dead) { var gl = 0.5 + 0.5 * Math.sin(anim / 250 + cx); ctx.fillStyle = 'rgba(255,250,200,' + (0.55 * gl) + ')'; ctx.beginPath(); ctx.arc(q[0] + 14, q[1] - 34, 3 + gl * 2, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(q[0] - 16, q[1] - 22, 2 + gl, 0, 7); ctx.fill(); }
         else if (!dead && needsWater(p2, now)) bubble(q[0] + 18, q[1] - 30, '💧', anim, '#e8f6ff');
       }
-      else if (it.o) { var o = it.o; if (o.t === 'casa') drawHouse(o, anim, night); else if (o.t === 'casinha') drawDoghouse(o, anim); else if (o.t === 'celeiro') drawBarn(o, anim); else if (o.t === 'arvore') drawTree(o.x, o.y, o.id, anim, true); else if (o.t === 'flores') drawFlowers(o.x, o.y, o.id, anim); else if (o.t === 'cerca') drawFenceTile(o.x, o.y); else if (o.t === 'banco') drawBench(o.x, o.y); else if (o.t === 'lampiao') drawLamp(o.x, o.y, anim, night); else if (o.t === 'caixa') drawHive(o.x, o.y, anim); else if (o.t === 'espantalho') drawScarecrow(o.x, o.y, anim); else if (o.t === 'poco') drawWell(o.x, o.y, anim); else if (o.t === 'moinho') drawWindmill(o, anim); }
+      else if (it.o) { var o = it.o; if (o.t === 'casa') drawHouse(o, anim, night); else if (o.t === 'casinha') drawDoghouse(o, anim); else if (o.t === 'celeiro') drawBarn(o, anim); else if (o.t === 'arvore') drawTree(o.x, o.y, o.id, anim, true); else if (o.t === 'flores') drawFlowers(o.x, o.y, o.id, anim); else if (o.t === 'cerca') drawFenceTile(o.x, o.y); else if (o.t === 'banco') drawBench(o.x, o.y); else if (o.t === 'lampiao') drawLamp(o.x, o.y, anim, night); else if (o.t === 'caixa') drawHive(o.x, o.y, anim); else if (o.t === 'espantalho') drawScarecrow(o.x, o.y, anim); else if (o.t === 'poco') drawWell(o.x, o.y, anim); else if (o.t === 'moinho') drawWindmill(o, anim); else drawXmasObj(o, anim, night); }
       else if (it.penBack) drawPenFence(it.penBack, def(it.penBack.t), false);
       else if (it.pen) { var po = it.pen, pd = def(po.t); if (po.t === 'galinheiro') drawCoop(po.x + 1, po.y); else drawShed(po, pd, po.t === 'chiqueiro' ? '#c89a6a' : '#e8d2a8', po.t === 'chiqueiro' ? '#b0845a' : '#d2b88a', po.t === 'chiqueiro' ? '#8a5a40' : '#c0503a'); drawTrough(po, pd); }
       else if (it.penFront) drawPenFence(it.penFront, def(it.penFront.t), true);
@@ -900,7 +1070,7 @@
     drawDirtFx(); drawFlyers();
     /* sombras das nuvens passando */
     clouds.forEach(function (c) { c.x += c.v * dt; if (c.x > 2200) c.x = -900; var p = iso(0, 0); ctx.fillStyle = 'rgba(20,50,20,.07)'; ctx.beginPath(); ctx.ellipse(c.x - 900, c.y + 300, 170 * c.s, 64 * c.s, 0, 0, 7); ctx.fill(); });
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); var sun = ctx.createLinearGradient(0, 0, W, H); sun.addColorStop(0, 'rgba(255,250,215,.18)'); sun.addColorStop(0.5, 'rgba(255,250,215,0)'); sun.addColorStop(1, 'rgba(20,40,60,.08)'); ctx.fillStyle = sun; ctx.fillRect(0, 0, W, H); var tint = dayTint(); if (tint) { ctx.fillStyle = tint; ctx.fillRect(0, 0, W, H); }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); var sun = ctx.createLinearGradient(0, 0, W, H); sun.addColorStop(0, 'rgba(255,250,215,.18)'); sun.addColorStop(0.5, 'rgba(255,250,215,0)'); sun.addColorStop(1, 'rgba(20,40,60,.08)'); ctx.fillStyle = sun; ctx.fillRect(0, 0, W, H); drawSnowfall(dt); var tint = dayTint(); if (tint) { ctx.fillStyle = tint; ctx.fillRect(0, 0, W, H); }
     fx.forEach(function (f) { if (f.k !== 'lvl') return; var a = (anim - f.t0) / 900; ctx.fillStyle = 'rgba(255,230,120,' + 0.35 * (1 - a) + ')'; ctx.fillRect(0, 0, W, H); });
     if (window.__fzTest) (window.__ft = window.__ft || []).push(performance.now() - _ft0);
     /* animais passeiam dentro do cercado */
@@ -914,8 +1084,10 @@
     for (y2 = 0; y2 < d.h; y2++) for (x2 = 0; x2 < d.w; x2++) { var p = iso(hover[0] + x2 + 0.5, hover[1] + y2 + 0.5); diamond(p[0], p[1], TW - 4, TH - 2); ctx.fillStyle = ok ? 'rgba(120,230,120,.45)' : 'rgba(240,90,80,.45)'; ctx.fill(); }
     ctx.globalAlpha = 0.75; drawThing(placing.t, hover[0], hover[1], now); ctx.globalAlpha = 1;
   }
+  function drawXmasObj(o, now, night) { var t = o.t; if (t === 'arvore_natal') drawXTree(o.x, o.y, now, night); else if (t === 'presentes') drawGifts(o.x, o.y); else if (t === 'bengala') drawCandyCane(o.x, o.y); else if (t === 'boneco') drawSnowman(o.x, o.y); else if (t === 'cerca_luz') drawLightFence(o.x, o.y); else if (t === 'lampiao_natal') drawXLamp(o.x, o.y, now, night); else if (t === 'treno') drawSleigh(o); }
   function drawThing(t, x, y, now) {
     var o = { t: t, x: x, y: y, id: 0 }, d = def(t);
+    if (DECO[t] && DECO[t].season) return drawXmasObj(o, now, false);
     if (t === 'galinheiro' || t === 'chiqueiro' || t === 'curral') drawPenPreview(o, d, now); else if (t === 'poco') drawWell(x, y, now); else if (t === 'espantalho') drawScarecrow(x, y, now); else if (t === 'moinho') drawWindmill(o, now); else if (t === 'arvore') drawTree(x, y, 0, now, true); else if (t === 'flores') drawFlowers(x, y, 0, now); else if (t === 'banco') drawBench(x, y); else if (t === 'cerca') drawFenceTile(x, y); else if (t === 'lampiao') drawLamp(x, y, now, false); else if (t === 'caixa') drawHive(x, y, now);
   }
 
@@ -931,9 +1103,9 @@
     var now = Date.now(); if (x < 0 || y < 0 || x >= N || y >= N) return;
     if (placing) {
       if (!canPlace(placing.t, x, y)) { toast('Não cabe aí: precisa de grama livre no seu terreno'); tone(196, 0.15, 0.04); return; }
-      var price = placing.cost, t0 = placing.t; if (!pay(price)) return;
-      S.objs.push({ id: S.nid++, t: t0, x: x, y: y }); fx.push({ k: 'dust', x: x + def(t0).w / 2, y: y + def(t0).h / 2, t0: performance.now() }); tone(392, 0.15, 0.05, 'triangle'); tone(523, 0.2, 0.05, 'triangle', 0.08); addXp(Math.max(1, Math.round(price / 20)));
-      toast('✔ ' + (BUILD[t0] || DECO[t0]).n + (BUILD[t0] && BUILD[t0].cap ? ' pronto! Compre animais na loja' : ' colocado')); if (!DECO[t0] || S.coins < price) stopPlacing(); save(); return;
+      var t0 = placing.t; if (!(S.bag[t0] > 0)) { stopPlacing(); return; } S.bag[t0]--; if (!S.bag[t0]) delete S.bag[t0];
+      S.objs.push({ id: S.nid++, t: t0, x: x, y: y }); fx.push({ k: 'dust', x: x + def(t0).w / 2, y: y + def(t0).h / 2, t0: performance.now() }); tone(392, 0.15, 0.05, 'triangle'); tone(523, 0.2, 0.05, 'triangle', 0.08);
+      toast('✔ ' + (BUILD[t0] || DECO[t0]).n + (BUILD[t0] && BUILD[t0].cap ? ' pronto! Compre animais na loja' : ' colocado')); if (!DECO[t0] || !(S.bag[t0] > 0)) stopPlacing(); else placingText(); save(); return;
     }
     if (!owned(x, y)) { var li = lotIdx(x, y); if (!lotBuyable(li)) { toast('🔒 Compre primeiro um lote vizinho ao seu terreno'); return; } var pr = lotPrice(); if (!ask('Comprar este lote de terra (4 × 4) por ' + pr + ' moedas?')) return; if (!pay(pr)) return; S.lots[li] = true; S.nextLot++; chime(); addXp(20); toast('🗺️ Terreno novo! Agora ele é seu'); save(); return; }
     var k = y * N + x, p = S.plots[k], o = objAt(x, y), w = wildAt(x, y);
@@ -941,7 +1113,7 @@
       if (w) { if (!pay(10)) return; S.wildGone[x + ',' + y] = 1; fx.push({ k: 'dust', x: x + 0.5, y: y + 0.5, t0: performance.now() }); tone(220, 0.15, 0.05, 'square'); toast((w.t === 'pinheiro' ? '🪓 Árvore cortada' : '⛏️ Pedra retirada') + ' (10 🪙)'); save(); return; }
       if (p && !p.crop) { delete S.plots[k]; tone(260, 0.1, 0.04); save(); return; }
       if (p && p.crop) { if (!ask('Arrancar esta planta? A semente não volta.')) return; p.crop = null; p.weed = p.bug = 0; save(); return; }
-      if (o) { if (o.fixed) { toast('A casa, a casinha do cachorro e o celeiro ficam'); return; } if (S.animals.some(function (a) { return a.home === o.id; })) { toast('Tire os animais antes (venda no celeiro)'); return; } var c = (BUILD[o.t] || DECO[o.t]).cost; S.objs.splice(S.objs.indexOf(o), 1); earn(Math.floor(c / 2)); fxAt(x, y, '+' + Math.floor(c / 2) + ' 🪙'); tone(300, 0.12, 0.04); save(); }
+      if (o) { if (o.fixed) { toast('A casa, a casinha do cachorro e o celeiro ficam'); return; } if (S.animals.some(function (a) { return a.home === o.id; })) { toast('Tire os animais antes (venda no celeiro)'); return; } S.objs.splice(S.objs.indexOf(o), 1); S.bag[o.t] = (S.bag[o.t] || 0) + 1; fxAt(x, y, '🎒 guardado'); toast('🎒 ' + (BUILD[o.t] || DECO[o.t]).n + ' foi para o inventário'); tone(300, 0.12, 0.04); save(); }
       return;
     }
     if (o && o.t === 'celeiro') { openBarn(); return; }
@@ -987,7 +1159,10 @@
     if (st === 'pronto') { var pr = A.prod; S.inv[pr] = (S.inv[pr] || 0) + 1; a.fed = 0; addXp(A.xp); fx.push({ k: 'txt', x: L.x, y: L.y, t0: performance.now(), s: '+1 ' + PRODUCTS[pr].e, c: '#2f6a1a', d: 1200 }); chime(); save(); hud(); return; }
     toast(A.n + ': ' + PRODUCTS[A.prod].n.toLowerCase() + ' em ' + fmt(A.t - (now - a.fed)));
   }
-  function startPlacing(t, cost) { placing = { t: t, cost: cost }; $('placebar').classList.add('on'); $('placetxt').textContent = 'Escolha onde colocar: ' + (BUILD[t] || DECO[t]).n + ' (' + cost + ' 🪙)'; cv.classList.add('place'); closeAll(); }
+  function placingText() { if (placing) $('placetxt').textContent = 'Escolha onde colocar: ' + (BUILD[placing.t] || DECO[placing.t]).n + ' (🎒 ' + (S.bag[placing.t] || 0) + ' no inventário)'; }
+  function startPlacing(t) { if (!(S.bag[t] > 0)) return; placing = { t: t }; $('placebar').classList.add('on'); placingText(); cv.classList.add('place'); closeAll(); }
+  /* comprar = paga, vai para o inventário (para sempre) e já pode colocar no mapa */
+  function buyItem(t) { var it = BUILD[t] || DECO[t]; if (it.season && !seasonActive(it.season)) { toast('Fora da temporada'); return; } if (!pay(it.cost)) return; S.bag[t] = (S.bag[t] || 0) + 1; addXp(Math.max(1, Math.round(it.cost / 20))); coinSound(); save(); startPlacing(t); }
   function stopPlacing() { placing = null; $('placebar').classList.remove('on'); cv.classList.remove('place'); }
   $('placeCancel').onclick = stopPlacing;
   addEventListener('keydown', function (e) { if (e.key === 'Escape') { stopPlacing(); closeAll(); } });
@@ -1008,23 +1183,67 @@
   }
 
   /* ================== loja ================== */
-  var shopTab = 'sementes';
+  var shopTab = seasonActive('natal') ? 'natal' : 'sementes';
   function openShop() { $('mShop').classList.add('open'); drawShop(); }
   function drawShop() {
     var tabs = { sementes: '🌱 Sementes', animais: '🐔 Animais', construcoes: '🏗️ Construções', decoracao: '🌸 Decoração', terreno: '🗺️ Terreno' }, tEl = $('shopTabs'); tEl.innerHTML = '';
+    if (seasonActive('natal')) tabs = Object.assign({ natal: '🎄 Natal' }, tabs); else if (shopTab === 'natal') shopTab = 'sementes';
     Object.keys(tabs).forEach(function (k) { var b = document.createElement('button'); b.textContent = tabs[k]; if (k === shopTab) b.classList.add('on'); b.onclick = function () { shopTab = k; drawShop(); }; tEl.appendChild(b); });
     var gEl = $('shopGrid'); gEl.innerHTML = '';
     var card = function (pic, name, price, desc, lock, label, fn) { var d = document.createElement('div'); d.className = 'item'; d.appendChild(pic); var b = document.createElement('b'); b.textContent = name; d.appendChild(b); var pp = document.createElement('div'); pp.className = 'p'; pp.textContent = price; d.appendChild(pp); var ds = document.createElement('div'); ds.className = 'd'; ds.textContent = desc; d.appendChild(ds); var bt = document.createElement('button'); bt.textContent = lock ? '🔒 Nível ' + lock : label; bt.disabled = !!lock; bt.onclick = fn; d.appendChild(bt); gEl.appendChild(d); };
     if (shopTab === 'sementes') CROPIDS.forEach(function (id) { var c = CROPS[id]; card(mini(function () { ctx.scale(1.1, 1.1); drawCrop(id, 3, 34, 58, 0, 0); }), c.n, c.cost + ' 🪙 a semente', 'Pronto em ' + fmt(c.t) + ' · colhe ' + c.q + ' (vende ' + c.sell + ' cada)', S.lvl < c.lv ? c.lv : 0, 'Escolher', function () { tool = 'semente'; seedSel = id; buildBar(); closeAll(); toast('Clique num canteiro para plantar ' + c.n); }); });
-    if (shopTab === 'animais') Object.keys(ANIMALS).forEach(function (id) { var A = ANIMALS[id], homes = S.objs.filter(function (o) { return o.t === A.home; }), free = homes.filter(function (h) { return S.animals.filter(function (a) { return a.home === h.id; }).length < BUILD[A.home].cap; });
+    if (shopTab === 'animais') Object.keys(ANIMALS).forEach(function (id) { if (ANIMALS[id].season && !seasonActive(ANIMALS[id].season)) return; var A = ANIMALS[id], homes = S.objs.filter(function (o) { return o.t === A.home; }), free = homes.filter(function (h) { return S.animals.filter(function (a) { return a.home === h.id; }).length < BUILD[A.home].cap; });
       var desc = homes.length ? (free.length ? 'Dá ' + PRODUCTS[A.prod].n.toLowerCase() + ' a cada ' + fmt(A.t) + ' · ração ' + A.feed + ' 🪙' : BUILD[A.home].n + ' cheio') : 'Precisa de um ' + BUILD[A.home].n.toLowerCase();
       card(mini(function () { ctx.scale(1.35, 1.35); drawAnimalAt(id, 28, 48, 0, false, 1, 1); }), A.n, A.cost + ' 🪙', desc, S.lvl < A.lv ? A.lv : 0, 'Comprar', function () {
         if (!homes.length) { toast('Construa um ' + BUILD[A.home].n.toLowerCase() + ' primeiro (aba Construções)'); return; } if (!free.length) { toast(BUILD[A.home].n + ' está cheio'); return; } if (!pay(A.cost)) return;
         S.animals.push({ id: S.nid++, t: id, home: free[0].id, fed: 0 }); chime(); addXp(Math.round(A.cost / 25)); toast('🎉 ' + A.n + ' chegou! Dê ração para começar a produzir'); save(); drawShop(); }); });
-    if (shopTab === 'construcoes') Object.keys(BUILD).forEach(function (id) { var B = BUILD[id]; card(mini(function () { var d = def(id), c0 = iso(d.w / 2, d.h / 2); ctx.translate(38, 50); ctx.scale(0.4, 0.4); ctx.translate(-c0[0], -c0[1] + 30); drawThing(id, 0, 0, 0); }), B.n, B.cost + ' 🪙', B.d, S.lvl < B.lv ? B.lv : 0, 'Construir', function () { startPlacing(id, B.cost); }); });
-    if (shopTab === 'decoracao') Object.keys(DECO).forEach(function (id) { var Dd = DECO[id]; card(mini(function () { var c0 = iso(0.5, 0.5); ctx.translate(38, 58); ctx.scale(id === 'arvore' ? 0.6 : 0.85, id === 'arvore' ? 0.6 : 0.85); ctx.translate(-c0[0], -c0[1]); drawThing(id, 0, 0, 0); }), Dd.n, Dd.cost + ' 🪙', 'Enfeite: dá para colocar vários seguidos', S.lvl < Dd.lv ? Dd.lv : 0, 'Colocar', function () { startPlacing(id, Dd.cost); }); });
+    if (shopTab === 'construcoes') Object.keys(BUILD).forEach(function (id) { var B = BUILD[id]; card(mini(function () { var d = def(id), c0 = iso(d.w / 2, d.h / 2); ctx.translate(38, 50); ctx.scale(0.4, 0.4); ctx.translate(-c0[0], -c0[1] + 30); drawThing(id, 0, 0, 0); }), B.n, B.cost + ' 🪙', B.d + (S.bag[id] ? ' · 🎒 ' + S.bag[id] + ' guardado(s)' : ''), S.lvl < B.lv ? B.lv : 0, 'Comprar e construir', function () { buyItem(id); }); });
+    if (shopTab === 'decoracao') Object.keys(DECO).forEach(function (id) { var Dd = DECO[id]; if (Dd.season) return; card(mini(function () { var c0 = iso(0.5, 0.5); ctx.translate(38, 58); ctx.scale(id === 'arvore' ? 0.6 : 0.85, id === 'arvore' ? 0.6 : 0.85); ctx.translate(-c0[0], -c0[1]); drawThing(id, 0, 0, 0); }), Dd.n, Dd.cost + ' 🪙', 'Enfeite' + (S.bag[id] ? ' · 🎒 ' + S.bag[id] + ' guardado(s)' : ''), S.lvl < Dd.lv ? Dd.lv : 0, 'Comprar', function () { buyItem(id); }); });
+    if (shopTab === 'natal') drawXmasShop(card, gEl);
     if (shopTab === 'terreno') { var n = S.lots.filter(Boolean).length; card(mini(function () { ctx.font = '44px system-ui,"Segoe UI Emoji"'; ctx.textAlign = 'center'; ctx.fillText('🗺️', 38, 52); }), 'Lote de terra 4 × 4', lotPrice() + ' 🪙', 'Você tem ' + n + ' de ' + LN * LN + ' lotes. Os lotes com placa “À venda” ficam ao lado do seu terreno.', 0, 'Ver no mapa', function () { closeAll(); toast('Clique num lote com placa “À venda”'); }); }
   }
+  /* ================== loja de Natal e inventário ================== */
+  function xmasBuy(k) { var X = XMAS[k], st = xmasState(); if (st.owned[k]) return false; if (!seasonActive('natal')) { toast('Fora da temporada'); return false; } if (!pay(X.cost)) return false; st.owned[k] = 1; st.on[k] = 1; addXp(Math.round(X.cost / 20)); coinSound(); chime(); toast('🎄 ' + X.n + ' é seu para sempre'); save(); pubSoon(1); return true; }
+  function xmasToggle(k) { var st = xmasState(); if (!st.owned[k]) return; if (st.on[k]) delete st.on[k]; else st.on[k] = 1; save(); pubSoon(1); }
+  function xmasPic(k) {
+    return mini(function () {
+      PREVX = {}; PREVX[k] = 1;
+      if (XMAS[k].g === 'casa') { var bn = k === 'pisca_celeiro', c0 = iso(1, 1); ctx.translate(38, 64); ctx.scale(0.36, 0.36); ctx.translate(-c0[0], -c0[1]); if (bn) drawBarn({ x: 0, y: 0 }, 0); else drawHouse({ x: 0, y: 0 }, 0, false); }
+      else if (k === 'nariz') { ctx.scale(1.05, 1.05); drawAnimalAt('rena', 32, 64, 0, false, 1, 1); }
+      else if (k === 'neve') { var g = ctx.createLinearGradient(0, 0, 0, 76); g.addColorStop(0, '#9ad0f0'); g.addColorStop(1, '#e8f6ff'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(38, 38, 34, 0, TAU); ctx.fill(); ctx.fillStyle = '#fff'; for (var i = 0; i < 18; i++) { ctx.beginPath(); ctx.arc(10 + (i * 37) % 56, 10 + (i * 23) % 56, 1.5 + (i % 3), 0, TAU); ctx.fill(); } }
+      else { ctx.scale(1.05, 1.05); drawAnimalAt(k === 'sininhos' ? 'vaca' : k === 'cachecois' ? 'ovelha' : 'porco', 28, 50, 0, false, 1, 1); }
+      PREVX = null;
+    });
+  }
+  function shopHeader(gEl, txt) { var h = document.createElement('div'); h.style.cssText = 'grid-column:1/-1;font-weight:800;margin-top:4px'; h.innerHTML = txt; gEl.appendChild(h); }
+  function drawXmasShop(card, gEl) {
+    shopHeader(gEl, '🎄 Temporada de Natal — na loja até ' + SEASONS.natal.ate + '. O que você comprar fica no seu inventário para sempre.');
+    shopHeader(gEl, 'Enfeites para o mapa');
+    Object.keys(DECO).forEach(function (id) { var Dd = DECO[id]; if (Dd.season !== 'natal') return;
+      card(mini(function () { var d = def(id), c0 = iso(d.w / 2, d.h / 2); ctx.translate(38, id === 'arvore_natal' ? 70 : 60); var sc = id === 'arvore_natal' ? 0.48 : id === 'treno' ? 0.55 : 0.8; ctx.scale(sc, sc); ctx.translate(-c0[0], -c0[1]); drawThing(id, 0, 0, 0); }), Dd.n, Dd.cost + ' 🪙', S.bag[id] ? '🎒 ' + S.bag[id] + ' guardado(s)' : (id === 'arvore_natal' ? 'Luzes piscando e estrela no topo' : id === 'treno' ? 'Trenó com saco de presentes (2 × 1)' : 'Enfeite de Natal'), S.lvl < Dd.lv ? Dd.lv : 0, 'Comprar', function () { buyItem(id); }); });
+    var st = xmasState();
+    [['casa', 'Para a casa e o celeiro'], ['bichos', 'Para os animais'], ['efeito', 'Clima']].forEach(function (grp) {
+      shopHeader(gEl, grp[1]);
+      if (grp[0] === 'bichos') { var A = ANIMALS.rena, homes = S.objs.filter(function (o) { return o.t === 'curral'; }), free = homes.filter(function (h) { return S.animals.filter(function (a) { return a.home === h.id; }).length < BUILD.curral.cap; });
+        card(mini(function () { ctx.scale(1.05, 1.05); drawAnimalAt('rena', 32, 64, 0, false, 1, 1); }), 'Rena', A.cost + ' 🪙', homes.length ? 'Mora no curral · dá sininho dourado (' + PRODUCTS.sino.sell + ' 🪙) a cada ' + fmt(A.t) : 'Precisa de um curral', S.lvl < A.lv ? A.lv : 0, 'Comprar', function () {
+          if (!homes.length) { toast('Construa um curral primeiro (aba Construções)'); return; } if (!free.length) { toast('O curral está cheio'); return; } if (!pay(A.cost)) return;
+          S.animals.push({ id: S.nid++, t: 'rena', home: free[0].id, fed: 0 }); chime(); addXp(Math.round(A.cost / 25)); toast('🦌 A rena chegou! Dê ração para ela'); save(); drawShop(); }); }
+      Object.keys(XMAS).forEach(function (k) { var X = XMAS[k]; if (X.g !== grp[0]) return; var own = st.owned[k];
+        card(xmasPic(k), X.n, own ? 'Já é seu' : X.cost + ' 🪙', X.d, 0, own ? (st.on[k] ? 'Tirar' : 'Usar') : 'Comprar', function () { if (own) xmasToggle(k); else xmasBuy(k); drawShop(); }); });
+    });
+  }
+  function openBag() { $('mBag').classList.add('open'); drawBag(); }
+  function drawBag() {
+    var el = $('bagBody'), st = xmasState(), keys = Object.keys(S.bag).filter(function (k) { return S.bag[k] > 0; }), h = '<p class="mut">Tudo o que você compra é seu para sempre. Ao remover algo do mapa com 🗑️, ele volta para cá e pode ser colocado de novo sem pagar.</p>';
+    h += '<h3>Guardados</h3>' + (keys.length ? '<div class="grid" id="bagGrid"></div>' : '<p class="mut">Nada guardado agora. Tudo o que você tem está no mapa.</p>');
+    var cos = Object.keys(XMAS).filter(function (k) { return st.owned[k]; });
+    h += '<h3>Enfeites especiais</h3>' + (cos.length ? '<div class="grid" id="bagCos"></div>' : '<p class="mut">Você ainda não tem enfeites especiais.' + (seasonActive('natal') ? ' Veja a aba 🎄 Natal na loja.' : '') + '</p>');
+    el.innerHTML = h;
+    var mk = function (box, pic, name, sub, label, fn) { var d = document.createElement('div'); d.className = 'item'; d.appendChild(pic); var b = document.createElement('b'); b.textContent = name; d.appendChild(b); var s = document.createElement('div'); s.className = 'd'; s.textContent = sub; d.appendChild(s); var bt = document.createElement('button'); bt.textContent = label; bt.onclick = fn; d.appendChild(bt); box.appendChild(d); };
+    keys.forEach(function (id) { var it = BUILD[id] || DECO[id]; if (!it) return; mk($('bagGrid'), mini(function () { var d = def(id), c0 = iso(d.w / 2, d.h / 2), big = d.w > 1 || d.h > 1; ctx.translate(38, big ? 52 : 60); var sc = big ? 0.42 : id === 'arvore_natal' ? 0.48 : 0.8; ctx.scale(sc, sc); ctx.translate(-c0[0], -c0[1] + (big ? 30 : 0)); drawThing(id, 0, 0, 0); }), it.n, '🎒 ' + S.bag[id] + ' guardado(s)' + (it.season ? ' · ' + SEASONS[it.season].e + ' ' + SEASONS[it.season].n : ''), 'Colocar no mapa', function () { if (visiting) return toast('Volte para a sua fazenda'); startPlacing(id); }); });
+    cos.forEach(function (k) { mk($('bagCos'), xmasPic(k), XMAS[k].n, '🎄 Natal · ' + (st.on[k] ? 'em uso' : 'guardado'), st.on[k] ? 'Tirar' : 'Usar', function () { xmasToggle(k); drawBag(); }); });
+  }
+  $('bBag').onclick = function () { if (visiting) return toast('Volte para a sua fazenda para ver o inventário'); openBag(); };
   /* ================== celeiro ================== */
   function openBarn() { $('mBarn').classList.add('open'); drawBarnPanel(); }
   function priceOf(k) { return Math.round(CROPS[k] ? CROPS[k].sell * sellBonus() : PRODUCTS[k].sell); }
@@ -1050,7 +1269,7 @@
   $('bShop').onclick = function () { if (visiting) return toast('Volte para a sua fazenda para comprar'); openShop(); }; $('bBarn').onclick = function () { if (visiting) return toast('Volte para a sua fazenda para vender'); openBarn(); }; $('bHelp').onclick = function () { $('mHelp').classList.add('open'); };
   $('bSave').onclick = function () { if (visiting) goHome(); saveNow(); $('saveCode').value = 'FAZ1:' + btoa(unescape(encodeURIComponent(JSON.stringify(S)))); $('mSave').classList.add('open'); };
   $('saveCopy').onclick = function () { var t = $('saveCode'); t.select(); var done = function () { toast('📋 Código copiado'); }; try { navigator.clipboard.writeText(t.value).then(done, function () { document.execCommand('copy'); done(); }); } catch (e) { document.execCommand('copy'); done(); } };
-  $('loadGo').onclick = function () { var v = $('loadCode').value.trim(); try { if (v.indexOf('FAZ1:') !== 0) throw 0; var j = JSON.parse(decodeURIComponent(escape(atob(v.slice(5))))); if (!j || j.v !== 1) throw 0; if (!ask('Trocar a fazenda deste navegador pela do código?')) return; S = j; if (!S.wildGone) S.wildGone = {}; live = {}; saveNow(); pubSoon(1); closeAll(); hud(); toast('📥 Fazenda carregada'); } catch (e) { toast('Código inválido'); } };
+  $('loadGo').onclick = function () { var v = $('loadCode').value.trim(); try { if (v.indexOf('FAZ1:') !== 0) throw 0; var j = JSON.parse(decodeURIComponent(escape(atob(v.slice(5))))); if (!j || j.v !== 1) throw 0; if (!ask('Trocar a fazenda deste navegador pela do código?')) return; S = j; if (!S.wildGone) S.wildGone = {}; if (!S.bag) S.bag = {}; if (!S.xmas) S.xmas = { owned: {}, on: {} }; live = {}; saveNow(); pubSoon(1); closeAll(); hud(); toast('📥 Fazenda carregada'); } catch (e) { toast('Código inválido'); } };
 
   /* ================== controles ================== */
   var drag = null, tip = $('tip');
@@ -1197,7 +1416,7 @@
   function publish() {
     if (visiting || !S.me || !S.me.name) return;
     var plots = {}; for (var k in S.plots) { var p = S.plots[k]; plots[k] = p.crop ? { crop: p.crop, g: p.g, w: p.w, ripe: p.ripe || 0, weed: p.weed || 0, bug: p.bug || 0 } : { crop: null }; }
-    var data = JSON.stringify({ name: S.me.name, at: Date.now(), lvl: S.lvl, coins: S.coins, farm: { lots: S.lots, plots: plots, objs: S.objs, animals: S.animals.map(function (a) { return { id: a.id, t: a.t, home: a.home, fed: a.fed }; }), wildGone: S.wildGone } });
+    var data = JSON.stringify({ name: S.me.name, at: Date.now(), lvl: S.lvl, coins: S.coins, farm: { lots: S.lots, plots: plots, xm: (S.xmas && S.xmas.on) || {}, objs: S.objs, animals: S.animals.map(function (a) { return { id: a.id, t: a.t, home: a.home, fed: a.fed }; }), wildGone: S.wildGone } });
     var send = function (sig) { var msg = JSON.stringify({ v: 1, id: S.me.id, pub: S.me.pub || null, sig: sig || null, data: data }); nets.forEach(function (n) { if (n.ok) n.mq.pubR(FTOPIC + S.me.id, msg); }); onFarm(S.me.id, msg); };
     if (!SUBTLE || !S.me.priv) return send(null);
     SUBTLE.importKey('jwk', S.me.priv, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign'])
@@ -1225,7 +1444,7 @@
     var f = farms[id]; if (!f || !f.farm) return;
     if (!MINE) MINE = S;
     var d = f.farm; visiting = f;
-    S = { v: 1, coins: f.coins, xp: 0, lvl: f.lvl, lots: d.lots || [], plots: d.plots || {}, objs: d.objs || [], animals: d.animals || [], inv: {}, wildGone: d.wildGone || {}, daily: {}, nid: 0 };
+    S = { v: 1, xmas: { owned: {}, on: d.xm || {} }, bag: {}, coins: f.coins, xp: 0, lvl: f.lvl, lots: d.lots || [], plots: d.plots || {}, objs: d.objs || [], animals: d.animals || [], inv: {}, wildGone: d.wildGone || {}, daily: {}, nid: 0 };
     live = {}; stopPlacing(); closeAll(); $('visitbar').classList.add('on'); $('visitName').textContent = f.name; $('bar').style.display = 'none'; hud(); center();
     toast('👀 Visitando a fazenda de ' + esc(f.name));
   }
@@ -1261,5 +1480,5 @@
         function (e) { if (!token) s1(false, e.message); var m = String(e.message || e), why = /PERMISSION|permission/.test(m) ? 'As regras do banco não deixaram gravar nesta pasta.' : /referer|API key|API_KEY/i.test(m) ? 'A chave do Firebase está restrita a outros sites.' : /ADMIN_ONLY|OPERATION_NOT_ALLOWED/.test(m) ? 'A entrada anônima está desligada no projeto.' : /Failed to fetch|sem resposta/.test(m) ? 'A rede bloqueou a conexão com o Google.' : 'Erro: ' + m; endEl.innerHTML = '<p class="bad">Não deu certo.</p><p>' + why + '</p><p class="mut">Me mande um print desta janela.</p>'; })
       .then(function () { btn.disabled = false; btn.textContent = 'Testar de novo'; });
   };
-  if (window.__fzTest) window.__fz = { S: function () { return S; }, tap: tap, stage: stage, needsWater: needsWater, growth: growth, withered: withered, CROPS: CROPS, rollEvents: rollEvents, feed: feedOrCollect, setTool: function (t, s) { tool = t; if (s) seedSel = s; buildBar(); }, place: function (t, x, y) { var c = (BUILD[t] || DECO[t]).cost; startPlacing(t, c); tap(x, y); stopPlacing(); }, buyAnimal: function (t) { var A = ANIMALS[t], h = S.objs.filter(function (o) { return o.t === A.home; })[0]; if (!h || !pay(A.cost)) return false; S.animals.push({ id: S.nid++, t: t, home: h.id, fed: 0 }); return true; }, sellAll: function () { Object.keys(S.inv).forEach(function (k) { sell(k, S.inv[k], true); }); }, HOUR: HOUR, cam: cam, iso: iso, lotPrice: lotPrice, save: saveNow, farms: farms, visit: visit, goHome: goHome, publish: publish, isVisiting: function () { return !!visiting; } };
+  if (window.__fzTest) window.__fz = { S: function () { return S; }, tap: tap, stage: stage, needsWater: needsWater, growth: growth, withered: withered, CROPS: CROPS, rollEvents: rollEvents, feed: feedOrCollect, setTool: function (t, s) { tool = t; if (s) seedSel = s; buildBar(); }, place: function (t, x, y) { var it = BUILD[t] || DECO[t]; if (!canPlace(t, x, y) || !pay(it.cost)) return; S.bag[t] = (S.bag[t] || 0) + 1; startPlacing(t); tap(x, y); stopPlacing(); }, buyItem: buyItem, xmasBuy: function (k) { return xmasBuy(k); }, openBag: openBag, buyAnimal: function (t) { var A = ANIMALS[t], h = S.objs.filter(function (o) { return o.t === A.home; })[0]; if (!h || !pay(A.cost)) return false; S.animals.push({ id: S.nid++, t: t, home: h.id, fed: 0 }); return true; }, sellAll: function () { Object.keys(S.inv).forEach(function (k) { sell(k, S.inv[k], true); }); }, HOUR: HOUR, cam: cam, iso: iso, lotPrice: lotPrice, save: saveNow, farms: farms, visit: visit, goHome: goHome, publish: publish, isVisiting: function () { return !!visiting; } };
 })();
