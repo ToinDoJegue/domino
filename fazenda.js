@@ -1428,7 +1428,7 @@
   function publish() {
     if (visiting || !S.me || !S.me.name) return;
     var plots = {}; for (var k in S.plots) { var p = S.plots[k]; plots[k] = p.crop ? { crop: p.crop, g: p.g, w: p.w, ripe: p.ripe || 0, weed: p.weed || 0, bug: p.bug || 0 } : { crop: null }; }
-    var data = JSON.stringify({ name: S.me.name, at: Date.now(), lvl: S.lvl, coins: S.coins, farm: { lots: S.lots, plots: plots, xm: (S.xmas && S.xmas.on) || {}, objs: S.objs, animals: S.animals.map(function (a) { return { id: a.id, t: a.t, home: a.home, fed: a.fed }; }), wildGone: S.wildGone } });
+    var data = JSON.stringify({ name: S.me.name, at: Date.now(), lvl: S.lvl, coins: S.coins, bag: S.bag || {}, xo: (S.xmas && S.xmas.owned) || {}, farm: { lots: S.lots, plots: plots, xm: (S.xmas && S.xmas.on) || {}, objs: S.objs, animals: S.animals.map(function (a) { return { id: a.id, t: a.t, home: a.home, fed: a.fed }; }), wildGone: S.wildGone } });
     var send = function (sig) { var msg = JSON.stringify({ v: 1, id: S.me.id, pub: S.me.pub || null, sig: sig || null, data: data }); nets.forEach(function (n) { if (n.ok) n.mq.pubR(FTOPIC + S.me.id, msg); }); fsPublish(S.me.id, msg); onFarm(S.me.id, msg); };
     if (!SUBTLE || !S.me.priv) return send(null);
     SUBTLE.importKey('jwk', S.me.priv, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign'])
@@ -1467,7 +1467,7 @@
     var m = /[#&]nome=([^&]+)/.exec(location.hash), sug = (S.me && S.me.name) || (m ? decodeURIComponent(m[1]) : '');
     $('nameIn').value = sug.slice(0, 20); $('mName').classList.add('open'); setTimeout(function () { $('nameIn').focus(); }, 50);
   }
-  $('nameGo').onclick = function () { var v = $('nameIn').value.replace(/[<>]/g, '').trim().slice(0, 20); if (!v) { toast('Escreva um nome'); return; } S.me.name = v; saveNow(); $('mName').classList.remove('open'); toast('Pronto, ' + esc(v) + '! Sua fazenda está na lista 👥'); pubSoon(1); drawFriends(); };
+  $('nameGo').onclick = function () { var v = $('nameIn').value.replace(/[<>]/g, '').trim().slice(0, 20); if (!v) { toast('Escreva um nome'); return; } S.me.name = v; saveNow(); escrowCode(); $('mName').classList.remove('open'); toast('Pronto, ' + esc(v) + '! Sua fazenda está na lista 👥'); pubSoon(1); drawFriends(); };
   $('nameIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('nameGo').click(); });
   ensureMe().then(function () { if (!S.me.name && SPEED === 1) askName(); });
   if (SPEED === 1 || window.__fzBrokers) netStart();
@@ -1555,7 +1555,60 @@
       function (e) { toast(/nada salvo|404|NOT_FOUND/i.test(String(e && e.message) + (e && e.status)) ? 'Não achei nenhuma fazenda com esse código' : /OperationError|decrypt/i.test(String(e && e.name) + String(e && e.message)) ? 'Código errado' : 'A nuvem não respondeu. Tente de novo.', 3000); })
       .then(function () { btn.disabled = false; btn.textContent = '📥 Abrir esta fazenda'; });
   };
-  if (CLOUD) { setTimeout(cloudSync, 1500); setInterval(function () { if (!visiting) cloudSaveSoon(0); }, 10 * 60000); }
+  /* ================== admin: ajustes assinados e cópia trancada do código ==================
+     ADMIN_KEYS é fixado aqui depois que o admin cria as chaves no painel (admin.html).
+     - Ajustes (moedas, itens, enfeites) só valem com assinatura da chave do admin.
+     - O código de recuperação é trancado com a chave pública do admin (ECDH + AES-GCM);
+       só o painel, com a senha do admin, consegue abrir. */
+  var ADMIN_KEYS = window.__fzAdminKeys || null;
+  var grantsT = 0;
+  function adminReady() { return !!(ADMIN_KEYS && ADMIN_KEYS.sig && ADMIN_KEYS.ecdh && SUBTLE && CLOUD); }
+  function escrowCode() {
+    if (!adminReady() || visiting || !S.me || !S.me.code) return;
+    var fp = ADMIN_KEYS.fp + ':' + S.me.code.slice(0, 4) + ':' + (S.me.name || '');
+    if (S.me.esc === fp) return;
+    var eph;
+    SUBTLE.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey']).then(function (k) { eph = k;
+      return SUBTLE.importKey('jwk', ADMIN_KEYS.ecdh, { name: 'ECDH', namedCurve: 'P-256' }, false, []); })
+      .then(function (pub) { return SUBTLE.deriveKey({ name: 'ECDH', public: pub }, eph.privateKey, { name: 'AES-GCM', length: 256 }, false, ['encrypt']); })
+      .then(function (key) { var iv = new Uint8Array(12); crypto.getRandomValues(iv);
+        return Promise.all([SUBTLE.encrypt({ name: 'AES-GCM', iv: iv }, key, enc.encode(S.me.code)), SUBTLE.exportKey('jwk', eph.publicKey)]).then(function (r) {
+          return fs('PATCH', 'fazendinha_escrow/' + S.me.id, { fields: { name: { stringValue: S.me.name || '' }, at: { integerValue: String(Date.now()) }, fp: { stringValue: ADMIN_KEYS.fp }, epk: { stringValue: JSON.stringify({ kty: r[1].kty, crv: r[1].crv, x: r[1].x, y: r[1].y }) }, iv: { stringValue: b64(iv) }, ct: { stringValue: b64(r[0]) } } }); }); })
+      .then(function () { S.me.esc = fp; saveNow(); }, function () {});
+  }
+  function applyOp(op) {
+    var n = Math.round(+op.n || 0), it;
+    if (op.t === 'coins') { S.coins = Math.max(0, S.coins + n); return (n >= 0 ? '+' : '') + n + ' 🪙'; }
+    if (op.t === 'setcoins') { S.coins = Math.max(0, n); return 'moedas: ' + S.coins + ' 🪙'; }
+    if (op.t === 'item' && (it = BUILD[op.k] || DECO[op.k])) { S.bag[op.k] = Math.max(0, (S.bag[op.k] || 0) + n); if (!S.bag[op.k]) delete S.bag[op.k]; return (n >= 0 ? '+' : '') + n + ' ' + it.n; }
+    if (op.t === 'inv' && (CROPS[op.k] || PRODUCTS[op.k])) { S.inv[op.k] = Math.max(0, (S.inv[op.k] || 0) + n); if (!S.inv[op.k]) delete S.inv[op.k]; return (n >= 0 ? '+' : '') + n + ' ' + (CROPS[op.k] ? CROPS[op.k].n : PRODUCTS[op.k].n); }
+    if (op.t === 'xmas' && XMAS[op.k]) { var st = xmasState(); if (op.on) { st.owned[op.k] = 1; st.on[op.k] = 1; } else { delete st.owned[op.k]; delete st.on[op.k]; } return (op.on ? '+ ' : '− ') + XMAS[op.k].n; }
+    if (op.t === 'name' && op.v) { S.me.name = String(op.v).replace(/[<>]/g, '').slice(0, 20); return 'nome: ' + S.me.name; }
+    if (op.t === 'lvl' && n >= 1 && n <= 99) { S.lvl = n; S.xp = 0; return 'nível ' + n; }
+    return '';
+  }
+  function checkGrants(force) {
+    if (!adminReady() || visiting || !S.me) return;
+    if (!force && Date.now() - grantsT < 120000) return; grantsT = Date.now();
+    var keyP = SUBTLE.importKey('jwk', ADMIN_KEYS.sig, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    fs('GET', 'fazendinha_grants/' + S.me.id).then(function (doc) {
+      var list = []; try { list = JSON.parse(doc.fields.list.stringValue) || []; } catch (e) { return; }
+      if (!S.grants) S.grants = [];
+      return keyP.then(function (key) {
+        return Promise.all(list.map(function (g) { return SUBTLE.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, unb64(g.s), enc.encode(g.g)).then(function (ok) { return ok ? g.g : null; }, function () { return null; }); }));
+      }).then(function (goods) {
+        var msgs = [];
+        goods.forEach(function (gs) { if (!gs) return; var g; try { g = JSON.parse(gs); } catch (e) { return; }
+          if (g.to !== S.me.id || S.grants.indexOf(g.id) >= 0) return;
+          (g.ops || []).forEach(function (op) { var m = applyOp(op); if (m) msgs.push(m); });
+          S.grants.push(g.id); if (S.grants.length > 300) S.grants.splice(0, S.grants.length - 300);
+          if (g.note) msgs.push('“' + esc(String(g.note).slice(0, 80)) + '”'); });
+        if (msgs.length) { save(); hud(); chime(); toast('🛠️ Ajuste do admin: ' + msgs.join(' · '), 6000); pubSoon(1); }
+      });
+    }, function () {});
+  }
+  if (CLOUD) { setTimeout(cloudSync, 1500); setTimeout(function () { checkGrants(true); escrowCode(); }, 4000); setInterval(function () { if (!visiting) { cloudSaveSoon(0); checkGrants(); } }, 10 * 60000); }
+  addEventListener('focus', function () { checkGrants(); });
   addEventListener('pagehide', function () { if (CLOUD && !visiting && cloudInfo.last && (S.mod || 0) > cloudInfo.last) cloudSave(true); });
-  if (window.__fzTest) window.__fz = { S: function () { return S; }, tap: tap, stage: stage, needsWater: needsWater, growth: growth, withered: withered, CROPS: CROPS, rollEvents: rollEvents, feed: feedOrCollect, setTool: function (t, s) { tool = t; if (s) seedSel = s; buildBar(); }, place: function (t, x, y) { var it = BUILD[t] || DECO[t]; if (!canPlace(t, x, y) || !pay(it.cost)) return; S.bag[t] = (S.bag[t] || 0) + 1; startPlacing(t); tap(x, y); stopPlacing(); }, buyItem: buyItem, xmasBuy: function (k) { return xmasBuy(k); }, openBag: openBag, buyAnimal: function (t) { var A = ANIMALS[t], h = S.objs.filter(function (o) { return o.t === A.home; })[0]; if (!h || !pay(A.cost)) return false; S.animals.push({ id: S.nid++, t: t, home: h.id, fed: 0 }); return true; }, sellAll: function () { Object.keys(S.inv).forEach(function (k) { sell(k, S.inv[k], true); }); }, HOUR: HOUR, cam: cam, iso: iso, lotPrice: lotPrice, save: saveNow, backupText: backupText, backupName: backupName, loadBackupText: loadBackupText, cloudSave: cloudSave, cloudLoad: cloudLoad, cloudSync: cloudSync, fsList: fsList, code: function () { return ensureCode(); }, farms: farms, visit: visit, goHome: goHome, publish: publish, isVisiting: function () { return !!visiting; } };
+  if (window.__fzTest) window.__fz = { S: function () { return S; }, tap: tap, stage: stage, needsWater: needsWater, growth: growth, withered: withered, CROPS: CROPS, rollEvents: rollEvents, feed: feedOrCollect, setTool: function (t, s) { tool = t; if (s) seedSel = s; buildBar(); }, place: function (t, x, y) { var it = BUILD[t] || DECO[t]; if (!canPlace(t, x, y) || !pay(it.cost)) return; S.bag[t] = (S.bag[t] || 0) + 1; startPlacing(t); tap(x, y); stopPlacing(); }, buyItem: buyItem, xmasBuy: function (k) { return xmasBuy(k); }, openBag: openBag, buyAnimal: function (t) { var A = ANIMALS[t], h = S.objs.filter(function (o) { return o.t === A.home; })[0]; if (!h || !pay(A.cost)) return false; S.animals.push({ id: S.nid++, t: t, home: h.id, fed: 0 }); return true; }, sellAll: function () { Object.keys(S.inv).forEach(function (k) { sell(k, S.inv[k], true); }); }, HOUR: HOUR, cam: cam, iso: iso, lotPrice: lotPrice, save: saveNow, checkGrants: checkGrants, escrowCode: escrowCode, backupText: backupText, backupName: backupName, loadBackupText: loadBackupText, cloudSave: cloudSave, cloudLoad: cloudLoad, cloudSync: cloudSync, fsList: fsList, code: function () { return ensureCode(); }, farms: farms, visit: visit, goHome: goHome, publish: publish, isVisiting: function () { return !!visiting; } };
 })();

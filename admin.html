@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Fazendinha — painel do admin</title>
+<style>
+  :root { --ink:#3b2f22; --paper:#fff8ea; --gold:#ffd66b; --line:#eadfc6; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: linear-gradient(160deg,#5cb85a,#2f7d3e); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 18px; }
+  .card { background: var(--paper); border-radius: 18px; padding: 18px; box-shadow: 0 10px 30px rgba(20,50,20,.3); margin-bottom: 14px; }
+  h1 { color: #fff; font-size: 22px; margin: 4px 0 14px; text-shadow: 0 2px 0 rgba(0,0,0,.2); }
+  h2 { margin: 0 0 10px; font-size: 18px; } h3 { margin: 14px 0 6px; font-size: 15px; }
+  button { font: inherit; border: 0; border-radius: 11px; background: #fff; color: var(--ink); padding: 7px 12px; font-weight: 700; cursor: pointer; box-shadow: 0 3px 0 rgba(0,0,0,.15); }
+  button.on, button.pri { background: var(--gold); } button.bad { background: #ffd2cc; }
+  button:disabled { opacity: .5; cursor: default; }
+  input, select { font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid #d9c9a6; background: #fffdf6; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .mut { opacity: .72; font-size: 13px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+  .ok { color: #2f8a3a; font-weight: 700; } .err { color: #c0392b; font-weight: 700; }
+  .msg { margin-top: 10px; min-height: 20px; font-size: 14px; }
+  .grid { display: grid; grid-template-columns: 340px 1fr; gap: 14px; } @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+  .list { max-height: 70vh; overflow: auto; } .pl { padding: 9px 10px; border-radius: 10px; cursor: pointer; border-bottom: 1px solid var(--line); } .pl:hover { background: #fff; } .pl.sel { background: #ffe9a8; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; } td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
+  .code { font: 800 20px monospace; letter-spacing: 1px; background: #fff; padding: 6px 12px; border-radius: 10px; }
+  textarea { width: 100%; height: 80px; font: 12px monospace; border-radius: 10px; border: 1px solid #d9c9a6; padding: 8px; }
+  .warn { background: #fff0c2; border-radius: 12px; padding: 10px 12px; font-size: 14px; }
+  .chips span { display: inline-block; background: #fff; border-radius: 10px; padding: 3px 8px; margin: 2px; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap"><h1>🛠️ Fazendinha — painel do admin</h1><div id="app"></div></div>
+<script>
+(function () {
+  'use strict';
+  /* ---------- configuração ---------- */
+  var FB = { apiKey: 'AIzaSyD5D9dBV50PY1OJsDtZmufIVbfOyI1Hf7o', projectId: 'fubascord', appId: 'fubascord-prod-v1' };
+  var ALLOWED = ['celso.ppjunior@gmail.com'];
+  var PINNED_FP = window.__fzAdminFp || null;      /* impressão digital das chaves fixadas no jogo */
+  var IDT = 'https://identitytoolkit.googleapis.com/v1/accounts:', FSB = 'https://firestore.googleapis.com/v1/projects/' + FB.projectId + '/databases/(default)/documents/artifacts/' + FB.appId + '/public/data/';
+  var SUB = crypto.subtle, enc = new TextEncoder(), dec = new TextDecoder();
+  var CAT = {
+    item: { galinheiro: 'Galinheiro', chiqueiro: 'Chiqueiro', curral: 'Curral', poco: 'Poço', espantalho: 'Espantalho', moinho: 'Moinho', flores: 'Canteiro de flores', arvore: 'Árvore frutífera', banco: 'Banco', cerca: 'Cerca', lampiao: 'Lampião', caixa: 'Caixa de mel', bengala: '🎄 Bengala doce', cerca_luz: '🎄 Cerca com pisca-pisca', presentes: '🎄 Pilha de presentes', lampiao_natal: '🎄 Lampião natalino', boneco: '🎄 Boneco de neve', arvore_natal: '🎄 Árvore de Natal', treno: '🎄 Trenó do Papai Noel' },
+    inv: { rabanete: 'Rabanete', alface: 'Alface', cenoura: 'Cenoura', milho: 'Milho', tomate: 'Tomate', morango: 'Morango', girassol: 'Girassol', abobora: 'Abóbora', ovo: 'Ovo', trufa: 'Trufa', la: 'Lã', leite: 'Leite', sino: 'Sininho dourado' },
+    xmas: { casa_guirlanda: 'Guirlanda na porta', neve_telhado: 'Neve nos telhados', pisca_casa: 'Pisca-pisca na casa', pisca_celeiro: 'Pisca-pisca no celeiro', sininhos: 'Coleiras de sininho', cachecois: 'Cachecóis listrados', gorros: 'Gorros de Papai Noel', nariz: 'Nariz brilhante', neve: 'Neve caindo' }
+  };
+  var sess = null, pass = null, keys = null, players = [], escrow = {}, grants = {}, sel = null;
+  var app = document.getElementById('app');
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+  function b64(buf) { var s = '', a = new Uint8Array(buf); for (var k = 0; k < a.length; k++) s += String.fromCharCode(a[k]); return btoa(s); }
+  function unb64(s) { var r = atob(s), a = new Uint8Array(r.length); for (var k = 0; k < r.length; k++) a[k] = r.charCodeAt(k); return a; }
+  function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
+  function rid() { var a = new Uint8Array(9); crypto.getRandomValues(a); return hex(a); }
+  function ago(t) { if (!t) return '—'; var m = Math.floor((Date.now() - t) / 60000); if (m < 2) return 'agora'; if (m < 60) return 'há ' + m + ' min'; var h = Math.floor(m / 60); if (h < 48) return 'há ' + h + ' h'; return 'há ' + Math.floor(h / 24) + ' dias'; }
+  function prettyCode(c) { return c.replace(/(.{4})(?=.)/g, '$1-'); }
+  function msg(id, txt, bad) { var el = $(id); if (el) el.innerHTML = '<span class="' + (bad ? 'err' : 'ok') + '">' + txt + '</span>'; }
+
+  /* ---------- rede ---------- */
+  function jfetch(url, opt) { return fetch(url, opt).then(function (r) { return r.text().then(function (t) { var j = null; try { j = JSON.parse(t); } catch (e) {} if (!r.ok) { var e2 = new Error(j && j.error && (j.error.message || j.error.status) || ('HTTP ' + r.status)); e2.status = r.status; throw e2; } return j; }); }); }
+  function idt(op, body) { return jfetch(IDT + op + '?key=' + FB.apiKey, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
+  function authMsg(e) { var m = String(e && e.message || e);
+    if (/OPERATION_NOT_ALLOWED|PASSWORD_LOGIN_DISABLED/.test(m)) return 'O login por email e senha está desligado no Firebase do FubasCord. Para ligar: console do Firebase → Authentication → Sign-in method → Email/Password → Ativar.';
+    if (/INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND/.test(m)) return 'Email ou senha errados. Se é o primeiro acesso, use “Primeiro acesso”.';
+    if (/TOO_MANY_ATTEMPTS/.test(m)) return 'Muitas tentativas. Espere alguns minutos.';
+    if (/USER_DISABLED/.test(m)) return 'Essa conta foi desativada no Firebase.';
+    if (/Failed to fetch|NetworkError/.test(m)) return 'Sem conexão com o Google. Confira a internet.';
+    return 'Erro: ' + esc(m); }
+  function token() {
+    if (sess.exp > Date.now() + 60000) return Promise.resolve(sess.id);
+    return jfetch('https://securetoken.googleapis.com/v1/token?key=' + FB.apiKey, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(sess.rt) })
+      .then(function (j) { sess.id = j.id_token; sess.rt = j.refresh_token; sess.exp = Date.now() + (+j.expires_in || 3600) * 1000; return sess.id; });
+  }
+  function fs(method, path, body) { return token().then(function (t) { return jfetch(FSB + path, { method: method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: body ? JSON.stringify(body) : undefined }); }); }
+  function fsAll(col) { return fs('GET', col + '?pageSize=300').then(function (r) { return (r && r.documents) || []; }, function (e) { if (e.status === 404) return []; throw e; }); }
+
+  /* ---------- tela de entrada ---------- */
+  var tab = 'entrar';
+  function viewLogin() {
+    app.innerHTML = '<div class="card" style="max-width:460px;margin:30px auto"><div class="tabs">' +
+      [['entrar', 'Entrar'], ['primeiro', 'Primeiro acesso'], ['esqueci', 'Esqueci a senha']].map(function (t) { return '<button data-t="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div>' +
+      (tab === 'entrar' ? '<p class="mut">Entre com o email do admin e a senha que você criou pelo link do email.</p><div class="row"><input id="em" type="email" placeholder="seu email" style="flex:1" autocomplete="username"></div><div class="row" style="margin-top:8px"><input id="pw" type="password" placeholder="senha" style="flex:1" autocomplete="current-password"></div><div class="row" style="margin-top:10px"><button class="pri" id="go">Entrar</button></div>'
+        : '<p class="mut">' + (tab === 'primeiro' ? 'Vamos mandar um email para você criar a senha do painel. Só o email do admin é aceito.' : 'Vamos mandar um email com o link para criar uma senha nova.') + '</p><div class="row"><input id="em" type="email" placeholder="seu email" style="flex:1"></div><div class="row" style="margin-top:10px"><button class="pri" id="go">Enviar email</button></div><p class="mut">O email vem do Firebase (remetente noreply). Se não aparecer, olhe a caixa de spam.</p>') +
+      '<div class="msg" id="lm"></div></div>';
+    [].forEach.call(app.querySelectorAll('[data-t]'), function (b) { b.onclick = function () { tab = b.getAttribute('data-t'); viewLogin(); }; });
+    $('go').onclick = tab === 'entrar' ? doLogin : doFirst;
+    var pw = $('pw'); if (pw) pw.onkeydown = function (e) { if (e.key === 'Enter') doLogin(); };
+  }
+  function allowedEmail() { var em = $('em').value.trim().toLowerCase(); if (ALLOWED.indexOf(em) < 0) { msg('lm', 'Esse email não tem acesso ao painel.', true); return null; } return em; }
+  function doFirst() {
+    var em = allowedEmail(); if (!em) return; var b = $('go'); b.disabled = true; msg('lm', '⏳ Enviando…');
+    var pw0 = rid() + rid() + 'Aa1!';
+    (tab === 'primeiro' ? idt('signUp', { email: em, password: pw0, returnSecureToken: true }).catch(function (e) { if (/EMAIL_EXISTS/.test(e.message)) return null; throw e; }) : Promise.resolve())
+      .then(function () { return idt('sendOobCode', { requestType: 'PASSWORD_RESET', email: em }); })
+      .then(function () { msg('lm', '📧 Pronto! Abra o email que mandamos para ' + esc(em) + ', clique no link e crie a sua senha. Depois volte aqui em “Entrar”.'); },
+        function (e) { msg('lm', authMsg(e), true); }).then(function () { b.disabled = false; });
+  }
+  function doLogin() {
+    var em = allowedEmail(); if (!em) return; var p = $('pw').value; if (p.length < 8) { msg('lm', 'A senha tem pelo menos 8 caracteres.', true); return; }
+    var b = $('go'); b.disabled = true; msg('lm', '⏳ Entrando…');
+    idt('signInWithPassword', { email: em, password: p, returnSecureToken: true }).then(function (j) {
+      if (String(j.email || '').toLowerCase() !== em) throw new Error('email diferente');
+      sess = { email: em, id: j.idToken, rt: j.refreshToken, exp: Date.now() + (+j.expiresIn || 3600) * 1000 };
+      return idt('lookup', { idToken: j.idToken }).then(function (l) {
+        var u = l.users && l.users[0]; if (!u || !u.emailVerified) { return idt('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken: j.idToken }).then(function () { sess = null; throw new Error('VERIFICAR'); }); }
+        pass = p; return loadKeys();
+      });
+    }).catch(function (e) { b.disabled = false; msg('lm', e.message === 'VERIFICAR' ? '📧 Falta confirmar o email: mandamos um link de confirmação para ' + esc(em) + '. Clique nele e entre de novo.' : authMsg(e), true); });
+  }
+
+  /* ---------- chaves do admin (protegidas pela senha) ---------- */
+  function passKey(p, salt) { return SUB.importKey('raw', enc.encode(p), 'PBKDF2', false, ['deriveKey']).then(function (k) { return SUB.deriveKey({ name: 'PBKDF2', salt: salt, iterations: 310000, hash: 'SHA-256' }, k, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); }); }
+  function pubOnly(j) { return { kty: j.kty, crv: j.crv, x: j.x, y: j.y }; }
+  function fpOf(sigPub, ecdhPub) { return SUB.digest('SHA-256', enc.encode(JSON.stringify(pubOnly(sigPub)) + JSON.stringify(pubOnly(ecdhPub)))).then(function (h) { return hex(h).slice(0, 16); }); }
+  function sealPriv(bundle, p) { var salt = new Uint8Array(16), iv = new Uint8Array(12); crypto.getRandomValues(salt); crypto.getRandomValues(iv);
+    return passKey(p, salt).then(function (k) { return SUB.encrypt({ name: 'AES-GCM', iv: iv }, k, enc.encode(JSON.stringify(bundle))); }).then(function (ct) { return { salt: b64(salt), iv: b64(iv), ct: b64(ct) }; }); }
+  function openPriv(doc, p) { return passKey(p, unb64(doc.salt)).then(function (k) { return SUB.decrypt({ name: 'AES-GCM', iv: unb64(doc.iv) }, k, unb64(doc.ct)); }).then(function (pt) { return JSON.parse(dec.decode(pt)); }); }
+  function importKeys(b, pubs) {
+    return Promise.all([SUB.importKey('jwk', b.sig, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']), SUB.importKey('jwk', b.ecdh, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveKey'])])
+      .then(function (r) { return fpOf(pubs.sig, pubs.ecdh).then(function (fp) { keys = { sign: r[0], ecdh: r[1], pubs: pubs, fp: fp }; }); });
+  }
+  function loadKeys() {
+    return fs('GET', 'fazendinha_admin/chaves').then(function (d) { var f = d.fields, doc = { salt: f.salt.stringValue, iv: f.iv.stringValue, ct: f.ct.stringValue }, pubs = { sig: JSON.parse(f.sigPub.stringValue), ecdh: JSON.parse(f.ecdhPub.stringValue) };
+      return openPriv(doc, pass).then(function (b) { return importKeys(b, pubs).then(viewMain); }, function () { viewOldPass(doc, pubs); });
+    }, function (e) { if (e.status === 404) return viewSetup(); throw e; });
+  }
+  function viewSetup() {
+    app.innerHTML = '<div class="card" style="max-width:620px;margin:20px auto"><h2>🔐 Criar as chaves do admin</h2><p>É a primeira vez que o painel é aberto. Vou criar as chaves que:</p><ul><li>assinam os ajustes que você mandar (moedas, itens, enfeites), para o jogo saber que vieram mesmo de você;</li><li>abrem a cópia trancada do código de recuperação dos jogadores.</li></ul><p class="mut">As chaves ficam guardadas na nuvem trancadas com a sua senha do painel.</p><button class="pri" id="mk">Criar chaves</button><div class="msg" id="sm"></div></div>';
+    $('mk').onclick = function () { var b = this; b.disabled = true; msg('sm', '⏳ Criando…');
+      Promise.all([SUB.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']), SUB.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey'])]).then(function (r) {
+        return Promise.all([SUB.exportKey('jwk', r[0].privateKey), SUB.exportKey('jwk', r[0].publicKey), SUB.exportKey('jwk', r[1].privateKey), SUB.exportKey('jwk', r[1].publicKey)]); })
+        .then(function (j) { var bundle = { sig: j[0], ecdh: j[2] }, pubs = { sig: pubOnly(j[1]), ecdh: pubOnly(j[3]) };
+          return sealPriv(bundle, pass).then(function (s) { return fs('PATCH', 'fazendinha_admin/chaves', { fields: { email: { stringValue: sess.email }, at: { integerValue: String(Date.now()) }, salt: { stringValue: s.salt }, iv: { stringValue: s.iv }, ct: { stringValue: s.ct }, sigPub: { stringValue: JSON.stringify(pubs.sig) }, ecdhPub: { stringValue: JSON.stringify(pubs.ecdh) } } }).then(function () { return importKeys(bundle, pubs); }); }); })
+        .then(viewMain, function (e) { b.disabled = false; msg('sm', 'Não deu para criar: ' + esc(e.message), true); }); };
+  }
+  function viewOldPass(doc, pubs) {
+    app.innerHTML = '<div class="card" style="max-width:560px;margin:20px auto"><h2>🔑 Senha antiga</h2><p>Sua senha mudou depois que as chaves foram criadas. Digite a senha antiga uma vez para eu trancar as chaves com a senha nova.</p><div class="row"><input id="op" type="password" placeholder="senha antiga" style="flex:1"><button class="pri" id="og">Continuar</button></div><div class="msg" id="om"></div></div>';
+    $('og').onclick = function () { openPriv(doc, $('op').value).then(function (b) { return sealPriv(b, pass).then(function (s) { return fs('PATCH', 'fazendinha_admin/chaves?updateMask.fieldPaths=salt&updateMask.fieldPaths=iv&updateMask.fieldPaths=ct', { fields: { salt: { stringValue: s.salt }, iv: { stringValue: s.iv }, ct: { stringValue: s.ct } } }); }).then(function () { return importKeys(b, pubs); }); })
+      .then(viewMain, function () { msg('om', 'Essa senha também não abre as chaves.', true); }); };
+  }
+  function selo() { return 'FZADMIN1:' + btoa(JSON.stringify({ sig: keys.pubs.sig, ecdh: keys.pubs.ecdh, fp: keys.fp })); }
+
+  /* ---------- tela principal ---------- */
+  function viewMain() {
+    var pinned = PINNED_FP && PINNED_FP === keys.fp, wrong = PINNED_FP && PINNED_FP !== keys.fp;
+    app.innerHTML = '<div class="card"><div class="row" style="justify-content:space-between"><div>Logado como <b>' + esc(sess.email) + '</b> · chaves <code>' + keys.fp + '</code></div><div class="row"><button id="rf">🔄 Atualizar</button><button id="out">Sair</button></div></div>' +
+      (wrong ? '<p class="warn">⚠️ As chaves desta conta não são as que estão fixadas no jogo. Os ajustes não vão valer. Fale com quem cuida do código.</p>' : pinned ? '' :
+        '<div class="warn" style="margin-top:10px"><b>Falta um passo:</b> mande este selo para o Claude fixar no jogo. Sem ele, os ajustes e a recuperação de contas ainda não funcionam nos jogos.<textarea readonly id="sl" style="margin-top:6px">' + selo() + '</textarea><div class="row" style="margin-top:6px"><button id="slc">📋 Copiar selo</button></div></div>') +
+      '</div><div class="grid"><div class="card"><h2>👥 Jogadores <span class="mut" id="cnt"></span></h2><input id="q" placeholder="Buscar por nome ou código" style="width:100%;margin-bottom:8px"><div class="list" id="pls"><p class="mut">⏳ Carregando…</p></div></div><div class="card" id="det"><p class="mut">Escolha um jogador na lista.</p></div></div>';
+    $('out').onclick = function () { sess = null; pass = null; keys = null; viewLogin(); };
+    $('rf').onclick = loadPlayers;
+    if ($('slc')) $('slc').onclick = function () { navigator.clipboard.writeText(selo()).then(function () { $('slc').textContent = '✔ Copiado'; }); };
+    $('q').oninput = drawList;
+    loadPlayers();
+  }
+  function parseFarm(d) { var id = d.name.split('/').pop(), m, data; try { m = JSON.parse(d.fields.msg.stringValue); data = JSON.parse(m.data); } catch (e) { return null; } return { id: id, name: data.name, at: data.at, lvl: data.lvl, coins: data.coins, bag: data.bag || {}, xo: data.xo || {}, lots: (data.farm && data.farm.lots || []).filter(Boolean).length, animals: (data.farm && data.farm.animals || []).length }; }
+  function loadPlayers() {
+    Promise.all([fsAll('fazendinha'), fsAll('fazendinha_escrow'), fsAll('fazendinha_grants')]).then(function (r) {
+      players = r[0].map(parseFarm).filter(Boolean).sort(function (a, b) { return b.at - a.at; });
+      escrow = {}; r[1].forEach(function (d) { var f = d.fields || {}, id = d.name.split('/').pop(); escrow[id] = { name: f.name && f.name.stringValue, at: f.at && +f.at.integerValue, fp: f.fp && f.fp.stringValue, epk: f.epk && f.epk.stringValue, iv: f.iv && f.iv.stringValue, ct: f.ct && f.ct.stringValue };
+        if (!players.some(function (p) { return p.id === id; })) players.push({ id: id, name: escrow[id].name || '(sem nome)', at: escrow[id].at, hidden: true, bag: {}, xo: {} }); });
+      grants = {}; r[2].forEach(function (d) { try { grants[d.name.split('/').pop()] = JSON.parse(d.fields.list.stringValue) || []; } catch (e) {} });
+      drawList(); if (sel) drawDetail();
+    }, function (e) { $('pls').innerHTML = '<p class="err">Não consegui ler a lista: ' + esc(e.message) + '</p>'; });
+  }
+  function drawList() {
+    var q = ($('q').value || '').toLowerCase(), list = players.filter(function (p) { return !q || String(p.name).toLowerCase().indexOf(q) >= 0 || p.id.indexOf(q) >= 0; });
+    $('cnt').textContent = '(' + players.length + ')';
+    $('pls').innerHTML = list.length ? list.map(function (p) { return '<div class="pl' + (sel === p.id ? ' sel' : '') + '" data-id="' + esc(p.id) + '"><b>' + esc(p.name) + '</b>' + (p.hidden ? ' <span class="mut">(fora da lista)</span>' : '') + '<br><span class="mut">' + (p.lvl ? 'Nível ' + p.lvl + ' · ' + p.coins + ' 🪙 · ' : '') + ago(p.at) + (escrow[p.id] ? ' · 🔑' : '') + '</span></div>'; }).join('') : '<p class="mut">Ninguém encontrado.</p>';
+    [].forEach.call($('pls').querySelectorAll('.pl'), function (el) { el.onclick = function () { sel = el.getAttribute('data-id'); drawList(); drawDetail(); }; });
+  }
+  function opts(cat) { return Object.keys(CAT[cat]).map(function (k) { return '<option value="' + k + '">' + esc(CAT[cat][k]) + '</option>'; }).join(''); }
+  function drawDetail() {
+    var p = players.filter(function (x) { return x.id === sel; })[0], el = $('det'); if (!p) { el.innerHTML = '<p class="mut">Escolha um jogador na lista.</p>'; return; }
+    var bagK = Object.keys(p.bag || {}).filter(function (k) { return p.bag[k] > 0; }), pend = grants[p.id] || [];
+    el.innerHTML = '<h2>' + esc(p.name) + '</h2><p class="mut">Código do jogador: <code>' + esc(p.id) + '</code> · atualizado ' + ago(p.at) + (p.lvl ? ' · nível ' + p.lvl + ' · ' + p.lots + ' lotes · ' + p.animals + ' animais' : '') + '</p>' +
+      '<p class="mut">Os ajustes chegam quando o jogador abrir ou voltar para o jogo. Os números aqui são os da última vez que a fazenda dele foi atualizada.</p>' +
+      '<h3>🪙 Moedas: ' + (p.coins != null ? p.coins : '—') + '</h3><div class="row"><input id="cn" type="number" min="0" step="1" value="100" style="width:130px"><button id="cAdd">Dar</button><button id="cSub">Tirar</button><button id="cSet">Definir em</button></div>' +
+      '<h3>🎒 Inventário (guardados)</h3><div class="chips">' + (bagK.length ? bagK.map(function (k) { return '<span>' + esc(CAT.item[k] || k) + ' × ' + p.bag[k] + '</span>'; }).join('') : '<span class="mut">vazio</span>') + '</div>' +
+      '<div class="row" style="margin-top:6px"><select id="it">' + opts('item') + '</select><input id="itn" type="number" min="1" value="1" style="width:80px"><button id="iAdd">Dar</button><button id="iSub">Tirar</button></div>' +
+      '<h3>🏚️ Celeiro (colheitas e produtos)</h3><div class="row"><select id="iv">' + opts('inv') + '</select><input id="ivn" type="number" min="1" value="5" style="width:80px"><button id="vAdd">Dar</button><button id="vSub">Tirar</button></div>' +
+      '<h3>🎄 Enfeites especiais</h3><div class="chips">' + Object.keys(CAT.xmas).map(function (k) { var own = p.xo && p.xo[k]; return '<span>' + (own ? '✅ ' : '⬜ ') + esc(CAT.xmas[k]) + ' <button data-x="' + k + '" data-on="' + (own ? 0 : 1) + '" style="padding:2px 8px;font-size:12px">' + (own ? 'Tirar' : 'Dar') + '</button></span>'; }).join('') + '</div>' +
+      '<h3>⭐ Nível e nome</h3><div class="row"><input id="lv" type="number" min="1" max="99" value="' + (p.lvl || 1) + '" style="width:80px"><button id="lvGo">Definir nível</button><input id="nm" maxlength="20" placeholder="novo nome" style="width:170px"><button id="nmGo">Trocar nome</button></div>' +
+      '<h3>💬 Recado (vai junto com o próximo ajuste)</h3><input id="note" maxlength="80" placeholder="Ex.: Presente de Natal!" style="width:100%">' +
+      '<div class="msg" id="dm"></div>' +
+      '<h3>🔑 Recuperar conta</h3>' + (escrow[p.id] ? '<p class="mut">Use quando o jogador perder o navegador ou o código. Mostra o código de recuperação dele; ele digita no 💾 do jogo em “Abrir uma fazenda que já tenho”.</p><button id="rec">Mostrar código de recuperação</button> <span id="recOut"></span>' : '<p class="mut">Ainda não há cópia trancada do código deste jogador. Ela é criada quando ele abre o jogo depois que o selo do admin estiver fixado.</p>') +
+      '<h3>📋 Ajustes enviados (' + pend.length + ')</h3>' + (pend.length ? '<table>' + pend.slice().reverse().slice(0, 15).map(function (g) { var o; try { o = JSON.parse(g.g); } catch (e) { return ''; } return '<tr><td>' + new Date(o.at).toLocaleString('pt-BR') + '</td><td>' + esc(o.ops.map(descOp).join(', ')) + (o.note ? ' · “' + esc(o.note) + '”' : '') + '</td></tr>'; }).join('') + '</table><div class="row" style="margin-top:6px"><button class="bad" id="clr">Apagar histórico</button><span class="mut">Apagar não desfaz o que o jogador já recebeu.</span></div>' : '<p class="mut">Nenhum.</p>') +
+      (p.hidden ? '' : '<h3>Lista de amigos</h3><button class="bad" id="hide">Tirar da lista de amigos</button>');
+    var n = function (id) { return Math.max(0, Math.floor(+$(id).value || 0)); };
+    $('cAdd').onclick = function () { send(p, [{ t: 'coins', n: n('cn') }]); };
+    $('cSub').onclick = function () { send(p, [{ t: 'coins', n: -n('cn') }]); };
+    $('cSet').onclick = function () { send(p, [{ t: 'setcoins', n: n('cn') }]); };
+    $('iAdd').onclick = function () { send(p, [{ t: 'item', k: $('it').value, n: Math.max(1, n('itn')) }]); };
+    $('iSub').onclick = function () { send(p, [{ t: 'item', k: $('it').value, n: -Math.max(1, n('itn')) }]); };
+    $('vAdd').onclick = function () { send(p, [{ t: 'inv', k: $('iv').value, n: Math.max(1, n('ivn')) }]); };
+    $('vSub').onclick = function () { send(p, [{ t: 'inv', k: $('iv').value, n: -Math.max(1, n('ivn')) }]); };
+    [].forEach.call(el.querySelectorAll('[data-x]'), function (b) { b.onclick = function () { send(p, [{ t: 'xmas', k: b.getAttribute('data-x'), on: b.getAttribute('data-on') === '1' }]); }; });
+    $('lvGo').onclick = function () { send(p, [{ t: 'lvl', n: Math.min(99, Math.max(1, n('lv'))) }]); };
+    $('nmGo').onclick = function () { var v = $('nm').value.trim(); if (v) send(p, [{ t: 'name', v: v }]); };
+    if ($('rec')) $('rec').onclick = function () { recover(p); };
+    if ($('clr')) $('clr').onclick = function () { if (!confirm('Apagar o histórico de ajustes deste jogador?')) return; fs('DELETE', 'fazendinha_grants/' + p.id).then(function () { delete grants[p.id]; drawDetail(); }); };
+    if ($('hide')) $('hide').onclick = function () { if (!confirm('Tirar ' + p.name + ' da lista de amigos? A fazenda dele não é apagada; ela volta para a lista quando ele jogar de novo.')) return; fs('DELETE', 'fazendinha/' + p.id).then(loadPlayers); };
+  }
+  function descOp(o) { if (o.t === 'coins') return (o.n >= 0 ? '+' : '') + o.n + ' moedas'; if (o.t === 'setcoins') return 'moedas = ' + o.n; if (o.t === 'item') return (o.n >= 0 ? '+' : '') + o.n + ' ' + (CAT.item[o.k] || o.k); if (o.t === 'inv') return (o.n >= 0 ? '+' : '') + o.n + ' ' + (CAT.inv[o.k] || o.k); if (o.t === 'xmas') return (o.on ? 'dar ' : 'tirar ') + (CAT.xmas[o.k] || o.k); if (o.t === 'lvl') return 'nível ' + o.n; if (o.t === 'name') return 'nome “' + o.v + '”'; return o.t; }
+  /* ajuste assinado: o jogo confere a assinatura com a chave fixada e aplica uma única vez */
+  function send(p, ops) {
+    var note = ($('note').value || '').trim().slice(0, 80), g = JSON.stringify({ id: rid(), to: p.id, at: Date.now(), by: sess.email, ops: ops, note: note || undefined });
+    if (!confirm('Mandar para ' + p.name + ': ' + ops.map(descOp).join(', ') + (note ? ' · “' + note + '”' : '') + '?')) return;
+    msg('dm', '⏳ Enviando…');
+    SUB.sign({ name: 'ECDSA', hash: 'SHA-256' }, keys.sign, enc.encode(g)).then(function (s) {
+      return fs('GET', 'fazendinha_grants/' + p.id).then(function (d) { try { return JSON.parse(d.fields.list.stringValue) || []; } catch (e) { return []; } }, function () { return []; })
+        .then(function (list) { list.push({ g: g, s: b64(s) }); if (list.length > 60) list = list.slice(-60); return fs('PATCH', 'fazendinha_grants/' + p.id, { fields: { list: { stringValue: JSON.stringify(list) } } }).then(function () { grants[p.id] = list; }); });
+    }).then(function () { $('note').value = ''; drawDetail(); msg('dm', '✔ Enviado: ' + esc(ops.map(descOp).join(', ')) + '. ' + esc(p.name) + ' recebe quando abrir o jogo.'); },
+      function (e) { msg('dm', 'Não deu para enviar: ' + esc(e.message), true); });
+  }
+  function recover(p) {
+    var e = escrow[p.id]; if (!e) return;
+    if (e.fp !== keys.fp) { $('recOut').innerHTML = '<span class="err">Essa cópia foi trancada com outras chaves.</span>'; return; }
+    SUB.importKey('jwk', JSON.parse(e.epk), { name: 'ECDH', namedCurve: 'P-256' }, false, []).then(function (pub) { return SUB.deriveKey({ name: 'ECDH', public: pub }, keys.ecdh, { name: 'AES-GCM', length: 256 }, false, ['decrypt']); })
+      .then(function (k) { return SUB.decrypt({ name: 'AES-GCM', iv: unb64(e.iv) }, k, unb64(e.ct)); })
+      .then(function (pt) { var c = prettyCode(dec.decode(pt)); $('recOut').innerHTML = '<span class="code">' + esc(c) + '</span> <button id="rc">📋 Copiar</button>'; $('rc').onclick = function () { navigator.clipboard.writeText(c); }; },
+        function () { $('recOut').innerHTML = '<span class="err">Não consegui abrir a cópia.</span>'; });
+  }
+  viewLogin();
+  if (window.__fzAdminTest) window.__adm = { state: function () { return { sess: sess, keys: keys, players: players, escrow: escrow, grants: grants }; }, selo: function () { return keys && selo(); } };
+})();
+</script>
+</body>
+</html>
