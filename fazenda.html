@@ -53,11 +53,13 @@
   <div class="chip">🪙 <span id="coins">0</span></div>
   <div class="chip lvl">⭐ Nível <span id="lvl">1</span><div class="xp"><i id="xpbar" style="width:0%"></i></div></div>
   <div class="spacer"></div>
+  <button id="bFriends">👥 Amigos</button>
   <button id="bShop">🛒 Loja</button>
   <button id="bBarn">🏚️ Celeiro <span id="invc"></span></button>
   <button id="bSave" title="Backup da fazenda">💾</button>
   <button id="bHelp" title="Regras">❓</button>
 </div>
+<div class="placebar" id="visitbar" style="background:#bfe6ff;top:auto;bottom:16px">👀 Fazenda de&nbsp;<b id="visitName"></b><button id="visitHome">🏡 Voltar para a minha</button></div>
 <div class="placebar" id="placebar"><span id="placetxt"></span><button id="placeCancel">Cancelar</button></div>
 <div class="zoom"><button id="zin" title="Aproximar">＋</button><button id="zout" title="Afastar">－</button><button id="zfit" title="Centralizar">⤢</button></div>
 <div class="bar" id="bar"></div>
@@ -71,6 +73,8 @@
   <h3>Carregar de outro computador</h3><textarea id="loadCode" placeholder="Cole o código aqui"></textarea><div class="row" style="margin-top:6px"><button id="loadGo">📥 Carregar esta fazenda</button></div>
   <h3>☁️ Nuvem (em teste)</h3><p class="mut">Testa se dá para salvar no Firebase do FubasCord: grava, lê e apaga um documento de teste.</p><ol id="cloudSteps" class="rules"></ol><div id="cloudEnd"></div><button id="cloudRun">Testar salvamento na nuvem</button>
 </div></div>
+<div class="modal" id="mFriends"><div class="card"><button class="x" data-close>✕</button><h2>👥 Fazendas dos amigos</h2><div id="friendsBody"></div></div></div>
+<div class="modal" id="mName"><div class="card" style="width:min(420px,100%)"><h2>🌱 Como você quer aparecer?</h2><p class="mut">Esse nome aparece na lista de fazendas, para seus amigos visitarem. Use um apelido: a lista é pública para quem abre a Fazendinha.</p><input id="nameIn" maxlength="20" placeholder="Ex.: Ana" style="width:100%;font:inherit;padding:8px 10px;border-radius:10px;border:1px solid #d9c9a6;margin-bottom:10px"><div class="row"><button id="nameGo" class="on">Entrar na lista</button><button data-close>Agora não</button></div></div></div>
 <div class="modal" id="mHelp"><div class="card"><button class="x" data-close>✕</button><h2>❓ Como funciona a fazenda</h2>
   <h3>🌱 Plantar e colher</h3><ol class="rules">
     <li>Use o <b>⛏️ Arar</b> na grama para fazer um canteiro (5 🪙).</li>
@@ -88,6 +92,7 @@
     <li>Venda colheitas e produtos no celeiro. Subir de nível libera sementes, animais e construções.</li>
     <li>Todo dia que você volta ganha um bônus, maior a cada dia seguido.</li>
     <li>As plantas crescem pelo relógio real, mesmo com a página fechada.</li></ol>
+  <h3>👥 Amigos</h3><ol class="rules"><li>No 👥 Amigos aparece a fazenda de todo mundo. Clique em Visitar para passear por ela (só olhar).</li><li>Sua fazenda aparece lá com o nome que você escolheu e é atualizada sozinha enquanto você joga.</li></ol>
   <p class="mut">Desenhos feitos no código da própria fazenda.</p>
 </div></div>
 <script src="fazenda.js"></script>

@@ -40,6 +40,7 @@
   function lvlNeed(l) { return 40 + (l - 1) * 70; }
 
   /* ================== estado salvo ================== */
+  var visiting = null, MINE = null;
   var KEY = 'fazendinha.v1' + (SPEED > 1 ? '.rapido' : ''), S = null;
   function lotIdx(x, y) { return Math.floor(y / LOT) * LN + Math.floor(x / LOT); }
   function fresh() {
@@ -54,8 +55,8 @@
   }
   function load() { try { var j = JSON.parse(localStorage.getItem(KEY) || 'null'); if (j && j.v === 1) return j; } catch (e) {} return null; }
   var saveT = null, storeOk = true;
-  function save() { clearTimeout(saveT); saveT = setTimeout(saveNow, 600); }
-  function saveNow() { S.seen = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { if (storeOk) { storeOk = false; toast('⚠️ Este navegador não deixou salvar. Use o 💾 Backup.'); } } }
+  function save() { if (visiting) return; clearTimeout(saveT); saveT = setTimeout(saveNow, 600); pubSoon(); }
+  function saveNow() { if (visiting) return; S.seen = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { if (storeOk) { storeOk = false; toast('⚠️ Este navegador não deixou salvar. Use o 💾 Backup.'); } } }
   addEventListener('visibilitychange', function () { if (document.hidden) saveNow(); });
   addEventListener('pagehide', saveNow);
   S = load() || fresh(); if (!S.wildGone) S.wildGone = {};
@@ -74,6 +75,7 @@
 
   /* ================== ajudas ================== */
   function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
   function fmt(ms) { ms = Math.max(0, ms) * SPEED; var m = Math.ceil(ms / 60000); if (m < 60) return m + ' min'; var h = Math.floor(m / 60); m = m % 60; return h + 'h' + (m ? ' ' + m + 'min' : ''); }
   function toast(msg, ms) { var t = $('toast'); t.innerHTML = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(function () { t.classList.remove('on'); }, ms || 1800); }
   var AC = null;
@@ -109,6 +111,7 @@
   function nearScarecrow(x, y) { return S.objs.some(function (o) { return o.t === 'espantalho' && Math.abs(o.x - x) <= 3 && Math.abs(o.y - y) <= 3; }); }
   /* ervas e pragas aparecem com o tempo (também com a página fechada) */
   function rollEvents(now) {
+    if (visiting) return;
     var last = S.lastRoll || now, dtH = (now - last) / HOUR; S.lastRoll = now; if (dtH <= 0) return;
     for (var k in S.plots) { var p = S.plots[k]; if (!p.crop || stage(p, now) >= 3) continue; var x = k % N, y = Math.floor(k / N);
       if (!p.weed && Math.random() < 1 - Math.pow(0.95, dtH)) p.weed = 1;
@@ -359,7 +362,7 @@
     }
     /* placas de venda nos lotes vizinhos */
     var signs = [];
-    for (li = 0; li < LN * LN; li++) if (lotBuyable(li)) signs.push(li);
+    if (!visiting) for (li = 0; li < LN * LN; li++) if (lotBuyable(li)) signs.push(li);
     /* lista por profundidade */
     var list = [], night = isNight(), k;
     for (k in S.plots) { var px = k % N, py = Math.floor(k / N); list.push({ d: px + py - 0.6, soil: +k }); if (S.plots[k].crop) list.push({ d: px + py + 0.4, crop: +k }); }
@@ -426,6 +429,7 @@
   function fxAt(x, y, s, c) { fx.push({ k: 'txt', x: x + 0.5, y: y + 0.5, t0: performance.now(), s: s, c: c, d: 1200 }); }
   function ask(msg) { return window.__fzTest ? true : confirm(msg); }
   function tap(x, y) {
+    if (visiting) { toast('Você está visitando a fazenda de ' + esc(visiting.name) + '. Só o dono mexe nela.'); return; }
     var now = Date.now(); if (x < 0 || y < 0 || x >= N || y >= N) return;
     if (placing) {
       if (!canPlace(placing.t, x, y)) { toast('Não cabe aí: precisa de grama livre no seu terreno'); tone(196, 0.15, 0.04); return; }
@@ -545,10 +549,10 @@
   /* ================== painéis ================== */
   function closeAll() { [].forEach.call(document.querySelectorAll('.modal'), function (m) { m.classList.remove('open'); }); }
   [].forEach.call(document.querySelectorAll('.modal'), function (m) { m.addEventListener('click', function (e) { if (e.target === m || e.target.hasAttribute('data-close')) m.classList.remove('open'); }); });
-  $('bShop').onclick = openShop; $('bBarn').onclick = openBarn; $('bHelp').onclick = function () { $('mHelp').classList.add('open'); };
-  $('bSave').onclick = function () { saveNow(); $('saveCode').value = 'FAZ1:' + btoa(unescape(encodeURIComponent(JSON.stringify(S)))); $('mSave').classList.add('open'); };
+  $('bShop').onclick = function () { if (visiting) return toast('Volte para a sua fazenda para comprar'); openShop(); }; $('bBarn').onclick = function () { if (visiting) return toast('Volte para a sua fazenda para vender'); openBarn(); }; $('bHelp').onclick = function () { $('mHelp').classList.add('open'); };
+  $('bSave').onclick = function () { if (visiting) goHome(); saveNow(); $('saveCode').value = 'FAZ1:' + btoa(unescape(encodeURIComponent(JSON.stringify(S)))); $('mSave').classList.add('open'); };
   $('saveCopy').onclick = function () { var t = $('saveCode'); t.select(); var done = function () { toast('📋 Código copiado'); }; try { navigator.clipboard.writeText(t.value).then(done, function () { document.execCommand('copy'); done(); }); } catch (e) { document.execCommand('copy'); done(); } };
-  $('loadGo').onclick = function () { var v = $('loadCode').value.trim(); try { if (v.indexOf('FAZ1:') !== 0) throw 0; var j = JSON.parse(decodeURIComponent(escape(atob(v.slice(5))))); if (!j || j.v !== 1) throw 0; if (!ask('Trocar a fazenda deste navegador pela do código?')) return; S = j; if (!S.wildGone) S.wildGone = {}; live = {}; saveNow(); closeAll(); hud(); toast('📥 Fazenda carregada'); } catch (e) { toast('Código inválido'); } };
+  $('loadGo').onclick = function () { var v = $('loadCode').value.trim(); try { if (v.indexOf('FAZ1:') !== 0) throw 0; var j = JSON.parse(decodeURIComponent(escape(atob(v.slice(5))))); if (!j || j.v !== 1) throw 0; if (!ask('Trocar a fazenda deste navegador pela do código?')) return; S = j; if (!S.wildGone) S.wildGone = {}; live = {}; saveNow(); pubSoon(1); closeAll(); hud(); toast('📥 Fazenda carregada'); } catch (e) { toast('Código inválido'); } };
 
   /* ================== controles ================== */
   var drag = null, tip = $('tip');
@@ -560,7 +564,7 @@
     var t = tipFor(hover[0], hover[1], w); if (t && e.pointerType !== 'touch') { tip.innerHTML = t; tip.style.display = 'block'; tip.style.left = Math.min(innerWidth - 250, e.clientX + 16) + 'px'; tip.style.top = Math.min(innerHeight - 90, e.clientY + 18) + 'px'; } else tip.style.display = 'none';
   });
   cv.addEventListener('pointerup', function (e) {
-    if (drag && !drag.moved) { var w = toWorld(e.clientX, e.clientY), a = !placing && tool !== 'remover' ? animalNearPt(w[0], w[1]) : null; if (a) feedOrCollect(a, Date.now()); else tap(Math.floor(w[0]), Math.floor(w[1])); }
+    if (drag && !drag.moved) { var w = toWorld(e.clientX, e.clientY), a = !placing && tool !== 'remover' ? animalNearPt(w[0], w[1]) : null; if (a && !visiting) feedOrCollect(a, Date.now()); else tap(Math.floor(w[0]), Math.floor(w[1])); }
     drag = null; cv.classList.remove('drag');
   });
   cv.addEventListener('pointerleave', function () { hover = null; tip.style.display = 'none'; });
@@ -600,6 +604,137 @@
   setInterval(function () { rollEvents(Date.now()); }, 30000);
   requestAnimationFrame(frame);
 
+
+  /* ================== quem é você + lista de amigos ==================
+     Cada fazenda tem um id aleatório e um par de chaves criado neste navegador.
+     A fazenda é publicada (só para olhar) nos mesmos servidores MQTT públicos que as salas dos jogos usam,
+     com a mensagem "retida": quem abre a lista recebe a última versão de cada fazenda.
+     A assinatura garante que só quem tem a chave consegue atualizar a fazenda daquele id. */
+  var FTOPIC = 'jogosbr/v1/fazenda/', FBROKERS = window.__fzBrokers || ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+  var farms = {}, nets = [], pubT = null, TRUST_KEY = 'fazendinha.chaves', trust = {};
+  try { trust = JSON.parse(localStorage.getItem(TRUST_KEY) || '{}') || {}; } catch (e) {}
+  var SUBTLE = window.crypto && crypto.subtle, enc = new TextEncoder();
+  function rid(n) { var a = new Uint8Array(n), s = ''; crypto.getRandomValues(a); for (var k = 0; k < n; k++) s += 'abcdefghijkmnpqrstuvwxyz23456789'[a[k] % 32]; return s; }
+  function b64(buf) { var s = '', a = new Uint8Array(buf); for (var k = 0; k < a.length; k++) s += String.fromCharCode(a[k]); return btoa(s); }
+  function unb64(s) { var r = atob(s), a = new Uint8Array(r.length); for (var k = 0; k < r.length; k++) a[k] = r.charCodeAt(k); return a; }
+  function ensureMe() {
+    if (!S.me) S.me = { id: rid(10), name: '' };
+    if (S.me.priv || !SUBTLE) return Promise.resolve();
+    return SUBTLE.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']).then(function (kp) {
+      return Promise.all([SUBTLE.exportKey('jwk', kp.privateKey), SUBTLE.exportKey('jwk', kp.publicKey)]); }).then(function (k) {
+      S.me.priv = k[0]; S.me.pub = { kty: k[1].kty, crv: k[1].crv, x: k[1].x, y: k[1].y }; saveNow(); }).catch(function () {});
+  }
+  function mqttConnect(url, onReady, onMsg, onEnd) {
+    var ws, buf = new Uint8Array(0), ok = false, ping = null, ended = false, pid = 1, dec = new TextDecoder();
+    function vlen(n) { var o = []; do { var b = n % 128; n = Math.floor(n / 128); if (n > 0) b |= 128; o.push(b); } while (n > 0); return o; }
+    function str(s) { var b = enc.encode(s), o = [b.length >> 8, b.length & 255]; for (var k = 0; k < b.length; k++) o.push(b[k]); return o; }
+    function pkt(first, body) { if (ws && ws.readyState === 1) { var h = [first].concat(vlen(body.length)), out = new Uint8Array(h.length + body.length); out.set(h); out.set(body, h.length); ws.send(out); } }
+    function end() { if (ended) return; ended = true; api.ok = false; clearInterval(ping); try { ws.close(); } catch (e) {} onEnd(ok); }
+    var api = {
+      sub: function (t) { pkt(0x82, [pid >> 8, pid & 255].concat(str(t), [0])); pid = pid % 60000 + 1; },
+      pubR: function (t, s) { var p = str(t), b = enc.encode(s), out = new Uint8Array(p.length + b.length); out.set(p); out.set(b, p.length); pkt(0x31, out); },
+      clearR: function (t) { pkt(0x31, str(t)); },
+      close: function () { ended = true; api.ok = false; clearInterval(ping); try { ws.close(); } catch (e) {} }
+    };
+    try { ws = new WebSocket(url, ['mqtt']); } catch (e) { setTimeout(function () { onEnd(false); }, 0); return api; }
+    ws.binaryType = 'arraybuffer';
+    var to = setTimeout(function () { if (!ok) end(); }, 8000);
+    ws.onopen = function () { pkt(0x10, str('MQTT').concat([4, 2, 0, 60], str('fz' + Math.random().toString(36).slice(2, 14)))); };
+    ws.onmessage = function (e) {
+      var d = new Uint8Array(e.data), nb = new Uint8Array(buf.length + d.length); nb.set(buf); nb.set(d, buf.length); buf = nb;
+      while (buf.length >= 2) {
+        var mul = 1, val = 0, k = 1, b;
+        do { if (k >= buf.length) return; b = buf[k++]; val += (b & 127) * mul; mul *= 128; } while (b & 128);
+        if (buf.length < k + val) return;
+        var first = buf[0], body = buf.slice(k, k + val); buf = buf.slice(k + val);
+        var type = first >> 4;
+        if (type === 2) { if (body[1] === 0) { ok = true; api.ok = true; clearTimeout(to); ping = setInterval(function () { try { ws.send(new Uint8Array([0xC0, 0])); } catch (x) {} }, 25000); onReady(api); } else end(); }
+        else if (type === 3) { var tl = (body[0] << 8) | body[1], q = (first >> 1) & 3, off = 2 + tl + (q ? 2 : 0); try { onMsg(dec.decode(body.subarray(2, 2 + tl)), dec.decode(body.subarray(off))); } catch (x) {} }
+      }
+    };
+    ws.onerror = end; ws.onclose = end;
+    return api;
+  }
+  function netStart() {
+    FBROKERS.forEach(function (url, bi) {
+      (function go(wait) {
+        var n = nets[bi] = { ok: false };
+        n.mq = mqttConnect(url, function (api) { n.ok = true; api.sub(FTOPIC + '+'); pubSoon(1); drawFriends(); },
+          function (topic, raw) { onFarm(topic.slice(FTOPIC.length), raw); },
+          function () { n.ok = false; drawFriends(); setTimeout(function () { go(Math.min(60000, wait * 2)); }, wait); });
+      })(5000);
+    });
+  }
+  function onFarm(id, raw) {
+    if (!raw) { delete farms[id]; drawFriends(); return; }
+    var m; try { m = JSON.parse(raw); } catch (e) { return; }
+    if (!m || m.id !== id || typeof m.data !== 'string') return;
+    var d; try { d = JSON.parse(m.data); } catch (e) { return; }
+    if (farms[id] && farms[id].at >= d.at) return;
+    var f = { id: id, name: String(d.name || '?').slice(0, 20), at: +d.at || 0, lvl: +d.lvl || 1, coins: +d.coins || 0, farm: d.farm, ok: null };
+    var keyId = m.pub ? m.pub.x + '.' + m.pub.y : '';
+    if (!m.pub || !m.sig || !SUBTLE) { f.ok = false; farms[id] = f; drawFriends(); return; }
+    SUBTLE.importKey('jwk', m.pub, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify'])
+      .then(function (k) { return SUBTLE.verify({ name: 'ECDSA', hash: 'SHA-256' }, k, unb64(m.sig), enc.encode(m.data)); })
+      .then(function (good) {
+        if (!good) return;                               /* assinatura falsa: ignora */
+        var my = (MINE || S).me;
+        if (my && my.pub && id === my.id && keyId !== my.pub.x + '.' + my.pub.y) { pubSoon(1); return; }   /* alguém tentou usar o meu código: publico de novo por cima */
+        if (!trust[id]) { trust[id] = keyId; try { localStorage.setItem(TRUST_KEY, JSON.stringify(trust)); } catch (e) {} }
+        if (trust[id] !== keyId) return;                 /* chave diferente da que já conhecíamos: é outra pessoa usando o mesmo código */
+        f.ok = true;
+        if (farms[id] && farms[id].at >= f.at) return; farms[id] = f; drawFriends();
+      }, function () {});
+  }
+  function pubSoon(now) { if (SPEED > 1 || visiting) return; clearTimeout(pubT); pubT = setTimeout(publish, now ? 300 : 8000); }
+  function publish() {
+    if (visiting || !S.me || !S.me.name) return;
+    var plots = {}; for (var k in S.plots) { var p = S.plots[k]; plots[k] = p.crop ? { crop: p.crop, g: p.g, w: p.w, ripe: p.ripe || 0, weed: p.weed || 0, bug: p.bug || 0 } : { crop: null }; }
+    var data = JSON.stringify({ name: S.me.name, at: Date.now(), lvl: S.lvl, coins: S.coins, farm: { lots: S.lots, plots: plots, objs: S.objs, animals: S.animals.map(function (a) { return { id: a.id, t: a.t, home: a.home, fed: a.fed }; }), wildGone: S.wildGone } });
+    var send = function (sig) { var msg = JSON.stringify({ v: 1, id: S.me.id, pub: S.me.pub || null, sig: sig || null, data: data }); nets.forEach(function (n) { if (n.ok) n.mq.pubR(FTOPIC + S.me.id, msg); }); onFarm(S.me.id, msg); };
+    if (!SUBTLE || !S.me.priv) return send(null);
+    SUBTLE.importKey('jwk', S.me.priv, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign'])
+      .then(function (k) { return SUBTLE.sign({ name: 'ECDSA', hash: 'SHA-256' }, k, enc.encode(data)); })
+      .then(function (s) { send(b64(s)); }, function () { send(null); });
+  }
+  function ago(t) { var m = Math.floor((Date.now() - t) / 60000); if (m < 2) return 'agora'; if (m < 60) return 'há ' + m + ' min'; var h = Math.floor(m / 60); if (h < 48) return 'há ' + h + ' h'; return 'há ' + Math.floor(h / 24) + ' dias'; }
+  function drawFriends() {
+    var el = $('friendsBody'); if (!el || !$('mFriends').classList.contains('open')) return;
+    var on = nets.some(function (n) { return n.ok; }), list = Object.keys(farms).map(function (k) { return farms[k]; }).sort(function (a, b) { return b.at - a.at; });
+    var h = '<p class="mut">' + (on ? '🟢 Conectado. Todo mundo que abre a Fazendinha aparece aqui.' : '⏳ Conectando à lista…') + '</p>';
+    if (!list.length) h += '<p class="mut">' + (on ? 'Ainda não chegou nenhuma fazenda.' : '') + '</p>';
+    h += '<table class="inv">' + list.map(function (f) {
+      var me = S.me && f.id === S.me.id || MINE && MINE.me && f.id === MINE.me.id, lots = (f.farm && f.farm.lots || []).filter(Boolean).length;
+      return '<tr><td><b>' + esc(f.name) + '</b>' + (me ? ' <span class="mut">(você)</span>' : '') + (f.ok === false ? ' <span title="Não deu para confirmar que é a mesma pessoa de antes">⚠️</span>' : '') + '<br><span class="mut">Nível ' + f.lvl + ' · ' + lots + ' lotes · ' + (f.farm && f.farm.animals ? f.farm.animals.length : 0) + ' animais · ' + ago(f.at) + '</span></td><td>' + (me ? '' : '<button data-visit="' + esc(f.id) + '">👀 Visitar</button>') + '</td></tr>';
+    }).join('') + '</table>';
+    h += '<h3>Você</h3><div class="row"><span>Aparece como <b>' + esc((MINE || S).me && (MINE || S).me.name || '—') + '</b></span><button id="fzRename">✏️ Trocar nome</button><button id="fzHide">🙈 Sair da lista</button></div>' +
+      '<p class="mut">Seu código de jogador: ' + esc((MINE || S).me ? (MINE || S).me.id : '') + '. Ele fica guardado neste navegador. Para usar a mesma fazenda em outro computador, use o 💾 Backup.</p>';
+    el.innerHTML = h;
+    [].forEach.call(el.querySelectorAll('[data-visit]'), function (b) { b.onclick = function () { visit(b.getAttribute('data-visit')); }; });
+    $('fzRename').onclick = function () { if (visiting) goHome(); askName(); };
+    $('fzHide').onclick = function () { if (visiting) goHome(); if (!ask('Tirar sua fazenda da lista? Ela continua salva aqui; para voltar, é só trocar o nome.')) return; nets.forEach(function (n) { if (n.ok) n.mq.clearR(FTOPIC + S.me.id); }); delete farms[S.me.id]; S.me.name = ''; saveNow(); drawFriends(); toast('Você saiu da lista'); };
+  }
+  function visit(id) {
+    var f = farms[id]; if (!f || !f.farm) return;
+    if (!MINE) MINE = S;
+    var d = f.farm; visiting = f;
+    S = { v: 1, coins: f.coins, xp: 0, lvl: f.lvl, lots: d.lots || [], plots: d.plots || {}, objs: d.objs || [], animals: d.animals || [], inv: {}, wildGone: d.wildGone || {}, daily: {}, nid: 0 };
+    live = {}; stopPlacing(); closeAll(); $('visitbar').classList.add('on'); $('visitName').textContent = f.name; $('bar').style.display = 'none'; hud(); center();
+    toast('👀 Visitando a fazenda de ' + esc(f.name));
+  }
+  function goHome() { if (!MINE) return; S = MINE; MINE = null; visiting = null; live = {}; $('visitbar').classList.remove('on'); $('bar').style.display = ''; hud(); center(); }
+  $('visitHome').onclick = goHome;
+  $('bFriends').onclick = function () { $('mFriends').classList.add('open'); drawFriends(); };
+  function askName() {
+    var m = /[#&]nome=([^&]+)/.exec(location.hash), sug = (S.me && S.me.name) || (m ? decodeURIComponent(m[1]) : '');
+    $('nameIn').value = sug.slice(0, 20); $('mName').classList.add('open'); setTimeout(function () { $('nameIn').focus(); }, 50);
+  }
+  $('nameGo').onclick = function () { var v = $('nameIn').value.replace(/[<>]/g, '').trim().slice(0, 20); if (!v) { toast('Escreva um nome'); return; } S.me.name = v; saveNow(); $('mName').classList.remove('open'); toast('Pronto, ' + esc(v) + '! Sua fazenda está na lista 👥'); pubSoon(1); drawFriends(); };
+  $('nameIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('nameGo').click(); });
+  ensureMe().then(function () { if (!S.me.name && SPEED === 1) askName(); });
+  if (SPEED === 1 || window.__fzBrokers) netStart();
+  setInterval(function () { if (!visiting) pubSoon(); }, 5 * 60000);
+
   /* ================== teste de salvamento na nuvem (Firebase do FubasCord) ================== */
   var FB = { apiKey: 'AIzaSyD5D9dBV50PY1OJsDtZmufIVbfOyI1Hf7o', projectId: 'fubascord', appId: 'fubascord-prod-v1' };
   var stepsEl = $('cloudSteps'), endEl = $('cloudEnd');
@@ -619,5 +754,5 @@
         function (e) { if (!token) s1(false, e.message); var m = String(e.message || e), why = /PERMISSION|permission/.test(m) ? 'As regras do banco não deixaram gravar nesta pasta.' : /referer|API key|API_KEY/i.test(m) ? 'A chave do Firebase está restrita a outros sites.' : /ADMIN_ONLY|OPERATION_NOT_ALLOWED/.test(m) ? 'A entrada anônima está desligada no projeto.' : /Failed to fetch|sem resposta/.test(m) ? 'A rede bloqueou a conexão com o Google.' : 'Erro: ' + m; endEl.innerHTML = '<p class="bad">Não deu certo.</p><p>' + why + '</p><p class="mut">Me mande um print desta janela.</p>'; })
       .then(function () { btn.disabled = false; btn.textContent = 'Testar de novo'; });
   };
-  if (window.__fzTest) window.__fz = { S: function () { return S; }, tap: tap, stage: stage, needsWater: needsWater, growth: growth, withered: withered, CROPS: CROPS, rollEvents: rollEvents, feed: feedOrCollect, setTool: function (t, s) { tool = t; if (s) seedSel = s; buildBar(); }, place: function (t, x, y) { var c = (BUILD[t] || DECO[t]).cost; startPlacing(t, c); tap(x, y); stopPlacing(); }, buyAnimal: function (t) { var A = ANIMALS[t], h = S.objs.filter(function (o) { return o.t === A.home; })[0]; if (!h || !pay(A.cost)) return false; S.animals.push({ id: S.nid++, t: t, home: h.id, fed: 0 }); return true; }, sellAll: function () { Object.keys(S.inv).forEach(function (k) { sell(k, S.inv[k], true); }); }, HOUR: HOUR, cam: cam, iso: iso, lotPrice: lotPrice, save: saveNow };
+  if (window.__fzTest) window.__fz = { S: function () { return S; }, tap: tap, stage: stage, needsWater: needsWater, growth: growth, withered: withered, CROPS: CROPS, rollEvents: rollEvents, feed: feedOrCollect, setTool: function (t, s) { tool = t; if (s) seedSel = s; buildBar(); }, place: function (t, x, y) { var c = (BUILD[t] || DECO[t]).cost; startPlacing(t, c); tap(x, y); stopPlacing(); }, buyAnimal: function (t) { var A = ANIMALS[t], h = S.objs.filter(function (o) { return o.t === A.home; })[0]; if (!h || !pay(A.cost)) return false; S.animals.push({ id: S.nid++, t: t, home: h.id, fed: 0 }); return true; }, sellAll: function () { Object.keys(S.inv).forEach(function (k) { sell(k, S.inv[k], true); }); }, HOUR: HOUR, cam: cam, iso: iso, lotPrice: lotPrice, save: saveNow, farms: farms, visit: visit, goHome: goHome, publish: publish, isVisiting: function () { return !!visiting; } };
 })();
