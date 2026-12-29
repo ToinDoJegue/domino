@@ -45,6 +45,29 @@
   .placebar.on { display: flex; }
   .rules li { margin: 5px 0; font-size: 14px; } .ok { color: #2f8a3a; font-weight: 700; } .bad { color: #c0392b; font-weight: 700; }
   @media (max-width: 560px) { .lvl { min-width: 110px; } .chip { font-size: 13px; padding: 5px 9px; } }
+
+  /* presente do admin: arte própria em SVG */
+  .gift { position: fixed; left: 50%; top: 58px; transform: translateX(-50%); z-index: 8; display: none; cursor: pointer; background: none; border: 0; box-shadow: none; padding: 0; }
+  .gift.show { display: block; } .gift, .gift:hover, .gift:active { background: none; box-shadow: none; filter: none; transform: translateX(-50%); }
+  .gift svg { width: 74px; height: 74px; display: block; overflow: visible; filter: drop-shadow(0 6px 6px rgba(40,30,10,.28)); }
+  .gift .gb { transform-origin: 50px 96px; animation: gHop 1.6s cubic-bezier(.3,.6,.4,1) infinite; }
+  .gift .gl { transform-origin: 50px 44px; animation: gLid 1.6s ease-in-out infinite; }
+  .gift .gx { transform-origin: 84px 18px; animation: gPing 1.6s ease-in-out infinite; }
+  .gift .gs { animation: gTw 1.2s ease-in-out infinite; } .gift .gs2 { animation-delay: .6s; }
+  .gift .gsh { transform-origin: 50px 99px; animation: gSh 1.6s cubic-bezier(.3,.6,.4,1) infinite; }
+  .gift:hover .gb { animation-duration: .9s; } .gift:hover .gl, .gift:hover .gx, .gift:hover .gsh { animation-duration: .9s; }
+  @keyframes gHop { 0%,100% { transform: translateY(0) scale(1.06,.92); } 12% { transform: translateY(0) scale(.94,1.08); } 40% { transform: translateY(-22px) scale(1,1); } 55% { transform: translateY(-22px) rotate(-6deg); } 75% { transform: translateY(0) scale(1.08,.9); } 85% { transform: translateY(-4px) scale(.98,1.03); } }
+  @keyframes gLid { 0%,30%,75%,100% { transform: translateY(0) rotate(0); } 45% { transform: translateY(-7px) rotate(-8deg); } 58% { transform: translateY(-5px) rotate(6deg); } }
+  @keyframes gPing { 0%,100% { transform: scale(1) rotate(0); } 40% { transform: scale(1.25) rotate(-10deg); } 55% { transform: scale(1.1) rotate(8deg); } }
+  @keyframes gTw { 0%,100% { opacity: 0; transform: scale(.4); } 50% { opacity: 1; transform: scale(1); } }
+  @keyframes gSh { 0%,100% { transform: scale(1.1,1); opacity: .35; } 40%,55% { transform: scale(.6,1); opacity: .15; } 75% { transform: scale(1.12,1); opacity: .35; } }
+  .giftOpen .card { text-align: center; } .giftOpen svg { width: 120px; height: 120px; overflow: visible; } .confe { position: relative; height: 0; } .confe i { position: absolute; left: 50%; top: -60px; width: 8px; height: 12px; border-radius: 2px; animation: cf 1.1s ease-out forwards; }
+  @keyframes cf { 0% { transform: translate(0,0) rotate(0); opacity: 1; } 100% { transform: translate(var(--dx),var(--dy)) rotate(540deg); opacity: 0; } }
+  .giftOpen .gl2 { transform-origin: 50px 44px; animation: gFly .8s cubic-bezier(.2,.8,.3,1) forwards; }
+  @keyframes gFly { 0% { transform: translateY(0) rotate(0); } 100% { transform: translate(26px,-40px) rotate(32deg); } }
+  .giftList { list-style: none; padding: 0; margin: 10px 0 14px; font-size: 16px; font-weight: 700; } .giftList li { margin: 6px 0; animation: gPop .5s backwards; }
+  @keyframes gPop { 0% { transform: scale(.3); opacity: 0; } 80% { transform: scale(1.08); } 100% { transform: scale(1); opacity: 1; } }
+  .giftNote { background: #fff; border-radius: 12px; padding: 8px 12px; font-style: italic; margin-bottom: 12px; }
 </style>
 </head>
 <body>
@@ -60,6 +83,30 @@
   <button id="bSave" title="Backup da fazenda">💾</button>
   <button id="bHelp" title="Regras">❓</button>
 </div>
+<button class="gift" id="gift" title="Você ganhou um presente! Clique para abrir"><svg viewBox="0 0 100 100" aria-hidden="true">
+    <ellipse class="gsh" cx="50" cy="98" rx="30" ry="5" fill="#2a3a1a" opacity=".35"/>
+    <g class="gb">
+      <defs><linearGradient id="gBody" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff6a5a"/><stop offset="1" stop-color="#c4262a"/></linearGradient>
+        <linearGradient id="gLidC" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8a74"/><stop offset="1" stop-color="#d9342e"/></linearGradient>
+        <linearGradient id="gRib" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffe680"/><stop offset="1" stop-color="#e8a820"/></linearGradient></defs>
+      <rect x="18" y="46" width="64" height="48" rx="6" fill="url(#gBody)" stroke="#3a2014" stroke-width="3.2" stroke-linejoin="round"/>
+      <rect x="44" y="46" width="12" height="48" fill="url(#gRib)" stroke="#3a2014" stroke-width="2.4"/>
+      <path d="M24 52 q4 -3 10 -2" stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none" opacity=".55"/>
+      <g class="gl">
+        <rect x="12" y="34" width="76" height="16" rx="5" fill="url(#gLidC)" stroke="#3a2014" stroke-width="3.2" stroke-linejoin="round"/>
+        <rect x="43" y="34" width="14" height="16" fill="url(#gRib)" stroke="#3a2014" stroke-width="2.4"/>
+        <path d="M50 34 C38 16 24 20 30 30 C33 35 43 35 50 34 Z" fill="url(#gRib)" stroke="#3a2014" stroke-width="2.8" stroke-linejoin="round"/>
+        <path d="M50 34 C62 16 76 20 70 30 C67 35 57 35 50 34 Z" fill="url(#gRib)" stroke="#3a2014" stroke-width="2.8" stroke-linejoin="round"/>
+        <circle cx="50" cy="33" r="5" fill="#f2c230" stroke="#3a2014" stroke-width="2.6"/>
+        <path d="M17 38 q5 -2 12 -1" stroke="#fff" stroke-width="2.6" stroke-linecap="round" fill="none" opacity=".6"/>
+      </g>
+    </g>
+    <g class="gs"><path d="M10 22 l2 -6 l2 6 l6 2 l-6 2 l-2 6 l-2 -6 l-6 -2 z" fill="#fff6b0" stroke="#d9a020" stroke-width="1"/></g>
+    <g class="gs gs2"><path d="M90 60 l1.5 -4.5 l1.5 4.5 l4.5 1.5 l-4.5 1.5 l-1.5 4.5 l-1.5 -4.5 l-4.5 -1.5 z" fill="#fff6b0" stroke="#d9a020" stroke-width="1"/></g>
+    <g class="gx"><circle cx="84" cy="18" r="13" fill="#e8231e" stroke="#ffffff" stroke-width="3"/><circle cx="84" cy="18" r="13" fill="none" stroke="#5a0a08" stroke-width="1.2" opacity=".5"/>
+      <rect x="81.2" y="8.5" width="5.6" height="12" rx="2.8" fill="#fff"/><circle cx="84" cy="25.2" r="3" fill="#fff"/></g>
+  </svg></button>
+<div class="modal giftOpen" id="mGift"><div class="card" style="width:min(420px,100%)"><div id="giftArt"></div><h2>Presente do admin!</h2><div id="giftBody"></div><button class="on" id="giftOk">Que legal!</button></div></div>
 <div class="placebar" id="visitbar" style="background:#bfe6ff;top:auto;bottom:16px">👀 Fazenda de&nbsp;<b id="visitName"></b><button id="visitHome">🏡 Voltar para a minha</button></div>
 <div class="placebar" id="placebar"><span id="placetxt"></span><button id="placeCancel">Cancelar</button></div>
 <div class="zoom"><button id="zin" title="Aproximar">＋</button><button id="zout" title="Afastar">－</button><button id="zfit" title="Centralizar">⤢</button></div>

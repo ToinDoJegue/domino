@@ -1457,10 +1457,10 @@
     if (!MINE) MINE = S;
     var d = f.farm; visiting = f;
     S = { v: 1, xmas: { owned: {}, on: d.xm || {} }, bag: {}, coins: f.coins, xp: 0, lvl: f.lvl, lots: d.lots || [], plots: d.plots || {}, objs: d.objs || [], animals: d.animals || [], inv: {}, wildGone: d.wildGone || {}, daily: {}, nid: 0 };
-    live = {}; stopPlacing(); closeAll(); $('visitbar').classList.add('on'); $('visitName').textContent = f.name; $('bar').style.display = 'none'; hud(); center();
+    live = {}; stopPlacing(); closeAll(); $('gift').classList.remove('show'); $('visitbar').classList.add('on'); $('visitName').textContent = f.name; $('bar').style.display = 'none'; hud(); center();
     toast('👀 Visitando a fazenda de ' + esc(f.name));
   }
-  function goHome() { if (!MINE) return; S = MINE; MINE = null; visiting = null; live = {}; $('visitbar').classList.remove('on'); $('bar').style.display = ''; hud(); center(); }
+  function goHome() { if (!MINE) return; S = MINE; MINE = null; visiting = null; live = {}; setTimeout(showGift, 100); $('visitbar').classList.remove('on'); $('bar').style.display = ''; hud(); center(); }
   $('visitHome').onclick = goHome;
   $('bFriends').onclick = function () { $('mFriends').classList.add('open'); fsList(); drawFriends(); };
   function askName() {
@@ -1588,6 +1588,21 @@
     if (op.t === 'lvl' && n >= 1 && n <= 99) { S.lvl = n; S.xp = 0; return 'nível ' + n; }
     return '';
   }
+
+  /* presente do admin: pula no topo até o jogador abrir */
+  function showGift() { var on = !visiting && S.gifts && S.gifts.length > 0; $('gift').classList.toggle('show', !!on); if (on && !showGift.sung) { showGift.sung = 1; [784, 988, 1175].forEach(function (f, k) { tone(f, 0.16, 0.05, 'triangle', k * 0.09); }); } }
+  $('gift').onclick = function () {
+    if (!S.gifts || !S.gifts.length) return;
+    var list = S.gifts.splice(0), items = [], notes = [];
+    list.forEach(function (g) { items = items.concat(g.items || []); if (g.note) notes.push(g.note); });
+    $('giftArt').innerHTML = $('gift').innerHTML.replace('class="gl"', 'class="gl2"').replace(/class="gb"/, '').replace(/<g class="gx">[\s\S]*?<\/g>/, '').replace(/id="g(Body|LidC|Rib)"/g, 'id="g$1o"').replace(/url\(#g(Body|LidC|Rib)\)/g, 'url(#g$1o)');
+    $('giftBody').innerHTML = (notes.length ? notes.map(function (n) { return '<div class="giftNote">“' + esc(n) + '”</div>'; }).join('') : '') + (items.length ? '<ul class="giftList">' + items.map(function (t, k) { return '<li style="animation-delay:' + (0.35 + k * 0.12) + 's">' + esc(t) + '</li>'; }).join('') + '</ul>' : '');
+    $('mGift').classList.add('open'); $('gift').classList.remove('show');
+    var cf = '<div class="confe">'; for (var i = 0; i < 18; i++) { var an = i / 18 * 6.28; cf += '<i style="background:' + ['#ffd23f', '#ff6a5a', '#7fd25a', '#6fc3ff', '#ff9ad0'][i % 5] + ';--dx:' + Math.round(Math.cos(an) * (70 + i % 3 * 25)) + 'px;--dy:' + Math.round(Math.sin(an) * 60 - 30) + 'px;animation-delay:' + (0.15 + (i % 4) * 0.05) + 's"></i>'; } $('giftArt').insertAdjacentHTML('beforeend', cf + '</div>'); showGift.sung = 0;
+    chime(); setTimeout(coinSound, 350);
+    save();
+  };
+  $('giftOk').onclick = function () { $('mGift').classList.remove('open'); };
   function checkGrants(force) {
     if (!adminReady() || visiting || !S.me) return;
     if (!force && Date.now() - grantsT < 120000) return; grantsT = Date.now();
@@ -1601,13 +1616,14 @@
         var msgs = [];
         goods.forEach(function (gs) { if (!gs) return; var g; try { g = JSON.parse(gs); } catch (e) { return; }
           if (g.to !== S.me.id || S.grants.indexOf(g.id) >= 0) return;
-          (g.ops || []).forEach(function (op) { var m = applyOp(op); if (m) msgs.push(m); });
+          var got = []; (g.ops || []).forEach(function (op) { var m = applyOp(op); if (m) got.push(m); });
           S.grants.push(g.id); if (S.grants.length > 300) S.grants.splice(0, S.grants.length - 300);
-          if (g.note) msgs.push('“' + esc(String(g.note).slice(0, 80)) + '”'); });
-        if (msgs.length) { save(); hud(); chime(); toast('🛠️ Ajuste do admin: ' + msgs.join(' · '), 6000); pubSoon(1); }
+          if (got.length || g.note) { if (!S.gifts) S.gifts = []; S.gifts.push({ at: g.at, items: got, note: g.note ? String(g.note).slice(0, 80) : '' }); msgs.push(1); } });
+        if (msgs.length) { save(); hud(); pubSoon(1); showGift(); }
       });
     }, function () {});
   }
+  setTimeout(showGift, 1200);
   if (CLOUD) { setTimeout(cloudSync, 1500); setTimeout(function () { checkGrants(true); escrowCode(); }, 4000); setInterval(function () { if (!visiting) { cloudSaveSoon(0); checkGrants(); } }, 10 * 60000); }
   addEventListener('focus', function () { checkGrants(); });
   addEventListener('pagehide', function () { if (CLOUD && !visiting && cloudInfo.last && (S.mod || 0) > cloudInfo.last) cloudSave(true); });
