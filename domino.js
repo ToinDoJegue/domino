@@ -27,7 +27,7 @@
     fazenda: { name: 'Fazendinha', icon: '🌱', solo: true, link: 'https://toindojegue.github.io/domino/fazenda.html', desc: 'abre numa página própria' },
     pintar: { name: 'Pintar', icon: '🎨', solo: true, desc: '1 jogador — pintura por números ou livre' }
   };
-  var ORDER = ['domino', 'damas', 'xadrez', 'sinuca', 'ludo', 'barreira', 'naval', 'bomba', 'poker', 'uno', 'stop', 'desenho', 'paciencia', 'sudoku', 'mina', 'pintar', 'fazenda'];
+  var ORDER = ['domino', 'damas', 'xadrez', 'sinuca', 'ludo', 'barreira', 'naval', 'bomba', 'poker', 'uno', 'stop', 'desenho', 'paciencia', 'sudoku', 'mina', 'pintar'];   /* 'fazenda' fora do menu até o dono liberar */
 
   var CSS = ':host{all:initial}*{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}' +
     '.wrap{position:absolute;inset:0;background:radial-gradient(circle at 50% 30%,#1f6b45,#0d3a25);color:#f3f1e8;display:flex;flex-direction:column;overflow:hidden;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.18)}' +
