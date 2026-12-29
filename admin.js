@@ -5,9 +5,9 @@
   var FB = { apiKey: 'AIzaSyD5D9dBV50PY1OJsDtZmufIVbfOyI1Hf7o', projectId: 'fubascord', appId: 'fubascord-prod-v1' };
   var ALLOWED = ['cef08086120e00b7963e9db57a44da7d0da60636d4a9475dad111ee326f24b8c'];   /* SHA-256 do email em minúsculas (não é segredo: só não deixa o endereço em texto) */
   var PINNED_FP = '10705a2faac01ccc';
-  /* EMAIL_AUTH: confirmação por email pelo Firebase. Desligado até o login Email/Senha ser ativado no projeto;
-     enquanto isso o acesso é pelo email permitido + senha do admin (a senha tranca as chaves). */
-  var EMAIL_AUTH = false, MINPASS = 10;      /* impressão digital das chaves fixadas no jogo */
+  /* EMAIL_AUTH: login por email e senha do Firebase, ligado (a senha também tranca as chaves).
+     Com false, volta a entrada anônima + senha do painel. */
+  var EMAIL_AUTH = true, MINPASS = 10;      /* impressão digital das chaves fixadas no jogo */
   var IDT = 'https://identitytoolkit.googleapis.com/v1/accounts:', FSB = 'https://firestore.googleapis.com/v1/projects/' + FB.projectId + '/databases/(default)/documents/artifacts/' + FB.appId + '/public/data/';
   var SUB = crypto.subtle, enc = new TextEncoder(), dec = new TextDecoder();
   var CAT = {
@@ -84,7 +84,7 @@
     app.innerHTML = '<div class="card" style="max-width:460px;margin:30px auto"><div class="tabs">' +
       [['entrar', 'Entrar'], ['primeiro', 'Primeiro acesso'], ['esqueci', 'Esqueci a senha']].map(function (t) { return '<button data-t="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div>' +
       (tab === 'entrar' ? '<p class="mut">Entre com o email do admin e a senha que você criou pelo link do email.</p><div class="row"><input id="em" type="email" placeholder="seu email" style="flex:1" autocomplete="username"></div><div class="row" style="margin-top:8px"><input id="pw" type="password" placeholder="senha" style="flex:1" autocomplete="current-password"></div><div class="row" style="margin-top:10px"><button class="pri" id="go">Entrar</button></div>'
-        : '<p class="mut">' + (tab === 'primeiro' ? 'Vamos mandar um email para você criar a senha do painel. Só o email do admin é aceito.' : 'Vamos mandar um email com o link para criar uma senha nova.') + '</p><div class="row"><input id="em" type="email" placeholder="seu email" style="flex:1"></div><div class="row" style="margin-top:10px"><button class="pri" id="go">Enviar email</button></div><p class="mut">O email vem do Firebase (remetente noreply). Se não aparecer, olhe a caixa de spam.</p>') +
+        : '<p class="mut">' + (tab === 'primeiro' ? 'Vamos mandar um email para você criar a senha do painel. Só o email do admin é aceito. A senha precisa ter pelo menos ' + MINPASS + ' caracteres. Se você já usa uma senha no painel, é melhor criar a mesma; se criar outra, o painel vai pedir a antiga uma vez.' : 'Vamos mandar um email com o link para criar uma senha nova. Ela precisa ter pelo menos ' + MINPASS + ' caracteres.') + '</p><div class="row"><input id="em" type="email" placeholder="seu email" style="flex:1"></div><div class="row" style="margin-top:10px"><button class="pri" id="go">Enviar email</button></div><p class="mut">O email vem do Firebase (remetente noreply). Se não aparecer, olhe a caixa de spam.</p>') +
       '<div class="msg" id="lm"></div></div>';
     [].forEach.call(app.querySelectorAll('[data-t]'), function (b) { b.onclick = function () { tab = b.getAttribute('data-t'); viewLogin(); }; });
     $('go').onclick = tab === 'entrar' ? doLogin : doFirst;
@@ -102,7 +102,7 @@
   }
   function doLogin() { allowedEmail().then(function (em) { if (em) entrar(em); }); }
   function entrar(em) {
-    var p = $('pw').value; if (p.length < 8) { msg('lm', 'A senha tem pelo menos 8 caracteres.', true); return; }
+    var p = $('pw').value; if (p.length < MINPASS) { msg('lm', 'A senha do painel tem pelo menos ' + MINPASS + ' caracteres. Se a sua é menor, crie outra em “Esqueci a senha”.', true); return; }
     var b = $('go'); b.disabled = true; msg('lm', '⏳ Entrando…');
     idt('signInWithPassword', { email: em, password: p, returnSecureToken: true }).then(function (j) {
       if (String(j.email || '').toLowerCase() !== em) throw new Error('email diferente');
@@ -180,8 +180,13 @@
   }
   function viewOldPass(doc, pubs) {
     app.innerHTML = '<div class="card" style="max-width:560px;margin:20px auto"><h2>🔑 Senha antiga</h2><p>Sua senha mudou depois que as chaves foram criadas. Digite a senha antiga uma vez para eu trancar as chaves com a senha nova.</p><div class="row"><input id="op" type="password" placeholder="senha antiga" style="flex:1"><button class="pri" id="og">Continuar</button></div><div class="msg" id="om"></div></div>';
-    $('og').onclick = function () { openPriv(doc, $('op').value).then(function (b) { return sealPriv(b, pass).then(function (s) { return fs('PATCH', 'fazendinha_admin/chaves?updateMask.fieldPaths=salt&updateMask.fieldPaths=iv&updateMask.fieldPaths=ct', { fields: { salt: { stringValue: s.salt }, iv: { stringValue: s.iv }, ct: { stringValue: s.ct } } }); }).then(function () { return importKeys(b, pubs); }); })
-      .then(viewMain, function () { msg('om', 'Essa senha também não abre as chaves.', true); }); };
+    $('og').onclick = function () { var btn = $('og'); btn.disabled = true; msg('om', '⏳ Abrindo…');
+      openPriv(doc, $('op').value).then(function (b) {
+        return sealPriv(b, pass).then(function (s) { return fs('PATCH', 'fazendinha_admin/chaves?updateMask.fieldPaths=salt&updateMask.fieldPaths=iv&updateMask.fieldPaths=ct', { fields: { salt: { stringValue: s.salt }, iv: { stringValue: s.iv }, ct: { stringValue: s.ct } } }); })
+          .then(function () { return true; }, function () { return false; })
+          .then(function (saved) { return importKeys(b, pubs).then(function () { viewMain(); if (!saved) app.insertAdjacentHTML('afterbegin', '<p class="warn">⚠️ A senha nova ainda não foi gravada nas chaves. Na próxima entrada o painel vai pedir a senha antiga de novo.</p>'); }); })
+          .catch(function (e) { btn.disabled = false; msg('om', 'Não deu para entrar: ' + esc(e.message), true); });
+      }, function () { btn.disabled = false; msg('om', 'Essa senha também não abre as chaves.', true); }); };
   }
   function selo() { return 'FZADMIN1:' + btoa(JSON.stringify({ sig: keys.pubs.sig, ecdh: keys.pubs.ecdh, fp: keys.fp })); }
 
