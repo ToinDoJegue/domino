@@ -69,11 +69,14 @@
 <div class="modal" id="mShop"><div class="card"><button class="x" data-close>✕</button><h2>🛒 Loja</h2><div class="tabs" id="shopTabs"></div><div class="grid" id="shopGrid"></div></div></div>
 <div class="modal" id="mBag"><div class="card"><button class="x" data-close>✕</button><h2>🎒 Inventário</h2><div id="bagBody"></div></div></div>
 <div class="modal" id="mBarn"><div class="card"><button class="x" data-close>✕</button><h2>🏚️ Celeiro</h2><div id="barnBody"></div></div></div>
-<div class="modal" id="mSave"><div class="card"><button class="x" data-close>✕</button><h2>💾 Backup da fazenda</h2>
-  <p class="mut">A fazenda salva sozinha neste navegador. Para levar a outro computador, copie o código abaixo e cole lá em "Carregar".</p>
-  <textarea id="saveCode" readonly></textarea><div class="row" style="margin-top:6px"><button id="saveCopy">📋 Copiar código</button></div>
-  <h3>Carregar de outro computador</h3><textarea id="loadCode" placeholder="Cole o código aqui"></textarea><div class="row" style="margin-top:6px"><button id="loadGo">📥 Carregar esta fazenda</button></div>
-  <h3>☁️ Nuvem (em teste)</h3><p class="mut">Testa se dá para salvar no Firebase do FubasCord: grava, lê e apaga um documento de teste.</p><ol id="cloudSteps" class="rules"></ol><div id="cloudEnd"></div><button id="cloudRun">Testar salvamento na nuvem</button>
+<div class="modal" id="mSave"><div class="card"><button class="x" data-close>✕</button><h2>💾 Salvar e levar a fazenda</h2>
+  <p class="mut">A fazenda salva sozinha neste navegador e também na nuvem, a cada pouco tempo enquanto você joga.</p>
+  <div id="cloudStatus" class="mut"></div><div class="row" style="margin-top:6px"><button id="cloudNow">☁️ Salvar agora</button></div>
+  <h3>🔑 Seu código de recuperação</h3><p class="mut">Guarde este código. Com ele você abre esta mesma fazenda em outro computador ou celular. Não mostre para ninguém: quem tiver o código pode jogar na sua fazenda.</p>
+  <div class="row"><b id="recCode" style="font:800 20px monospace;letter-spacing:1px;background:#fff;padding:6px 12px;border-radius:10px">…</b><button id="recCopy">📋 Copiar</button></div>
+  <h3>Abrir uma fazenda que já tenho</h3><div class="row"><input id="recIn" maxlength="24" placeholder="XXXX-XXXX-XXXX-XXXX" style="font:700 16px monospace;padding:8px 10px;border-radius:10px;border:1px solid #d9c9a6;flex:1;min-width:200px;text-transform:uppercase"><button id="recGo">📥 Abrir esta fazenda</button></div>
+  <h3>📄 Backup em arquivo</h3><p class="mut">Baixa um arquivo pequeno com a fazenda inteira. Serve mesmo sem internet: depois é só carregar o arquivo aqui.</p>
+  <div class="row"><button id="fileSave">📄 Baixar backup</button><button id="fileLoad">📂 Carregar backup</button><input type="file" id="fileIn" accept=".txt,text/plain" style="display:none"></div>
 </div></div>
 <div class="modal" id="mFriends"><div class="card"><button class="x" data-close>✕</button><h2>👥 Fazendas dos amigos</h2><div id="friendsBody"></div></div></div>
 <div class="modal" id="mName"><div class="card" style="width:min(420px,100%)"><h2>🌱 Como você quer aparecer?</h2><p class="mut">Esse nome aparece na lista de fazendas, para seus amigos visitarem. Use um apelido: a lista é pública para quem abre a Fazendinha.</p><input id="nameIn" maxlength="20" placeholder="Ex.: Ana" style="width:100%;font:inherit;padding:8px 10px;border-radius:10px;border:1px solid #d9c9a6;margin-bottom:10px"><div class="row"><button id="nameGo" class="on">Entrar na lista</button><button data-close>Agora não</button></div></div></div>
@@ -93,7 +96,7 @@
     <li>No começo só parte da terra é sua. Os lotes com borda tracejada estão à venda: clique para comprar (precisa estar encostado num lote seu).</li>
     <li>Venda colheitas e produtos no celeiro. Subir de nível libera sementes, animais e construções.</li>
     <li>Todo dia que você volta ganha um bônus, maior a cada dia seguido.</li>
-    <li>As plantas crescem pelo relógio real, mesmo com a página fechada.</li></ol>
+    <li>As plantas crescem pelo relógio real, mesmo com a página fechada.</li><li>A fazenda é salva na nuvem. No 💾 fica o seu código de recuperação, para abrir a mesma fazenda em outro aparelho.</li></ol>
   <h3>🎒 Inventário e temporadas</h3><ol class="rules"><li>Tudo o que você compra (construções, enfeites e enfeites especiais) é seu para sempre e fica no 🎒 Inventário. Ao remover algo do mapa, ele volta para lá.</li><li>Itens de temporada, como os de 🎄 Natal, só ficam à venda na loja durante a temporada. Quem comprou continua com eles depois.</li></ol>
   <h3>👥 Amigos</h3><ol class="rules"><li>No 👥 Amigos aparece a fazenda de todo mundo. Clique em Visitar para passear por ela (só olhar).</li><li>Sua fazenda aparece lá com o nome que você escolheu e é atualizada sozinha enquanto você joga.</li></ol>
   <p class="mut">Desenhos feitos no código da própria fazenda.</p>

@@ -64,11 +64,11 @@
   }
   function load() { try { var j = JSON.parse(localStorage.getItem(KEY) || 'null'); if (j && j.v === 1) return j; } catch (e) {} return null; }
   var saveT = null, storeOk = true;
-  function save() { if (visiting) return; clearTimeout(saveT); saveT = setTimeout(saveNow, 600); pubSoon(); }
+  function save() { if (visiting) return; S.mod = Date.now(); clearTimeout(saveT); saveT = setTimeout(saveNow, 600); pubSoon(); cloudSaveSoon(); }
   function saveNow() { if (visiting) return; S.seen = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { if (storeOk) { storeOk = false; toast('⚠️ Este navegador não deixou salvar. Use o 💾 Backup.'); } } }
   addEventListener('visibilitychange', function () { if (document.hidden) saveNow(); });
   addEventListener('pagehide', saveNow);
-  S = load() || fresh(); if (!S.wildGone) S.wildGone = {}; if (!S.bag) S.bag = {}; if (!S.xmas) S.xmas = { owned: {}, on: {} };
+  S = load() || fresh(); var BOOTMOD = S.mod || S.seen || 0; if (!S.wildGone) S.wildGone = {}; if (!S.bag) S.bag = {}; if (!S.xmas) S.xmas = { owned: {}, on: {} };
 
   /* ================== mapa fixo (o mesmo para todos) ================== */
   function rnd(seed) { var a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) | 0; var t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -1267,9 +1267,21 @@
   function closeAll() { [].forEach.call(document.querySelectorAll('.modal'), function (m) { m.classList.remove('open'); }); }
   [].forEach.call(document.querySelectorAll('.modal'), function (m) { m.addEventListener('click', function (e) { if (e.target === m || e.target.hasAttribute('data-close')) m.classList.remove('open'); }); });
   $('bShop').onclick = function () { if (visiting) return toast('Volte para a sua fazenda para comprar'); openShop(); }; $('bBarn').onclick = function () { if (visiting) return toast('Volte para a sua fazenda para vender'); openBarn(); }; $('bHelp').onclick = function () { $('mHelp').classList.add('open'); };
-  $('bSave').onclick = function () { if (visiting) goHome(); saveNow(); $('saveCode').value = 'FAZ1:' + btoa(unescape(encodeURIComponent(JSON.stringify(S)))); $('mSave').classList.add('open'); };
-  $('saveCopy').onclick = function () { var t = $('saveCode'); t.select(); var done = function () { toast('📋 Código copiado'); }; try { navigator.clipboard.writeText(t.value).then(done, function () { document.execCommand('copy'); done(); }); } catch (e) { document.execCommand('copy'); done(); } };
-  $('loadGo').onclick = function () { var v = $('loadCode').value.trim(); try { if (v.indexOf('FAZ1:') !== 0) throw 0; var j = JSON.parse(decodeURIComponent(escape(atob(v.slice(5))))); if (!j || j.v !== 1) throw 0; if (!ask('Trocar a fazenda deste navegador pela do código?')) return; S = j; if (!S.wildGone) S.wildGone = {}; if (!S.bag) S.bag = {}; if (!S.xmas) S.xmas = { owned: {}, on: {} }; live = {}; saveNow(); pubSoon(1); closeAll(); hud(); toast('📥 Fazenda carregada'); } catch (e) { toast('Código inválido'); } };
+  $('bSave').onclick = function () { if (visiting) goHome(); saveNow(); ensureCode(); drawCloud(); $('mSave').classList.add('open'); };
+  /* backup em arquivo: backup_fazenda_NOME_DD-MM-AAAA.txt */
+  function backupText() { saveNow(); var d = new Date(), nm = (S.me && S.me.name) || 'minha fazenda';
+    return 'Backup da Fazendinha\nFazenda: ' + nm + '\nNível: ' + S.lvl + ' · Moedas: ' + S.coins + '\nFeito em: ' + d.toLocaleString('pt-BR') + '\n' + (S.me && S.me.code ? 'Código de recuperação (nuvem): ' + prettyCode(S.me.code) + '\n' : '') +
+      '\nPara voltar: abra a Fazendinha, clique em 💾 e depois em "Carregar backup".\nNão mude nada abaixo desta linha.\n\nFAZ1:' + btoa(unescape(encodeURIComponent(JSON.stringify(S)))) + '\n'; }
+  function backupName() { var d = new Date(), p = function (n) { return ('0' + n).slice(-2); }, nm = ((S.me && S.me.name) || 'fazenda').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'fazenda';
+    return 'backup_fazenda_' + nm + '_' + p(d.getDate()) + '-' + p(d.getMonth() + 1) + '-' + d.getFullYear() + '.txt'; }
+  $('fileSave').onclick = function () { var blob = new Blob([backupText()], { type: 'text/plain;charset=utf-8' }), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = backupName(); document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000); toast('📄 Backup baixado: ' + esc(a.download), 3000); };
+  $('fileLoad').onclick = function () { $('fileIn').value = ''; $('fileIn').click(); };
+  function loadBackupText(txt) {
+    var m = /FAZ1:([A-Za-z0-9+/=\s]+)/.exec(txt || ''); if (!m) { toast('Esse arquivo não é um backup da Fazendinha'); return false; }
+    try { var j = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/\s+/g, ''))))); if (!j || j.v !== 1) throw 0;
+      if (!ask('Carregar a fazenda “' + ((j.me && j.me.name) || 'sem nome') + '” (nível ' + j.lvl + ') do arquivo? A fazenda deste navegador será trocada.')) return false;
+      j.mod = Date.now(); adopt(j); closeAll(); cloudSaveSoon(1000); toast('📂 Fazenda carregada do arquivo'); return true; } catch (e) { toast('O arquivo está danificado'); return false; } }
+  $('fileIn').onchange = function () { var f = this.files && this.files[0]; if (!f) return; var r = new FileReader(); r.onload = function () { loadBackupText(String(r.result)); }; r.readAsText(f); };
 
   /* ================== controles ================== */
   var drag = null, tip = $('tip');
@@ -1417,7 +1429,7 @@
     if (visiting || !S.me || !S.me.name) return;
     var plots = {}; for (var k in S.plots) { var p = S.plots[k]; plots[k] = p.crop ? { crop: p.crop, g: p.g, w: p.w, ripe: p.ripe || 0, weed: p.weed || 0, bug: p.bug || 0 } : { crop: null }; }
     var data = JSON.stringify({ name: S.me.name, at: Date.now(), lvl: S.lvl, coins: S.coins, farm: { lots: S.lots, plots: plots, xm: (S.xmas && S.xmas.on) || {}, objs: S.objs, animals: S.animals.map(function (a) { return { id: a.id, t: a.t, home: a.home, fed: a.fed }; }), wildGone: S.wildGone } });
-    var send = function (sig) { var msg = JSON.stringify({ v: 1, id: S.me.id, pub: S.me.pub || null, sig: sig || null, data: data }); nets.forEach(function (n) { if (n.ok) n.mq.pubR(FTOPIC + S.me.id, msg); }); onFarm(S.me.id, msg); };
+    var send = function (sig) { var msg = JSON.stringify({ v: 1, id: S.me.id, pub: S.me.pub || null, sig: sig || null, data: data }); nets.forEach(function (n) { if (n.ok) n.mq.pubR(FTOPIC + S.me.id, msg); }); fsPublish(S.me.id, msg); onFarm(S.me.id, msg); };
     if (!SUBTLE || !S.me.priv) return send(null);
     SUBTLE.importKey('jwk', S.me.priv, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign'])
       .then(function (k) { return SUBTLE.sign({ name: 'ECDSA', hash: 'SHA-256' }, k, enc.encode(data)); })
@@ -1426,7 +1438,7 @@
   function ago(t) { var m = Math.floor((Date.now() - t) / 60000); if (m < 2) return 'agora'; if (m < 60) return 'há ' + m + ' min'; var h = Math.floor(m / 60); if (h < 48) return 'há ' + h + ' h'; return 'há ' + Math.floor(h / 24) + ' dias'; }
   function drawFriends() {
     var el = $('friendsBody'); if (!el || !$('mFriends').classList.contains('open')) return;
-    var on = nets.some(function (n) { return n.ok; }), list = Object.keys(farms).map(function (k) { return farms[k]; }).sort(function (a, b) { return b.at - a.at; });
+    var on = nets.some(function (n) { return n.ok; }) || (CLOUD && Object.keys(farms).length > 0), list = Object.keys(farms).map(function (k) { return farms[k]; }).sort(function (a, b) { return b.at - a.at; });
     var h = '<p class="mut">' + (on ? '🟢 Conectado. Todo mundo que abre a Fazendinha aparece aqui.' : '⏳ Conectando à lista…') + '</p>';
     if (!list.length) h += '<p class="mut">' + (on ? 'Ainda não chegou nenhuma fazenda.' : '') + '</p>';
     h += '<table class="inv">' + list.map(function (f) {
@@ -1438,7 +1450,7 @@
     el.innerHTML = h;
     [].forEach.call(el.querySelectorAll('[data-visit]'), function (b) { b.onclick = function () { visit(b.getAttribute('data-visit')); }; });
     $('fzRename').onclick = function () { if (visiting) goHome(); askName(); };
-    $('fzHide').onclick = function () { if (visiting) goHome(); if (!ask('Tirar sua fazenda da lista? Ela continua salva aqui; para voltar, é só trocar o nome.')) return; nets.forEach(function (n) { if (n.ok) n.mq.clearR(FTOPIC + S.me.id); }); delete farms[S.me.id]; S.me.name = ''; saveNow(); drawFriends(); toast('Você saiu da lista'); };
+    $('fzHide').onclick = function () { if (visiting) goHome(); if (!ask('Tirar sua fazenda da lista? Ela continua salva aqui; para voltar, é só trocar o nome.')) return; nets.forEach(function (n) { if (n.ok) n.mq.clearR(FTOPIC + S.me.id); }); fsHide(S.me.id); delete farms[S.me.id]; S.me.name = ''; saveNow(); drawFriends(); toast('Você saiu da lista'); };
   }
   function visit(id) {
     var f = farms[id]; if (!f || !f.farm) return;
@@ -1450,7 +1462,7 @@
   }
   function goHome() { if (!MINE) return; S = MINE; MINE = null; visiting = null; live = {}; $('visitbar').classList.remove('on'); $('bar').style.display = ''; hud(); center(); }
   $('visitHome').onclick = goHome;
-  $('bFriends').onclick = function () { $('mFriends').classList.add('open'); drawFriends(); };
+  $('bFriends').onclick = function () { $('mFriends').classList.add('open'); fsList(); drawFriends(); };
   function askName() {
     var m = /[#&]nome=([^&]+)/.exec(location.hash), sug = (S.me && S.me.name) || (m ? decodeURIComponent(m[1]) : '');
     $('nameIn').value = sug.slice(0, 20); $('mName').classList.add('open'); setTimeout(function () { $('nameIn').focus(); }, 50);
@@ -1461,24 +1473,89 @@
   if (SPEED === 1 || window.__fzBrokers) netStart();
   setInterval(function () { if (!visiting) pubSoon(); }, 5 * 60000);
 
-  /* ================== teste de salvamento na nuvem (Firebase do FubasCord) ================== */
+  /* ================== nuvem: Firebase do FubasCord ==================
+     - Cada navegador entra como visitante anônimo (token guardado à parte, renovado sozinho).
+     - Save completo: criptografado com o código de recuperação (AES-GCM), em fazendinha_saves/<hash do código>.
+       Sem o código ninguém lê; com o código você abre a mesma fazenda em outro computador.
+     - Lista de amigos: a mesma mensagem assinada da lista ao vivo, em fazendinha/<id>, para quem abrir depois. */
   var FB = { apiKey: 'AIzaSyD5D9dBV50PY1OJsDtZmufIVbfOyI1Hf7o', projectId: 'fubascord', appId: 'fubascord-prod-v1' };
-  var stepsEl = $('cloudSteps'), endEl = $('cloudEnd');
-  function step(txt) { var li = document.createElement('li'); li.innerHTML = '⏳ ' + txt; stepsEl.appendChild(li); return function (ok, extra) { li.innerHTML = (ok ? '<span class="ok">✓</span> ' : '<span class="bad">✗</span> ') + txt + (extra ? ' <small>(' + extra + ')</small>' : ''); }; }
-  function withTimeout(p, ms) { return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej(new Error('sem resposta em ' + ms / 1000 + ' s')); }, ms); })]); }
-  function jfetch(url, opt) { return withTimeout(fetch(url, opt).then(function (r) { return r.text().then(function (t) { var j = null; try { j = JSON.parse(t); } catch (e) {} if (!r.ok) throw new Error(j && j.error && (j.error.message || j.error.status) || ('HTTP ' + r.status)); return j; }); }), 15000); }
-  $('cloudRun').onclick = function () {
-    var btn = this; btn.disabled = true; stepsEl.innerHTML = ''; endEl.innerHTML = '';
-    var base = 'https://firestore.googleapis.com/v1/projects/' + FB.projectId + '/databases/(default)/documents/artifacts/' + FB.appId + '/public/data/fazendinha_teste';
-    var id = 'teste-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7), token = null, t0 = 0, s1 = step('Entrar como visitante anônimo');
-    jfetch('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + FB.apiKey, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ returnSecureToken: true }) })
-      .then(function (j) { token = j.idToken; s1(true); var s2 = step('Gravar um documento de teste'); t0 = performance.now();
-        return jfetch(base + '?documentId=' + id, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ fields: { tipo: { stringValue: 'teste da fazendinha' }, quando: { timestampValue: new Date().toISOString() }, canteiros: { integerValue: '24' } } }) }).then(function () { s2(true, Math.round(performance.now() - t0) + ' ms'); }, function (e) { s2(false, e.message); throw e; }); })
-      .then(function () { var s3 = step('Ler de volta'); t0 = performance.now(); return jfetch(base + '/' + id, { headers: { Authorization: 'Bearer ' + token } }).then(function (j) { var ok = j && j.fields && j.fields.canteiros && j.fields.canteiros.integerValue === '24'; s3(ok, Math.round(performance.now() - t0) + ' ms'); if (!ok) throw new Error('conteúdo diferente'); }, function (e) { s3(false, e.message); throw e; }); })
-      .then(function () { var s4 = step('Apagar o documento de teste'); return jfetch(base + '/' + id, { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } }).then(function () { s4(true); }, function (e) { s4(false, e.message); throw e; }); })
-      .then(function () { endEl.innerHTML = '<p class="ok">Funcionou! A fazendinha pode salvar no Firebase do FubasCord.</p>'; },
-        function (e) { if (!token) s1(false, e.message); var m = String(e.message || e), why = /PERMISSION|permission/.test(m) ? 'As regras do banco não deixaram gravar nesta pasta.' : /referer|API key|API_KEY/i.test(m) ? 'A chave do Firebase está restrita a outros sites.' : /ADMIN_ONLY|OPERATION_NOT_ALLOWED/.test(m) ? 'A entrada anônima está desligada no projeto.' : /Failed to fetch|sem resposta/.test(m) ? 'A rede bloqueou a conexão com o Google.' : 'Erro: ' + m; endEl.innerHTML = '<p class="bad">Não deu certo.</p><p>' + why + '</p><p class="mut">Me mande um print desta janela.</p>'; })
-      .then(function () { btn.disabled = false; btn.textContent = 'Testar de novo'; });
+  var FSB = 'https://firestore.googleapis.com/v1/projects/' + FB.projectId + '/databases/(default)/documents/artifacts/' + FB.appId + '/public/data/';
+  var CLOUD = (SPEED === 1 && !window.__fzTest) || !!window.__fzCloud, AUTHK = 'fazendinha.auth', cloudInfo = { last: 0, err: '', busy: false }, csT = null, lastList = 0, lastPubFs = 0;
+  function withTimeout(p, ms) { return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej(new Error('sem resposta')); }, ms); })]); }
+  function jfetch(url, opt) { return withTimeout(fetch(url, opt).then(function (r) { return r.text().then(function (t) { var j = null; try { j = JSON.parse(t); } catch (e) {} if (!r.ok) { var er = new Error(j && j.error && (j.error.message || j.error.status) || ('HTTP ' + r.status)); er.status = r.status; throw er; } return j; }); }), 15000); }
+  function authGet() { try { return JSON.parse(localStorage.getItem(AUTHK) || 'null'); } catch (e) { return null; } }
+  function authSet(a) { try { localStorage.setItem(AUTHK, JSON.stringify(a)); } catch (e) {} }
+  var tokP = null;
+  function token() {
+    var a = authGet(); if (a && a.id && a.exp > Date.now() + 60000) return Promise.resolve(a.id);
+    if (tokP) return tokP;
+    var signUp = function () { return jfetch('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + FB.apiKey, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ returnSecureToken: true }) }).then(function (j) { authSet({ id: j.idToken, rt: j.refreshToken, exp: Date.now() + (+j.expiresIn || 3600) * 1000 }); return j.idToken; }); };
+    var refresh = function () { return jfetch('https://securetoken.googleapis.com/v1/token?key=' + FB.apiKey, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(a.rt) }).then(function (j) { authSet({ id: j.id_token, rt: j.refresh_token, exp: Date.now() + (+j.expires_in || 3600) * 1000 }); return j.id_token; }); };
+    tokP = (a && a.rt ? refresh().catch(signUp) : signUp()).then(function (t) { tokP = null; return t; }, function (e) { tokP = null; throw e; });
+    return tokP;
+  }
+  function fs(method, path, body, keep) { return token().then(function (t) { return jfetch(FSB + path, { method: method, keepalive: !!keep, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: body ? JSON.stringify(body) : undefined }); }); }
+  /* código de recuperação: 16 letras (80 bits), mostrado como XXXX-XXXX-XXXX-XXXX */
+  var CALPH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'.split('').concat(['L']).join('');
+  function newCode() { var a = new Uint8Array(16), s = ''; crypto.getRandomValues(a); for (var k = 0; k < 16; k++) s += CALPH[a[k] % 32]; return s; }
+  function prettyCode(c) { return c.replace(/(.{4})(?=.)/g, '$1-'); }
+  function cleanCode(c) { return String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+  function hexOf(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
+  function codeDoc(code) { return SUBTLE.digest('SHA-256', enc.encode('fazendinha:' + code)).then(function (h) { return hexOf(h).slice(0, 40); }); }
+  function codeKey(code) { return SUBTLE.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveKey']).then(function (k) { return SUBTLE.deriveKey({ name: 'PBKDF2', salt: enc.encode('fazendinha.v1'), iterations: 120000, hash: 'SHA-256' }, k, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); }); }
+  var keyCache = {};
+  function keyFor(code) { return keyCache[code] || (keyCache[code] = codeKey(code)); }
+  function ensureCode() { if (!S.me) S.me = { id: rid(10), name: '' }; if (!S.me.code) { S.me.code = newCode(); saveNow(); } return S.me.code; }
+  function cloudSaveSoon(ms) { if (!CLOUD || visiting || !SUBTLE) return; clearTimeout(csT); csT = setTimeout(function () { cloudSave(false); }, ms == null ? 45000 : ms); }
+  function cloudSave(keep) {
+    if (!CLOUD || visiting || !SUBTLE) return Promise.resolve();
+    var code = ensureCode(), at = S.mod || S.seen || Date.now(), plain = enc.encode(JSON.stringify(S)), iv = new Uint8Array(12); crypto.getRandomValues(iv);
+    cloudInfo.busy = true; drawCloud();
+    return Promise.all([codeDoc(code), keyFor(code)]).then(function (r) {
+      return SUBTLE.encrypt({ name: 'AES-GCM', iv: iv }, r[1], plain).then(function (ct) {
+        return fs('PATCH', 'fazendinha_saves/' + r[0], { fields: { v: { integerValue: '1' }, at: { integerValue: String(at) }, iv: { stringValue: b64(iv) }, data: { stringValue: b64(ct) } } }, keep && plain.length < 60000);
+      });
+    }).then(function () { cloudInfo.last = Date.now(); cloudInfo.err = ''; cloudInfo.busy = false; drawCloud(); },
+      function (e) { cloudInfo.err = String(e && e.message || e); cloudInfo.busy = false; drawCloud(); cloudSaveSoon(120000); });
+  }
+  function cloudLoad(code) {
+    return Promise.all([codeDoc(code), keyFor(code)]).then(function (r) {
+      return fs('GET', 'fazendinha_saves/' + r[0]).then(function (doc) {
+        var f = doc && doc.fields; if (!f || !f.data) throw new Error('nada salvo com esse código');
+        return SUBTLE.decrypt({ name: 'AES-GCM', iv: unb64(f.iv.stringValue) }, r[1], unb64(f.data.stringValue)).then(function (pt) { var j = JSON.parse(new TextDecoder().decode(pt)); j.__at = +f.at.integerValue; return j; });
+      });
+    });
+  }
+  function adopt(j) { delete j.__at; S = j; if (!S.wildGone) S.wildGone = {}; if (!S.bag) S.bag = {}; if (!S.xmas) S.xmas = { owned: {}, on: {} }; live = {}; yard = {}; gCache = null; saveNow(); hud(); pubSoon(1); }
+  /* ao abrir: se a nuvem tem uma versão mais nova (jogada em outro computador), usa ela */
+  function cloudSync() {
+    if (!CLOUD || !SUBTLE) return;
+    var code = ensureCode(), mine = BOOTMOD;
+    cloudLoad(code).then(function (j) { if (j.__at > mine + 5000 && !visiting) { adopt(j); toast('☁️ Fazenda atualizada com a versão da nuvem'); } else cloudSaveSoon(2000); cloudInfo.last = Date.now(); drawCloud(); },
+      function (e) { if (/nada salvo|404|NOT_FOUND/i.test(String(e && e.message) + (e && e.status))) cloudSaveSoon(1500); else { cloudInfo.err = String(e && e.message || e); drawCloud(); } });
+  }
+  /* lista de amigos guardada (além da ao vivo) */
+  function fsPublish(id, msg) { if (!CLOUD || Date.now() - lastPubFs < 60000) return; lastPubFs = Date.now(); fs('PATCH', 'fazendinha/' + id, { fields: { msg: { stringValue: msg } } }).catch(function () { lastPubFs = 0; }); }
+  function fsList() { if (!CLOUD || Date.now() - lastList < 30000) return; lastList = Date.now(); fs('GET', 'fazendinha?pageSize=300').then(function (r) { (r && r.documents || []).forEach(function (d) { var id = d.name.split('/').pop(), m = d.fields && d.fields.msg && d.fields.msg.stringValue; if (m) onFarm(id, m); }); }, function () { lastList = 0; }); }
+  function fsHide(id) { if (CLOUD) fs('DELETE', 'fazendinha/' + id).catch(function () {}); }
+  /* painel 💾 */
+  function drawCloud() {
+    var el = $('cloudStatus'); if (!el) return;
+    var code = S.me && S.me.code ? prettyCode(S.me.code) : '…';
+    $('recCode').textContent = code;
+    el.innerHTML = !CLOUD ? 'Nuvem desligada neste modo de teste.' : cloudInfo.busy ? '⏳ Salvando na nuvem…' : cloudInfo.err ? '<span class="bad">Não consegui falar com a nuvem agora</span> <small>(' + esc(cloudInfo.err) + ')</small>. Sua fazenda continua salva neste navegador e tento de novo sozinho.' : cloudInfo.last ? '<span class="ok">☁️ Salvo na nuvem</span> às ' + new Date(cloudInfo.last).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '.' : 'Ainda não salvou na nuvem nesta visita.';
+  }
+  $('cloudNow').onclick = function () { saveNow(); cloudSave(false); };
+  $('recCopy').onclick = function () { var c = prettyCode(ensureCode()), done = function () { toast('📋 Código copiado'); }; try { navigator.clipboard.writeText(c).then(done, function () { prompt('Copie o código:', c); }); } catch (e) { prompt('Copie o código:', c); } };
+  $('recGo').onclick = function () {
+    var c = cleanCode($('recIn').value); if (c.length !== 16) { toast('O código tem 16 letras e números'); return; }
+    if (S.me && c === S.me.code) { toast('Esse já é o código desta fazenda'); return; }
+    var btn = this; btn.disabled = true; btn.textContent = '⏳ Procurando…';
+    cloudLoad(c).then(function (j) { if (!ask('Achei a fazenda “' + ((j.me && j.me.name) || 'sem nome') + '” (nível ' + j.lvl + '). Trocar a fazenda deste navegador por ela?')) return; adopt(j); closeAll(); toast('📥 Fazenda carregada da nuvem'); },
+      function (e) { toast(/nada salvo|404|NOT_FOUND/i.test(String(e && e.message) + (e && e.status)) ? 'Não achei nenhuma fazenda com esse código' : /OperationError|decrypt/i.test(String(e && e.name) + String(e && e.message)) ? 'Código errado' : 'A nuvem não respondeu. Tente de novo.', 3000); })
+      .then(function () { btn.disabled = false; btn.textContent = '📥 Abrir esta fazenda'; });
   };
-  if (window.__fzTest) window.__fz = { S: function () { return S; }, tap: tap, stage: stage, needsWater: needsWater, growth: growth, withered: withered, CROPS: CROPS, rollEvents: rollEvents, feed: feedOrCollect, setTool: function (t, s) { tool = t; if (s) seedSel = s; buildBar(); }, place: function (t, x, y) { var it = BUILD[t] || DECO[t]; if (!canPlace(t, x, y) || !pay(it.cost)) return; S.bag[t] = (S.bag[t] || 0) + 1; startPlacing(t); tap(x, y); stopPlacing(); }, buyItem: buyItem, xmasBuy: function (k) { return xmasBuy(k); }, openBag: openBag, buyAnimal: function (t) { var A = ANIMALS[t], h = S.objs.filter(function (o) { return o.t === A.home; })[0]; if (!h || !pay(A.cost)) return false; S.animals.push({ id: S.nid++, t: t, home: h.id, fed: 0 }); return true; }, sellAll: function () { Object.keys(S.inv).forEach(function (k) { sell(k, S.inv[k], true); }); }, HOUR: HOUR, cam: cam, iso: iso, lotPrice: lotPrice, save: saveNow, farms: farms, visit: visit, goHome: goHome, publish: publish, isVisiting: function () { return !!visiting; } };
+  if (CLOUD) { setTimeout(cloudSync, 1500); setInterval(function () { if (!visiting) cloudSaveSoon(0); }, 10 * 60000); }
+  addEventListener('pagehide', function () { if (CLOUD && !visiting && cloudInfo.last && (S.mod || 0) > cloudInfo.last) cloudSave(true); });
+  if (window.__fzTest) window.__fz = { S: function () { return S; }, tap: tap, stage: stage, needsWater: needsWater, growth: growth, withered: withered, CROPS: CROPS, rollEvents: rollEvents, feed: feedOrCollect, setTool: function (t, s) { tool = t; if (s) seedSel = s; buildBar(); }, place: function (t, x, y) { var it = BUILD[t] || DECO[t]; if (!canPlace(t, x, y) || !pay(it.cost)) return; S.bag[t] = (S.bag[t] || 0) + 1; startPlacing(t); tap(x, y); stopPlacing(); }, buyItem: buyItem, xmasBuy: function (k) { return xmasBuy(k); }, openBag: openBag, buyAnimal: function (t) { var A = ANIMALS[t], h = S.objs.filter(function (o) { return o.t === A.home; })[0]; if (!h || !pay(A.cost)) return false; S.animals.push({ id: S.nid++, t: t, home: h.id, fed: 0 }); return true; }, sellAll: function () { Object.keys(S.inv).forEach(function (k) { sell(k, S.inv[k], true); }); }, HOUR: HOUR, cam: cam, iso: iso, lotPrice: lotPrice, save: saveNow, backupText: backupText, backupName: backupName, loadBackupText: loadBackupText, cloudSave: cloudSave, cloudLoad: cloudLoad, cloudSync: cloudSync, fsList: fsList, code: function () { return ensureCode(); }, farms: farms, visit: visit, goHome: goHome, publish: publish, isVisiting: function () { return !!visiting; } };
 })();
