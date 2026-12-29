@@ -57,8 +57,8 @@
     for (var i = 0; i < LN * LN; i++) s.lots.push(false);
     START_LOTS.forEach(function (i) { s.lots[i] = true; });
     s.objs.push({ id: s.nid++, t: 'casa', x: 4, y: 4, fixed: 1 }, { id: s.nid++, t: 'celeiro', x: 10, y: 4, fixed: 1 });
-    [[4, 11], [4, 7]].forEach(function (p) { s.objs.push({ id: s.nid++, t: 'arvore', x: p[0], y: p[1] }); });
-    s.objs.push({ id: s.nid++, t: 'flores', x: 7, y: 4 }, { id: s.nid++, t: 'flores', x: 8, y: 4 });
+    [[4, 11], [4, 7]].forEach(function (p) { s.objs.push({ id: s.nid++, t: 'arvore', x: p[0], y: p[1], ini: 1 }); });
+    s.objs.push({ id: s.nid++, t: 'flores', x: 7, y: 4, ini: 1 }, { id: s.nid++, t: 'flores', x: 8, y: 4, ini: 1 });
     for (var y = 9; y <= 10; y++) for (var x = 7; x <= 10; x++) s.plots[y * N + x] = { crop: null };
     return s;
   }
@@ -76,6 +76,19 @@
     var js = new TextDecoder().decode(scramble(b64Bytes(m[1]))), j = JSON.parse(js); return { j: j, ok: sealOf(js) === m[2] }; }
   /* contabilidade das moedas: de onde veio cada moeda (para a auditoria do admin) */
   function stats() { if (!S.stats) S.stats = { base: S.coins || 0, earned: 0, spent: 0, bonus: 0, admin: 0, since: Date.now() }; return S.stats; }
+
+  /* livro de registros: de onde veio cada coisa (itens, lotes, animais, enfeites, experiência, colheita) */
+  function cumXp(l) { var s = 0; for (var i = 1; i < l; i++) s += lvlNeed(i); return s; }
+  function ledger() {
+    var st = stats(); if (st.L) return st.L;
+    var acq = {}, ani = {}, inv = 0;
+    Object.keys(S.bag || {}).forEach(function (k) { acq[k] = (acq[k] || 0) + S.bag[k]; });
+    (S.objs || []).forEach(function (o) { if (!o.fixed && !o.ini && (BUILD[o.t] || DECO[o.t])) acq[o.t] = (acq[o.t] || 0) + 1; });
+    (S.animals || []).forEach(function (a) { ani[a.t] = (ani[a.t] || 0) + 1; });
+    Object.keys(S.inv || {}).forEach(function (k) { inv += S.inv[k]; });
+    st.L = { acq: acq, ani: ani, lots: Math.max(0, (S.lots || []).filter(Boolean).length - 4), xm: Object.assign({}, (S.xmas && S.xmas.owned) || {}), xpTot: cumXp(S.lvl || 1) + (S.xp || 0), xp0: cumXp(S.lvl || 1) + (S.xp || 0), harv: inv, sold: 0, src: { venda: 0, animal: 0, outro: Math.max(0, st.earned || 0) }, since: Date.now() };
+    return st.L;
+  }
   function expectedCoins(st) { return st.base + st.earned + st.bonus + st.admin + (st.help || 0) - st.spent; }
   function markTamper(j, why) { if (!j.flags) j.flags = {}; j.flags[why] = Date.now(); var st = j.stats; if (st && why === 'lacre') { var e = Math.max(0, expectedCoins(st)); if (j.coins > e) j.coins = e; } }
   function load() { var raw = ''; try { raw = localStorage.getItem(KEY) || ''; if (raw.slice(0, 4) === 'FZ2:') { var u = null; try { u = unpackSave(raw); } catch (e) { u = null; } if (!u) { try { localStorage.setItem(KEY + '.estragado', raw); } catch (e) {} TAMPER = 'quebrado'; return null; } if (u && u.j && u.j.v === 1) { if (!u.ok) { TAMPER = true; markTamper(u.j, 'lacre'); } return u.j; } return null; } var j = JSON.parse(raw || 'null'); if (j && j.v === 1) return j; } catch (e) {} return null; }
@@ -84,7 +97,7 @@
   function saveNow() { if (visiting) return; S.seen = Date.now(); try { localStorage.setItem(KEY, packSave(S)); } catch (e) { if (storeOk) { storeOk = false; toast('⚠️ Este navegador não deixou salvar. Use o 💾 Backup.'); } } }
   addEventListener('visibilitychange', function () { if (document.hidden) saveNow(); });
   addEventListener('pagehide', saveNow);
-  S = load() || fresh(); if (!S.born) S.born = Date.now(); stats(); var BOOTMOD = S.mod || S.seen || 0; if (!S.wildGone) S.wildGone = {}; if (!S.bag) S.bag = {}; if (!S.xmas) S.xmas = { owned: {}, on: {} };
+  S = load() || fresh(); if (!S.born) S.born = Date.now(); stats(); ledger(); var BOOTMOD = S.mod || S.seen || 0; if (!S.wildGone) S.wildGone = {}; if (!S.bag) S.bag = {}; if (!S.xmas) S.xmas = { owned: {}, on: {} };
 
   /* ================== mapa fixo (o mesmo para todos) ================== */
   function rnd(seed) { var a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) | 0; var t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -110,9 +123,9 @@
   function def(t) { return BUILD[t] || DECO[t] || (t === 'casa' || t === 'celeiro' ? { w: 2, h: 2 } : { w: 1, h: 1 }); }
   function objAt(x, y) { for (var k = 0; k < S.objs.length; k++) { var o = S.objs[k], d = def(o.t); if (x >= o.x && y >= o.y && x < o.x + d.w && y < o.y + d.h) return o; } return null; }
   function wildAt(x, y) { for (var k = 0; k < WILD.length; k++) if (WILD[k].x === x && WILD[k].y === y && !S.wildGone[x + ',' + y]) return WILD[k]; return null; }
-  function addXp(n) { S.xp += n; while (S.xp >= lvlNeed(S.lvl)) { S.xp -= lvlNeed(S.lvl); S.lvl++; fx.push({ k: 'lvl', t0: performance.now() }); toast('⭐ Nível ' + S.lvl + '! Novidades liberadas na loja', 2600); [523, 659, 784, 1047].forEach(function (f, k) { tone(f, 0.3, 0.06, 'triangle', k * 0.1); }); } hud(); }
+  function addXp(n) { S.xp += n; ledger().xpTot += n; while (S.xp >= lvlNeed(S.lvl)) { S.xp -= lvlNeed(S.lvl); S.lvl++; fx.push({ k: 'lvl', t0: performance.now() }); toast('⭐ Nível ' + S.lvl + '! Novidades liberadas na loja', 2600); [523, 659, 784, 1047].forEach(function (f, k) { tone(f, 0.3, 0.06, 'triangle', k * 0.1); }); } hud(); }
   function pay(n) { if (S.coins < n) { toast('Faltam ' + (n - S.coins) + ' 🪙'); tone(196, 0.2, 0.04); return false; } S.coins -= n; stats().spent += n; hud(); return true; }
-  function earn(n) { S.coins += n; stats().earned += n; hud(); }
+  function earn(n, src) { S.coins += n; stats().earned += n; var L = ledger(); L.src[src || 'outro'] = (L.src[src || 'outro'] || 0) + n; hud(); }
   function invCount() { var n = 0; for (var k in S.inv) n += S.inv[k]; return n; }
   function hud() {
     var Me = MINE || S; /* na visita, o topo mostra as SUAS moedas e nível */
@@ -1121,6 +1134,7 @@
   function fxAt(x, y, s, c) { fx.push({ k: 'txt', x: x + 0.5, y: y + 0.5, t0: performance.now(), s: s, c: c, d: 1200 }); }
   function ask(msg) { return window.__fzTest ? true : confirm(msg); }
   function tap(x, y) {
+    if ((MINE || S).ban) { showBan((MINE || S).ban); return; }
     if (visiting) { if (x >= 0 && y >= 0 && x < N && y < N) helpTap(x, y); return; }
     var now = Date.now(); if (x < 0 || y < 0 || x >= N || y >= N) return;
     if (placing) {
@@ -1129,13 +1143,13 @@
       S.objs.push({ id: S.nid++, t: t0, x: x, y: y, b: 1 }); fx.push({ k: 'dust', x: x + def(t0).w / 2, y: y + def(t0).h / 2, t0: performance.now() }); tone(392, 0.15, 0.05, 'triangle'); tone(523, 0.2, 0.05, 'triangle', 0.08);
       toast('✔ ' + (BUILD[t0] || DECO[t0]).n + (BUILD[t0] && BUILD[t0].cap ? ' pronto! Compre animais na loja' : ' colocado')); if (!DECO[t0] || !(S.bag[t0] > 0)) stopPlacing(); else placingText(); save(); return;
     }
-    if (!owned(x, y)) { var li = lotIdx(x, y); if (!lotBuyable(li)) { toast('🔒 Compre primeiro um lote vizinho ao seu terreno'); return; } var pr = lotPrice(); if (!ask('Comprar este lote de terra (4 × 4) por ' + pr + ' moedas?')) return; if (!pay(pr)) return; S.lots[li] = true; S.nextLot++; chime(); addXp(20); toast('🗺️ Terreno novo! Agora ele é seu'); save(); return; }
+    if (!owned(x, y)) { var li = lotIdx(x, y); if (!lotBuyable(li)) { toast('🔒 Compre primeiro um lote vizinho ao seu terreno'); return; } var pr = lotPrice(); if (!ask('Comprar este lote de terra (4 × 4) por ' + pr + ' moedas?')) return; if (!pay(pr)) return; S.lots[li] = true; S.nextLot++; ledger().lots++; chime(); addXp(20); toast('🗺️ Terreno novo! Agora ele é seu'); save(); return; }
     var k = y * N + x, p = S.plots[k], o = objAt(x, y), w = wildAt(x, y);
     if (tool === 'remover') {
       if (w) { if (!pay(10)) return; S.wildGone[x + ',' + y] = 1; fx.push({ k: 'dust', x: x + 0.5, y: y + 0.5, t0: performance.now() }); tone(220, 0.15, 0.05, 'square'); toast((w.t === 'pinheiro' ? '🪓 Árvore cortada' : '⛏️ Pedra retirada') + ' (10 🪙)'); save(); return; }
       if (p && !p.crop) { delete S.plots[k]; tone(260, 0.1, 0.04); save(); return; }
       if (p && p.crop) { if (!ask('Arrancar esta planta? A semente não volta.')) return; p.crop = null; p.weed = p.bug = 0; save(); return; }
-      if (o) { if (o.fixed) { toast('A casa, a casinha do cachorro e o celeiro ficam'); return; } if (S.animals.some(function (a) { return a.home === o.id; })) { toast('Tire os animais antes (venda no celeiro)'); return; } if (o.t === 'arvore' && !o.b) { if (!ask('Remover esta árvore? Você não ganha nada com isso.')) return; S.objs.splice(S.objs.indexOf(o), 1); fx.push({ k: 'dust', x: x + 0.5, y: y + 0.5, t0: performance.now() }); toast('🪓 Árvore removida'); tone(220, 0.15, 0.05, 'square'); save(); return; } S.objs.splice(S.objs.indexOf(o), 1); S.bag[o.t] = (S.bag[o.t] || 0) + 1; fxAt(x, y, '🎒 guardado'); toast('🎒 ' + (BUILD[o.t] || DECO[o.t]).n + ' foi para o inventário'); tone(300, 0.12, 0.04); save(); }
+      if (o) { if (o.fixed) { toast('A casa, a casinha do cachorro e o celeiro ficam'); return; } if (S.animals.some(function (a) { return a.home === o.id; })) { toast('Tire os animais antes (venda no celeiro)'); return; } if (o.t === 'arvore' && !o.b) { if (!ask('Remover esta árvore? Você não ganha nada com isso.')) return; S.objs.splice(S.objs.indexOf(o), 1); fx.push({ k: 'dust', x: x + 0.5, y: y + 0.5, t0: performance.now() }); toast('🪓 Árvore removida'); tone(220, 0.15, 0.05, 'square'); save(); return; } if (!o.b) { var LG = ledger().acq; LG[o.t] = (LG[o.t] || 0) + 1; } S.objs.splice(S.objs.indexOf(o), 1); S.bag[o.t] = (S.bag[o.t] || 0) + 1; fxAt(x, y, '🎒 guardado'); toast('🎒 ' + (BUILD[o.t] || DECO[o.t]).n + ' foi para o inventário'); tone(300, 0.12, 0.04); save(); }
       return;
     }
     if (o && o.t === 'celeiro') { openBarn(); return; }
@@ -1165,7 +1179,7 @@
   }
   function harvest(p, x, y) {
     var c = CROPS[p.crop], q = c.q; if (p.weed) q = Math.round(q * 0.75); if (p.bug) q = Math.round(q * 0.75);
-    S.inv[p.crop] = (S.inv[p.crop] || 0) + q; addXp(c.xp);
+    S.inv[p.crop] = (S.inv[p.crop] || 0) + q; ledger().harv += q; addXp(c.xp);
     fxAt(x, y, '+' + q + ' ' + c.n.toLowerCase(), '#2f6a1a'); for (var i2 = 0; i2 < 8; i2++) fx.push({ k: 'spark', x: x + 0.5, y: y + 0.5, t0: performance.now(), a: i2 / 8 * 6.28, c: c.c });
     p.crop = null; p.weed = p.bug = 0; chime(); save(); hud();
   }
@@ -1180,14 +1194,14 @@
   function feedOrCollect(a, now) {
     var A = ANIMALS[a.t], st = animalState(a, now), L = liveAnimal(a);
     if (st === 'fome') { if (!pay(A.feed)) return; a.fed = now; fx.push({ k: 'txt', x: L.x, y: L.y, t0: performance.now(), s: '🌾 −' + A.feed + ' 🪙', c: '#7a4a00', d: 1000 }); tone(520, 0.08, 0.04); tone(620, 0.08, 0.04, 'sine', 0.06); save(); return; }
-    if (st === 'pronto') { var pr = A.prod; S.inv[pr] = (S.inv[pr] || 0) + 1; a.fed = 0; addXp(A.xp); fx.push({ k: 'txt', x: L.x, y: L.y, t0: performance.now(), s: '+1 ' + PRODUCTS[pr].e, c: '#2f6a1a', d: 1200 }); chime(); save(); hud(); return; }
+    if (st === 'pronto') { var pr = A.prod; S.inv[pr] = (S.inv[pr] || 0) + 1; ledger().harv += 1; a.fed = 0; addXp(A.xp); fx.push({ k: 'txt', x: L.x, y: L.y, t0: performance.now(), s: '+1 ' + PRODUCTS[pr].e, c: '#2f6a1a', d: 1200 }); chime(); save(); hud(); return; }
     a.l = now; for (var hi = 0; hi < 5; hi++) fx.push({ k: 'heart', x: L.x + (Math.random() - 0.5) * 0.4, y: L.y, t0: performance.now() + hi * 140, d: 1400, s: 0.6 + Math.random() * 0.5 }); tone(660, 0.1, 0.04); tone(880, 0.1, 0.04, 'sine', 0.08); save();
     toast('💗 ' + A.n + ': ' + PRODUCTS[A.prod].n.toLowerCase() + ' em ' + fmt(prodTime(a) - (now - a.fed)) + ' · ' + moodOf(a, now).face + ' humor ' + moodOf(a, now).m + '%');
   }
   function placingText() { if (placing) $('placetxt').textContent = 'Escolha onde colocar: ' + (BUILD[placing.t] || DECO[placing.t]).n + ' (🎒 ' + (S.bag[placing.t] || 0) + ' no inventário)'; }
   function startPlacing(t) { if (!(S.bag[t] > 0)) return; placing = { t: t }; $('placebar').classList.add('on'); placingText(); cv.classList.add('place'); closeAll(); }
   /* comprar = paga, vai para o inventário (para sempre) e já pode colocar no mapa */
-  function buyItem(t) { var it = BUILD[t] || DECO[t]; if (it.season && !seasonActive(it.season)) { toast('Fora da temporada'); return; } if (!pay(it.cost)) return; S.bag[t] = (S.bag[t] || 0) + 1; addXp(Math.max(1, Math.round(it.cost / 20))); coinSound(); save(); startPlacing(t); }
+  function buyItem(t) { var it = BUILD[t] || DECO[t]; if (it.season && !seasonActive(it.season)) { toast('Fora da temporada'); return; } if (!pay(it.cost)) return; S.bag[t] = (S.bag[t] || 0) + 1; var LQ = ledger().acq; LQ[t] = (LQ[t] || 0) + 1; addXp(Math.max(1, Math.round(it.cost / 20))); coinSound(); save(); startPlacing(t); }
   function stopPlacing() { placing = null; $('placebar').classList.remove('on'); cv.classList.remove('place'); }
   $('placeCancel').onclick = stopPlacing;
   addEventListener('keydown', function (e) { if (e.key === 'Escape') { stopPlacing(); closeAll(); } });
@@ -1221,14 +1235,14 @@
       var desc = homes.length ? (free.length ? 'Dá ' + PRODUCTS[A.prod].n.toLowerCase() + ' a cada ' + fmt(A.t) + ' · ração ' + A.feed + ' 🪙' : BUILD[A.home].n + ' cheio') : 'Precisa de um ' + BUILD[A.home].n.toLowerCase();
       card(mini(function () { ctx.scale(1.35, 1.35); drawAnimalAt(id, 28, 48, 0, false, 1, 1); }), A.n, A.cost + ' 🪙', desc, S.lvl < A.lv ? A.lv : 0, 'Comprar', function () {
         if (!homes.length) { toast('Construa um ' + BUILD[A.home].n.toLowerCase() + ' primeiro (aba Construções)'); return; } if (!free.length) { toast(BUILD[A.home].n + ' está cheio'); return; } if (!pay(A.cost)) return;
-        S.animals.push({ id: S.nid++, t: id, home: free[0].id, fed: 0 }); chime(); addXp(Math.round(A.cost / 25)); toast('🎉 ' + A.n + ' chegou! Dê ração para começar a produzir'); save(); drawShop(); }); });
+        S.animals.push({ id: S.nid++, t: id, home: free[0].id, fed: 0 }); var LA = ledger().ani; LA[id] = (LA[id] || 0) + 1; chime(); addXp(Math.round(A.cost / 25)); toast('🎉 ' + A.n + ' chegou! Dê ração para começar a produzir'); save(); drawShop(); }); });
     if (shopTab === 'construcoes') Object.keys(BUILD).forEach(function (id) { var B = BUILD[id]; card(mini(function () { var d = def(id), c0 = iso(d.w / 2, d.h / 2); ctx.translate(38, 50); ctx.scale(0.4, 0.4); ctx.translate(-c0[0], -c0[1] + 30); drawThing(id, 0, 0, 0); }), B.n, B.cost + ' 🪙', B.d + (S.bag[id] ? ' · 🎒 ' + S.bag[id] + ' guardado(s)' : ''), S.lvl < B.lv ? B.lv : 0, 'Comprar e construir', function () { buyItem(id); }); });
     if (shopTab === 'decoracao') Object.keys(DECO).forEach(function (id) { var Dd = DECO[id]; if (Dd.season) return; card(mini(function () { var c0 = iso(0.5, 0.5); ctx.translate(38, 58); ctx.scale(id === 'arvore' ? 0.6 : 0.85, id === 'arvore' ? 0.6 : 0.85); ctx.translate(-c0[0], -c0[1]); drawThing(id, 0, 0, 0); }), Dd.n, Dd.cost + ' 🪙', 'Enfeite' + (S.bag[id] ? ' · 🎒 ' + S.bag[id] + ' guardado(s)' : ''), S.lvl < Dd.lv ? Dd.lv : 0, 'Comprar', function () { buyItem(id); }); });
     if (shopTab === 'natal') drawXmasShop(card, gEl);
     if (shopTab === 'terreno') { var n = S.lots.filter(Boolean).length; card(mini(function () { ctx.font = '44px system-ui,"Segoe UI Emoji"'; ctx.textAlign = 'center'; ctx.fillText('🗺️', 38, 52); }), 'Lote de terra 4 × 4', lotPrice() + ' 🪙', 'Você tem ' + n + ' de ' + LN * LN + ' lotes. Os lotes com placa “À venda” ficam ao lado do seu terreno.', 0, 'Ver no mapa', function () { closeAll(); toast('Clique num lote com placa “À venda”'); }); }
   }
   /* ================== loja de Natal e inventário ================== */
-  function xmasBuy(k) { var X = XMAS[k], st = xmasState(); if (st.owned[k]) return false; if (!seasonActive('natal')) { toast('Fora da temporada'); return false; } if (!pay(X.cost)) return false; st.owned[k] = 1; st.on[k] = 1; addXp(Math.round(X.cost / 20)); coinSound(); chime(); toast('🎄 ' + X.n + ' é seu para sempre'); save(); pubSoon(1); return true; }
+  function xmasBuy(k) { var X = XMAS[k], st = xmasState(); if (st.owned[k]) return false; if (!seasonActive('natal')) { toast('Fora da temporada'); return false; } if (!pay(X.cost)) return false; st.owned[k] = 1; st.on[k] = 1; ledger().xm[k] = 1; addXp(Math.round(X.cost / 20)); coinSound(); chime(); toast('🎄 ' + X.n + ' é seu para sempre'); save(); pubSoon(1); return true; }
   function xmasToggle(k) { var st = xmasState(); if (!st.owned[k]) return; if (st.on[k]) delete st.on[k]; else st.on[k] = 1; save(); pubSoon(1); }
   function xmasPic(k) {
     return mini(function () {
@@ -1252,7 +1266,7 @@
       if (grp[0] === 'bichos') { var A = ANIMALS.rena, homes = S.objs.filter(function (o) { return o.t === 'curral'; }), free = homes.filter(function (h) { return S.animals.filter(function (a) { return a.home === h.id; }).length < BUILD.curral.cap; });
         card(mini(function () { ctx.scale(1.05, 1.05); drawAnimalAt('rena', 32, 64, 0, false, 1, 1); }), 'Rena', A.cost + ' 🪙', homes.length ? 'Mora no curral · dá sininho dourado (' + PRODUCTS.sino.sell + ' 🪙) a cada ' + fmt(A.t) : 'Precisa de um curral', S.lvl < A.lv ? A.lv : 0, 'Comprar', function () {
           if (!homes.length) { toast('Construa um curral primeiro (aba Construções)'); return; } if (!free.length) { toast('O curral está cheio'); return; } if (!pay(A.cost)) return;
-          S.animals.push({ id: S.nid++, t: 'rena', home: free[0].id, fed: 0 }); chime(); addXp(Math.round(A.cost / 25)); toast('🦌 A rena chegou! Dê ração para ela'); save(); drawShop(); }); }
+          S.animals.push({ id: S.nid++, t: 'rena', home: free[0].id, fed: 0 }); var LR = ledger().ani; LR.rena = (LR.rena || 0) + 1; chime(); addXp(Math.round(A.cost / 25)); toast('🦌 A rena chegou! Dê ração para ela'); save(); drawShop(); }); }
       Object.keys(XMAS).forEach(function (k) { var X = XMAS[k]; if (X.g !== grp[0]) return; var own = st.owned[k];
         card(xmasPic(k), X.n, own ? 'Já é seu' : X.cost + ' 🪙', X.d, 0, own ? (st.on[k] ? 'Tirar' : 'Usar') : 'Comprar', function () { if (own) xmasToggle(k); else xmasBuy(k); drawShop(); }); });
     });
@@ -1282,15 +1296,15 @@
     [].forEach.call(el.querySelectorAll('[data-sell]'), function (b) { b.onclick = function () { sell(b.dataset.sell, S.inv[b.dataset.sell]); }; });
     [].forEach.call(el.querySelectorAll('[data-sell1]'), function (b) { b.onclick = function () { sell(b.dataset.sell1, 1); }; });
     if ($('sellAll')) $('sellAll').onclick = function () { keys.forEach(function (k) { sell(k, S.inv[k], true); }); coinSound(); drawBarnPanel(); };
-    [].forEach.call(el.querySelectorAll('[data-asell]'), function (b) { b.onclick = function () { var id = +b.dataset.asell, a = S.animals.filter(function (q) { return q.id === id; })[0]; if (!a || !ask('Vender ' + ANIMALS[a.t].n.toLowerCase() + ' por ' + Math.floor(ANIMALS[a.t].cost / 2) + ' moedas?')) return; S.animals.splice(S.animals.indexOf(a), 1); delete live[id]; earn(Math.floor(ANIMALS[a.t].cost / 2)); coinSound(); save(); drawBarnPanel(); }; });
+    [].forEach.call(el.querySelectorAll('[data-asell]'), function (b) { b.onclick = function () { var id = +b.dataset.asell, a = S.animals.filter(function (q) { return q.id === id; })[0]; if (!a || !ask('Vender ' + ANIMALS[a.t].n.toLowerCase() + ' por ' + Math.floor(ANIMALS[a.t].cost / 2) + ' moedas?')) return; S.animals.splice(S.animals.indexOf(a), 1); delete live[id]; earn(Math.floor(ANIMALS[a.t].cost / 2), 'animal'); coinSound(); save(); drawBarnPanel(); }; });
   }
   function animalsTable() { if (!S.animals.length) return ''; var now = Date.now(); return '<h3>Seus animais</h3><table class="inv">' + S.animals.map(function (a) { var A = ANIMALS[a.t], st = animalState(a, now); return '<tr><td><b>' + A.n + '</b></td><td>' + (st === 'fome' ? '🌾 com fome' : st === 'pronto' ? PRODUCTS[A.prod].e + ' pronto' : 'produzindo, ' + fmt(A.t - (now - a.fed))) + '</td><td><button data-asell="' + a.id + '">Vender (' + Math.floor(A.cost / 2) + ' 🪙)</button></td></tr>'; }).join('') + '</table>'; }
   function coinSound() { for (var i2 = 0; i2 < 5; i2++) tone(1400 + Math.random() * 700, 0.07, 0.03, 'triangle', i2 * 0.05); }
-  function sell(k, n, quiet) { n = Math.min(n, S.inv[k] || 0); if (!n) return; S.inv[k] -= n; if (!S.inv[k]) delete S.inv[k]; earn(n * priceOf(k)); if (!quiet) { coinSound(); drawBarnPanel(); } save(); }
+  function sell(k, n, quiet) { n = Math.min(n, S.inv[k] || 0); if (!n) return; S.inv[k] -= n; if (!S.inv[k]) delete S.inv[k]; ledger().sold += n; earn(n * priceOf(k), 'venda'); if (!quiet) { coinSound(); drawBarnPanel(); } save(); }
 
   /* ================== painéis ================== */
-  function closeAll() { [].forEach.call(document.querySelectorAll('.modal'), function (m) { m.classList.remove('open'); }); }
-  [].forEach.call(document.querySelectorAll('.modal'), function (m) { m.addEventListener('click', function (e) { if (e.target === m || e.target.hasAttribute('data-close')) m.classList.remove('open'); }); });
+  function closeAll() { [].forEach.call(document.querySelectorAll('.modal'), function (m) { if (m.id !== 'banScr') m.classList.remove('open'); }); }
+  [].forEach.call(document.querySelectorAll('.modal'), function (m) { m.addEventListener('click', function (e) { if (m.id === 'banScr') return; if (e.target === m || e.target.hasAttribute('data-close')) m.classList.remove('open'); }); });
   $('bShop').onclick = function () { if (visiting) return toast('Volte para a sua fazenda para comprar'); openShop(); }; $('bBarn').onclick = function () { if (visiting) return toast('Volte para a sua fazenda para vender'); openBarn(); }; $('bHelp').onclick = function () { $('mHelp').classList.add('open'); };
   $('bSave').onclick = function () { if (visiting) goHome(); saveNow(); ensureCode(); drawCloud(); $('mSave').classList.add('open'); };
   /* backup em arquivo: backup_fazenda_NOME_DD-MM-AAAA.txt */
@@ -1437,6 +1451,7 @@
     });
   }
   function onFarm(id, raw) {
+    if (BANNED[id]) return;
     if (!raw) { delete farms[id]; drawFriends(); return; }
     var m; try { m = JSON.parse(raw); } catch (e) { return; }
     if (!m || m.id !== id || typeof m.data !== 'string') return;
@@ -1459,9 +1474,9 @@
   }
   function pubSoon(now) { if (SPEED > 1 || visiting) return; clearTimeout(pubT); pubT = setTimeout(publish, now ? 300 : 8000); }
   function publish() {
-    if (visiting || !S.me || !S.me.name) return;
+    if (visiting || !S.me || !S.me.name || S.ban) return;
     var plots = {}; for (var k in S.plots) { var p = S.plots[k]; plots[k] = p.crop ? { crop: p.crop, g: p.g, w: p.w, ripe: p.ripe || 0, weed: p.weed || 0, bug: p.bug || 0 } : { crop: null }; }
-    var data = JSON.stringify({ name: S.me.name, at: Date.now(), lvl: S.lvl, coins: S.coins, cps: S.cps || [], st: stats(), fl: S.flags || {}, born: S.born, bag: S.bag || {}, xo: (S.xmas && S.xmas.owned) || {}, farm: { pets: S.pets || {}, opt: { fh: friendsCanHarvest(S) }, lots: S.lots, plots: plots, xm: (S.xmas && S.xmas.on) || {}, objs: S.objs, animals: S.animals.map(function (a) { return { id: a.id, t: a.t, home: a.home, fed: a.fed }; }), wildGone: S.wildGone } });
+    var data = JSON.stringify({ name: S.me.name, at: Date.now(), lvl: S.lvl, xp: S.xp || 0, coins: S.coins, inv: S.inv || {}, cps: S.cps || [], st: stats(), fl: S.flags || {}, born: S.born, bag: S.bag || {}, xo: (S.xmas && S.xmas.owned) || {}, farm: { pets: S.pets || {}, opt: { fh: friendsCanHarvest(S) }, lots: S.lots, plots: plots, xm: (S.xmas && S.xmas.on) || {}, objs: S.objs, animals: S.animals.map(function (a) { return { id: a.id, t: a.t, home: a.home, fed: a.fed }; }), wildGone: S.wildGone } });
     var send = function (sig) { var msg = JSON.stringify({ v: 1, id: S.me.id, pub: S.me.pub || null, sig: sig || null, data: data }); nets.forEach(function (n) { if (n.ok) n.mq.pubR(FTOPIC + S.me.id, msg); }); fsPublish(S.me.id, msg); onFarm(S.me.id, msg); };
     if (!SUBTLE || !S.me.priv) return send(null);
     SUBTLE.importKey('jwk', S.me.priv, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign'])
@@ -1560,7 +1575,7 @@
       });
     });
   }
-  function adopt(j) { delete j.__at; S = j; if (!S.wildGone) S.wildGone = {}; if (!S.bag) S.bag = {}; if (!S.xmas) S.xmas = { owned: {}, on: {} }; live = {}; yard = {}; gCache = null; saveNow(); hud(); pubSoon(1); }
+  function adopt(j) { delete j.__at; S = j; ledger(); if (!S.wildGone) S.wildGone = {}; if (!S.bag) S.bag = {}; if (!S.xmas) S.xmas = { owned: {}, on: {} }; live = {}; yard = {}; gCache = null; saveNow(); hud(); pubSoon(1); }
   /* ao abrir: se a nuvem tem uma versão mais nova (jogada em outro computador), usa ela */
   function cloudSync() {
     if (!CLOUD || !SUBTLE) return;
@@ -1622,7 +1637,7 @@
       .then(function () { btn.disabled = false; btn.textContent = '📥 Abrir esta fazenda'; });
   };
   /* ================== versão, bichos do pátio, maçãs e colheita por amigos ================== */
-  var VERSION = '2026.12.29.11';
+  var VERSION = '2026.12.29.12';
   (function () { var v = $('ver'); if (v) v.textContent = 'v' + VERSION; })();
   /* --- nomes e carinho no cachorro e no burrinho --- */
   var PETDEF = { cachorro: { n: 'Cachorro', def: 'Totó' }, burro: { n: 'Burrinho', def: 'Pipoca' } };
@@ -1647,7 +1662,7 @@
   /* --- maçãs: árvores frutíferas dão poucas maçãs baratas, e demoram mais que qualquer plantação --- */
   var APPLE_T = 36 * HOUR, APPLE_Q = 3;
   function appleReady(o, now) { if (o.fr == null) o.fr = now; return now >= o.fr; }
-  function pickApples(o, now, who) { var inv = who.inv || (who.inv = {}); inv.maca = (inv.maca || 0) + APPLE_Q; o.fr = now + APPLE_T; }
+  function pickApples(o, now, who) { var inv = who.inv || (who.inv = {}); inv.maca = (inv.maca || 0) + APPLE_Q; if (who === S) ledger().harv += APPLE_Q; o.fr = now + APPLE_T; }
   /* --- colheita por amigos (o dono escolhe se deixa) --- */
   function friendsCanHarvest(s) { return !(s.opts && s.opts.fh === false); }
 
@@ -1774,7 +1789,7 @@
         (h.acts || []).forEach(function (a) {
           if (a.t === 'apple') { if (!friendsCanHarvest(S)) return; var ob = S.objs.filter(function (q) { return q.id === a.o && q.t === 'arvore'; })[0]; if (ob && appleReady(ob, now)) { pickApples(ob, now, S); n++; who[h.name] = 1; got.push(APPLE_Q + ' maçãs'); } return; }
           var p = S.plots[a.k]; if (!p || !p.crop || withered(p, now)) return;
-          if (a.t === 'harvest') { if (!friendsCanHarvest(S) || stage(p, now) !== 3) return; var c = CROPS[p.crop], q = c.q; if (p.weed) q = Math.round(q * 0.75); if (p.bug) q = Math.round(q * 0.75); S.inv[p.crop] = (S.inv[p.crop] || 0) + q; addXp(c.xp); got.push(q + ' ' + c.n.toLowerCase()); p.crop = null; p.weed = p.bug = 0; n++; who[h.name] = 1; return; }
+          if (a.t === 'harvest') { if (!friendsCanHarvest(S) || stage(p, now) !== 3) return; var c = CROPS[p.crop], q = c.q; if (p.weed) q = Math.round(q * 0.75); if (p.bug) q = Math.round(q * 0.75); S.inv[p.crop] = (S.inv[p.crop] || 0) + q; ledger().harv += q; addXp(c.xp); got.push(q + ' ' + c.n.toLowerCase()); p.crop = null; p.weed = p.bug = 0; n++; who[h.name] = 1; return; }
           if (a.t === 'water' && needsWater(p, now)) { settle(p, now); p.w = now; n++; who[h.name] = 1; }
           else if (a.t === 'weed' && p.weed) { p.weed = 0; n++; who[h.name] = 1; } else if (a.t === 'bug' && p.bug) { p.bug = 0; n++; who[h.name] = 1; } }); });
       if (S.helpsDone.length > 200) S.helpsDone.splice(0, S.helpsDone.length - 200);
@@ -1811,12 +1826,12 @@
     var n = Math.round(+op.n || 0), it;
     if (op.t === 'coins') { var c0 = S.coins; S.coins = Math.max(0, S.coins + n); stats().admin += S.coins - c0; return (n >= 0 ? '+' : '') + n + ' 🪙'; }
     if (op.t === 'setcoins') { S.coins = Math.max(0, n); stats().admin += S.coins - expectedCoins(stats()); return 'moedas: ' + S.coins + ' 🪙'; }
-    if (op.t === 'item' && (it = BUILD[op.k] || DECO[op.k])) { S.bag[op.k] = Math.max(0, (S.bag[op.k] || 0) + n); if (!S.bag[op.k]) delete S.bag[op.k]; return (n >= 0 ? '+' : '') + n + ' ' + it.n; }
-    if (op.t === 'inv' && (CROPS[op.k] || PRODUCTS[op.k])) { S.inv[op.k] = Math.max(0, (S.inv[op.k] || 0) + n); if (!S.inv[op.k]) delete S.inv[op.k]; return (n >= 0 ? '+' : '') + n + ' ' + (CROPS[op.k] ? CROPS[op.k].n : PRODUCTS[op.k].n); }
-    if (op.t === 'xmas' && XMAS[op.k]) { var st = xmasState(); if (op.on) { st.owned[op.k] = 1; st.on[op.k] = 1; } else { delete st.owned[op.k]; delete st.on[op.k]; } return (op.on ? '+ ' : '− ') + XMAS[op.k].n; }
+    if (op.t === 'item' && (it = BUILD[op.k] || DECO[op.k])) { if (n > 0) { var LI = ledger().acq; LI[op.k] = (LI[op.k] || 0) + n; } S.bag[op.k] = Math.max(0, (S.bag[op.k] || 0) + n); if (!S.bag[op.k]) delete S.bag[op.k]; return (n >= 0 ? '+' : '') + n + ' ' + it.n; }
+    if (op.t === 'inv' && (CROPS[op.k] || PRODUCTS[op.k])) { if (n > 0) ledger().harv += n; S.inv[op.k] = Math.max(0, (S.inv[op.k] || 0) + n); if (!S.inv[op.k]) delete S.inv[op.k]; return (n >= 0 ? '+' : '') + n + ' ' + (CROPS[op.k] ? CROPS[op.k].n : PRODUCTS[op.k].n); }
+    if (op.t === 'xmas' && XMAS[op.k]) { var st = xmasState(); if (op.on) { ledger().xm[op.k] = 1; st.owned[op.k] = 1; st.on[op.k] = 1; } else { delete st.owned[op.k]; delete st.on[op.k]; } return (op.on ? '+ ' : '− ') + XMAS[op.k].n; }
     if (op.t === 'clearflags') { delete S.flags; return 'alertas da auditoria limpos'; }
     if (op.t === 'name' && op.v) { S.me.name = String(op.v).replace(/[<>]/g, '').slice(0, 20); return 'nome: ' + S.me.name; }
-    if (op.t === 'lvl' && n >= 1 && n <= 99) { S.lvl = n; S.xp = 0; return 'nível ' + n; }
+    if (op.t === 'lvl' && n >= 1 && n <= 99) { S.lvl = n; S.xp = 0; ledger().xpTot = cumXp(n); return 'nível ' + n; }
     return '';
   }
 
@@ -1857,8 +1872,30 @@
     }, function () {});
   }
   setTimeout(showGift, 1200);
+  /* --- contas banidas: lista assinada pelo admin; quem está nela não joga e some da lista de amigos --- */
+  var BANNED = {}, banChk = 0;
+  function showBan(info) {
+    var el = $('banScr'); if (!el) return; $('banWhy').textContent = info && info.motivo ? 'Motivo: ' + info.motivo : '';
+    el.classList.add('open'); closeAll(); el.classList.add('open'); $('bar').style.display = 'none';
+  }
+  function hideBan() { var el = $('banScr'); if (el && el.classList.contains('open')) { el.classList.remove('open'); $('bar').style.display = ''; } }
+  function checkBans(force) {
+    if (!adminReady()) return; if (!force && Date.now() - banChk < 300000) return; banChk = Date.now();
+    var keyP = SUBTLE.importKey('jwk', ADMIN_KEYS.sig, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    fs('GET', 'fazendinha_admin/banidos').then(function (d) {
+      var data = d.fields.data.stringValue, sig = d.fields.sig.stringValue;
+      return keyP.then(function (k) { return SUBTLE.verify({ name: 'ECDSA', hash: 'SHA-256' }, k, unb64(sig), enc.encode(data)); }).then(function (ok) {
+        if (!ok) return; var jb = JSON.parse(data); BANNED = jb.ids || {};
+        Object.keys(BANNED).forEach(function (id) { delete farms[id]; }); drawFriends();
+        var me = (MINE || S); if (me.me && BANNED[me.me.id]) { me.ban = BANNED[me.me.id]; if (MINE) goHome(); saveNow(); showBan(me.ban); fsHide(me.me.id); }
+        else if (me.ban) { delete me.ban; saveNow(); hideBan(); toast('✔ Sua fazenda foi liberada pelo admin', 5000); pubSoon(1); }
+      });
+    }, function (e) { if (e && e.status === 404) { BANNED = {}; var me = MINE || S; if (me.ban) { delete me.ban; saveNow(); hideBan(); } } });
+  }
+  if (S.ban) setTimeout(function () { showBan(S.ban); }, 300);
+  if (CLOUD) { setTimeout(function () { checkBans(true); }, 3000); setInterval(function () { checkBans(); }, 5 * 60000); }
   if (CLOUD) { setTimeout(cloudSync, 1500); setTimeout(function () { checkGrants(true); escrowCode(); }, 4000); setInterval(function () { if (!visiting) { cloudSaveSoon(0); checkGrants(); cpSave(); } }, 10 * 60000); }
   addEventListener('focus', function () { checkGrants(); });
   addEventListener('pagehide', function () { if (CLOUD && !visiting && cloudInfo.last && (S.mod || 0) > cloudInfo.last) cloudSave(true); });
-  if (window.__fzTest) window.__fz = { S: function () { return S; }, tap: tap, stage: stage, needsWater: needsWater, growth: growth, withered: withered, CROPS: CROPS, rollEvents: rollEvents, feed: feedOrCollect, setTool: function (t, s) { tool = t; if (s) seedSel = s; buildBar(); }, place: function (t, x, y) { var it = BUILD[t] || DECO[t]; if (!canPlace(t, x, y) || !pay(it.cost)) return; S.bag[t] = (S.bag[t] || 0) + 1; startPlacing(t); tap(x, y); stopPlacing(); }, buyItem: buyItem, xmasBuy: function (k) { return xmasBuy(k); }, openBag: openBag, buyAnimal: function (t) { var A = ANIMALS[t], h = S.objs.filter(function (o) { return o.t === A.home; })[0]; if (!h || !pay(A.cost)) return false; S.animals.push({ id: S.nid++, t: t, home: h.id, fed: 0 }); return true; }, sellAll: function () { Object.keys(S.inv).forEach(function (k) { sell(k, S.inv[k], true); }); }, HOUR: HOUR, cam: cam, iso: iso, lotPrice: lotPrice, save: saveNow, cpSave: cpSave, restoreDay: restoreDay, dayKey: dayKey, careTick: careTick, moodOf: moodOf, careOf: careOf, allDirt: allDirt, openPet: openPet, petAt: petAt, yard: function () { return yard; }, VERSION: VERSION, askInstant: askInstant, instantPrice: instantPrice, checkHelp: checkHelp, sendHelp: sendHelp, dailyState: dailyState, packSave: packSave, unpackSave: unpackSave, KEY: KEY, checkGrants: checkGrants, escrowCode: escrowCode, backupText: backupText, backupName: backupName, loadBackupText: loadBackupText, cloudSave: cloudSave, cloudLoad: cloudLoad, cloudSync: cloudSync, fsList: fsList, code: function () { return ensureCode(); }, farms: farms, visit: visit, goHome: goHome, publish: publish, isVisiting: function () { return !!visiting; } };
+  if (window.__fzTest) window.__fz = { S: function () { return S; }, tap: tap, stage: stage, needsWater: needsWater, growth: growth, withered: withered, CROPS: CROPS, rollEvents: rollEvents, feed: feedOrCollect, setTool: function (t, s) { tool = t; if (s) seedSel = s; buildBar(); }, place: function (t, x, y) { var it = BUILD[t] || DECO[t]; if (!canPlace(t, x, y) || !pay(it.cost)) return; S.bag[t] = (S.bag[t] || 0) + 1; var LP = ledger().acq; LP[t] = (LP[t] || 0) + 1; startPlacing(t); tap(x, y); stopPlacing(); }, buyItem: buyItem, xmasBuy: function (k) { return xmasBuy(k); }, openBag: openBag, buyAnimal: function (t) { var A = ANIMALS[t], h = S.objs.filter(function (o) { return o.t === A.home; })[0]; if (!h || !pay(A.cost)) return false; S.animals.push({ id: S.nid++, t: t, home: h.id, fed: 0 }); var LT = ledger().ani; LT[t] = (LT[t] || 0) + 1; return true; }, sellAll: function () { Object.keys(S.inv).forEach(function (k) { sell(k, S.inv[k], true); }); }, HOUR: HOUR, cam: cam, iso: iso, lotPrice: lotPrice, save: saveNow, checkBans: checkBans, cpSave: cpSave, restoreDay: restoreDay, dayKey: dayKey, careTick: careTick, moodOf: moodOf, careOf: careOf, allDirt: allDirt, openPet: openPet, petAt: petAt, yard: function () { return yard; }, VERSION: VERSION, askInstant: askInstant, instantPrice: instantPrice, checkHelp: checkHelp, sendHelp: sendHelp, dailyState: dailyState, packSave: packSave, unpackSave: unpackSave, KEY: KEY, checkGrants: checkGrants, escrowCode: escrowCode, backupText: backupText, backupName: backupName, loadBackupText: loadBackupText, cloudSave: cloudSave, cloudLoad: cloudLoad, cloudSync: cloudSync, fsList: fsList, code: function () { return ensureCode(); }, farms: farms, visit: visit, goHome: goHome, publish: publish, isVisiting: function () { return !!visiting; } };
 })();

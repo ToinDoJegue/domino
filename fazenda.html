@@ -112,6 +112,7 @@
     </g>
     <g class="cg"><path d="M86 16 l2 -6 l2 6 l6 2 l-6 2 l-2 6 l-2 -6 l-6 -2 z" fill="#fff6b0" stroke="#d9a020" stroke-width="1"/></g>
   </svg></button>
+<div class="modal" id="banScr" style="z-index:60;background:rgba(30,20,10,.75)"><div class="card" style="width:min(420px,100%);text-align:center"><div style="font-size:46px">🚫</div><h2>Fazenda bloqueada</h2><p>Esta fazenda foi bloqueada pelo admin e não pode ser jogada.</p><p class="mut" id="banWhy"></p><p class="mut">Se acha que foi um engano, fale com o admin.</p></div></div>
 <div class="modal" id="mPet"><div class="card" style="width:min(380px,100%);text-align:center"><button class="x" data-close>✕</button><h2 id="petTitle"></h2><p class="mut" id="petSub"></p><div class="row" id="petNameRow" style="justify-content:center;margin-bottom:10px"><input id="petIn" maxlength="16" placeholder="Nome" style="font:inherit;padding:8px 10px;border-radius:10px;border:1px solid #d9c9a6;width:160px"><button id="petSave">✏️ Salvar nome</button></div><div id="petBars" style="margin-bottom:10px"></div><div class="row" id="petCare" style="justify-content:center;margin-bottom:8px"><button id="petWater">💧 Água</button><button id="petFood">🍖 Comida</button><button id="petClean">🧹 Limpar</button></div><button class="on" id="petHug">💗 Dar carinho</button></div></div>
 <div class="modal" id="mDaily"><div class="card" style="width:min(460px,100%);text-align:center"><h2>🧰 Baú diário</h2><div class="dRow" id="dailyRow"></div><p class="mut" id="dailyTxt"></p><button class="on" id="dailyGo">Pegar</button></div></div>
 <div class="modal" id="mInst"><div class="card" style="width:min(400px,100%)"><button class="x" data-close>✕</button><h2>⚡ Terminar agora</h2><div id="instBody"></div><div class="row"><button class="on" id="instGo">Terminar</button><button data-close>Esperar</button></div></div></div>
@@ -179,6 +180,7 @@
   <h3>🎒 Inventário e temporadas</h3><ol class="rules"><li>Tudo o que você compra (construções, enfeites e enfeites especiais) é seu para sempre e fica no 🎒 Inventário. Ao remover algo do mapa, ele volta para lá.</li><li>Itens de temporada, como os de 🎄 Natal, só ficam à venda na loja durante a temporada. Quem comprou continua com eles depois.</li></ol>
   <h3>👥 Amigos</h3><ol class="rules"><li>No 👥 Amigos aparece a fazenda de todo mundo. Clique em Visitar para passear por ela (só olhar).</li><li>Sua fazenda aparece lá com o nome que você escolheu e é atualizada sozinha enquanto você joga.</li></ol>
   <h3>📝 Notas de atualização</h3><div class="notes">
+    <h4>v2026.12.29.12</h4><ul><li>Conferência mais completa das contas da fazenda (nível, itens, lotes, animais, celeiro) para o admin.</li></ul>
     <h4>v2026.12.29.11</h4><ul><li>A fazenda guarda uma cópia do começo de cada dia (últimos 7 dias). Se o save for mexido, ela volta sozinha para a última versão boa.</li></ul>
     <h4>v2026.12.29.10</h4><ul><li>Correção: dar carinho no cachorro e no burrinho agora enche a barra de 💗 Carinho na hora.</li></ul>
     <h4>v2026.12.29.9</h4><ul><li>O cachorro e o burrinho ganharam nome: clique neles para trocar o nome e dar carinho. Os amigos veem o nome ao passar o mouse.</li><li>Árvores frutíferas dão maçãs (baratas e demoram mais que as plantações). Remover uma árvore não dá ganho.</li><li>Amigos podem colher suas plantas e maçãs prontas para você (vai para o seu celeiro). Dá para desligar em 👥 Amigos.</li><li>Cuidados com os bichos (água, comida, limpeza e carinho) e humor com carinhas. Bichos felizes produzem mais rápido.</li><li>Número da versão no canto da tela, e o jogo carrega sempre a versão nova.</li></ul>
@@ -192,6 +194,6 @@
   </div>
   <p class="mut">Desenhos feitos no código da própria fazenda.</p>
 </div></div>
-<script src="fazenda.js?v=2026.12.29.11"></script>
+<script src="fazenda.js?v=2026.12.29.12"></script>
 </body>
 </html>
