@@ -27,7 +27,8 @@
     fazenda: { name: 'Fazendinha', icon: '🌱', solo: true, link: 'https://toindojegue.github.io/domino/fazenda.html', desc: 'abre numa página própria' },
     pintar: { name: 'Pintar', icon: '🎨', solo: true, desc: '1 jogador — pintura por números ou livre' }
   };
-  var ORDER = ['domino', 'damas', 'xadrez', 'sinuca', 'ludo', 'barreira', 'naval', 'bomba', 'poker', 'uno', 'stop', 'desenho', 'paciencia', 'sudoku', 'mina', 'pintar'];   /* 'fazenda' fora do menu até o dono liberar */
+  var ORDER = ['fazenda', 'domino', 'damas', 'xadrez', 'sinuca', 'ludo', 'barreira', 'naval', 'bomba', 'poker', 'uno', 'stop', 'desenho', 'paciencia', 'sudoku', 'mina', 'pintar'];
+  var NEWG = { fazenda: 1 };   /* jogos com selo NEW no menu */
 
   var CSS = ':host{all:initial}*{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}' +
     '.wrap{position:absolute;inset:0;background:radial-gradient(circle at 50% 30%,#1f6b45,#0d3a25);color:#f3f1e8;display:flex;flex-direction:column;overflow:hidden;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.18)}' +
@@ -42,6 +43,9 @@
     '.gi{display:flex;align-items:center;gap:10px;border:0;background:transparent;padding:8px 6px;border-radius:8px;text-align:left;width:100%;white-space:nowrap}' +
     '.gi i{font-style:normal;font-size:20px;width:28px;text-align:center;flex:none}.gi span{display:none;font-size:14px}' +
     '.side.open .gi span{display:inline}.gi.on{background:rgba(255,255,255,.2)}' +
+    '.gi{position:relative}.gi .nw{position:absolute;top:1px;left:7px;font:900 7.5px/1 system-ui,sans-serif;letter-spacing:.4px;color:#fff;padding:2px 4px;border-radius:7px;background:linear-gradient(135deg,#ff3b5c,#ff9f1c);border:1.5px solid #fff;box-shadow:0 0 0 0 rgba(255,80,80,.7);animation:nwp 1.2s ease-in-out infinite;pointer-events:none;z-index:1}' +
+    '@keyframes nwp{0%{transform:scale(1) rotate(-8deg);box-shadow:0 0 0 0 rgba(255,80,80,.75)}50%{transform:scale(1.18) rotate(-8deg);box-shadow:0 0 0 7px rgba(255,80,80,0)}100%{transform:scale(1) rotate(-8deg);box-shadow:0 0 0 0 rgba(255,80,80,0)}}' +
+    '.gi.isnew{background:linear-gradient(90deg,rgba(255,159,28,.28),rgba(255,59,92,.12))}.side.open .gi .nw{left:18px;font-size:8.5px;padding:2px 5px}' +
     'button{font:inherit;font-size:14px;padding:9px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;cursor:pointer}' +
     'button:hover{background:rgba(255,255,255,.22)}button:disabled{opacity:.4;cursor:default}' +
     'button.pri{background:#f2c14e;color:#2a2000;border-color:#f2c14e;font-weight:600}' +
@@ -314,7 +318,7 @@
     '<span class="ping" style="display:none"></span><span class="yt" style="display:none">Sua vez!</span><span style="flex:1"></span>' +
     '<button data-a="leave" class="lv" style="display:none">Sair</button><button data-a="help" title="Como jogar">❓</button><button data-a="snd" class="snd" title="Som">🔊</button><button data-a="min" class="mn" title="Minimizar">–</button><button data-a="x" title="Fechar">✕</button></div>' +
     '<div class="body"><nav class="side">' + ORDER.map(function (g) {
-      return '<button class="gi" data-a="go" data-g="' + g + '" title="' + GAMES[g].name + ' — ' + GAMES[g].desc + '"><i>' + gIcon(g) + '</i><span>' + GAMES[g].name + '</span></button>';
+      return '<button class="gi' + (NEWG[g] ? ' isnew' : '') + '" data-a="go" data-g="' + g + '" title="' + GAMES[g].name + ' — ' + GAMES[g].desc + '"><i>' + gIcon(g) + '</i><span>' + GAMES[g].name + '</span>' + (NEWG[g] ? '<b class="nw">NEW</b>' : '') + '</button>';
     }).join('') + '</nav><div class="main"></div></div><div class="rz" title="Redimensionar"></div></div>';
 
   var saved = '', savedGame = 'domino', sideOpen = true, savedLevel = 'medio';
