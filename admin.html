@@ -194,7 +194,7 @@
     $('q').oninput = drawList;
     loadPlayers();
   }
-  function parseFarm(d) { var id = d.name.split('/').pop(), m, data; try { m = JSON.parse(d.fields.msg.stringValue); data = JSON.parse(m.data); } catch (e) { return null; } return { id: id, name: data.name, at: data.at, lvl: data.lvl, coins: data.coins, st: data.st || null, fl: data.fl || {}, born: data.born || 0, bag: data.bag || {}, xo: data.xo || {}, lots: (data.farm && data.farm.lots || []).filter(Boolean).length, animals: (data.farm && data.farm.animals || []).length }; }
+  function parseFarm(d) { var id = d.name.split('/').pop(), m, data; try { m = JSON.parse(d.fields.msg.stringValue); data = JSON.parse(m.data); } catch (e) { return null; } return { id: id, name: data.name, at: data.at, lvl: data.lvl, coins: data.coins, cps: data.cps || [], st: data.st || null, fl: data.fl || {}, born: data.born || 0, bag: data.bag || {}, xo: data.xo || {}, lots: (data.farm && data.farm.lots || []).filter(Boolean).length, animals: (data.farm && data.farm.animals || []).length }; }
   function loadPlayers() {
     Promise.all([fsAll('fazendinha'), fsAll('fazendinha_escrow'), fsAll('fazendinha_grants')]).then(function (r) {
       players = r[0].map(parseFarm).filter(Boolean).sort(function (a, b) { return b.at - a.at; });
@@ -243,6 +243,7 @@
       '<h3>💬 Recado (vai junto com o próximo ajuste)</h3><input id="note" maxlength="80" placeholder="Ex.: Presente de Natal!" style="width:100%">' +
       '<div class="msg" id="dm"></div>' +
       auditHtml(p) +
+      cpHtml(p) +
       '<h3>🔑 Recuperar conta</h3>'  + (escrow[p.id] ? '<p class="mut">Use quando o jogador perder o navegador ou o código. Mostra o código de recuperação dele; ele digita no 💾 do jogo em “Abrir uma fazenda que já tenho”.</p><button id="rec">Mostrar código de recuperação</button> <span id="recOut"></span>' : '<p class="mut">Ainda não há cópia trancada do código deste jogador. Ela é criada quando ele abre o jogo depois que o selo do admin estiver fixado.</p>') +
       '<h3>📋 Ajustes enviados (' + pend.length + ')</h3>' + (pend.length ? '<table>' + pend.slice().reverse().slice(0, 15).map(function (g) { var o; try { o = JSON.parse(g.g); } catch (e) { return ''; } return '<tr' + (g.ok === false ? ' style="background:#ffe0dc"' : '') + '><td>' + new Date(o.at).toLocaleString('pt-BR') + '</td><td>' + (g.ok === false ? '<b class="err">❌ falso, ignorado pelo jogo:</b> ' : '') + esc(o.ops.map(descOp).join(', ')) + (o.note ? ' · “' + esc(o.note) + '”' : '') + '</td></tr>'; }).join('') + '</table><div class="row" style="margin-top:6px"><button class="bad" id="clr">Apagar histórico</button><span class="mut">Apagar não desfaz o que o jogador já recebeu.</span></div>' : '<p class="mut">Nenhum.</p>') +
       (p.hidden ? '' : '<h3>Lista de amigos</h3><button class="bad" id="hide">Tirar da lista de amigos</button>');
@@ -258,6 +259,8 @@
     $('lvGo').onclick = function () { send(p, [{ t: 'lvl', n: Math.min(99, Math.max(1, n('lv'))) }]); };
     $('nmGo').onclick = function () { var v = $('nm').value.trim(); if (v) send(p, [{ t: 'name', v: v }]); };
     if ($('rec')) $('rec').onclick = function () { recover(p); };
+    [].forEach.call(el.querySelectorAll('[data-cpv]'), function (b) { b.onclick = function () { viewCp(p, b.getAttribute('data-cpv'), b); }; });
+    [].forEach.call(el.querySelectorAll('[data-cpr]'), function (b) { b.onclick = function () { var d = b.getAttribute('data-cpr'), dd = d.split('-'); if (!confirm('Voltar a fazenda de ' + p.name + ' para o começo do dia ' + dd[2] + '/' + dd[1] + '? Tudo o que ele fez depois disso (compras, colheitas, moedas) será desfeito.')) return; send(p, [{ t: 'restore', day: d }], true); }; });
     if ($('fix')) $('fix').onclick = function () { send(p, [{ t: 'setcoins', n: Math.max(0, audit(p).exp) }]); };
     if ($('clf')) $('clf').onclick = function () { send(p, [{ t: 'clearflags' }]); };
     if ($('clr')) $('clr').onclick = function () { if (!confirm('Apagar o histórico de ajustes deste jogador?')) return; fs('DELETE', 'fazendinha_grants/' + p.id).then(function () { delete grants[p.id]; drawDetail(); }); };
@@ -271,11 +274,30 @@
       '<div class="row" style="margin-top:6px">' + (a.diff > 5 ? '<button class="bad" id="fix">Corrigir moedas para ' + Math.max(0, a.exp) + '</button>' : '') + (a.alerts.length || (p.fl && Object.keys(p.fl).length) ? '<button id="clf">Limpar alertas</button>' : '') + '</div>';
     return h;
   }
-  function descOp(o) { if (o.t === 'clearflags') return 'limpar alertas'; if (o.t === 'coins') return (o.n >= 0 ? '+' : '') + o.n + ' moedas'; if (o.t === 'setcoins') return 'moedas = ' + o.n; if (o.t === 'item') return (o.n >= 0 ? '+' : '') + o.n + ' ' + (CAT.item[o.k] || o.k); if (o.t === 'inv') return (o.n >= 0 ? '+' : '') + o.n + ' ' + (CAT.inv[o.k] || o.k); if (o.t === 'xmas') return (o.on ? 'dar ' : 'tirar ') + (CAT.xmas[o.k] || o.k); if (o.t === 'lvl') return 'nível ' + o.n; if (o.t === 'name') return 'nome “' + o.v + '”'; return o.t; }
+  /* ---------- fotos do começo do dia (voltar no tempo) ---------- */
+  function cpHtml(p) {
+    var list = (p.cps || []).slice().sort().reverse(), h = '<h3>⏪ Voltar no tempo</h3>';
+    if (!list.length) return h + '<p class="mut">Ainda não há fotos do começo do dia desta fazenda. Elas são criadas quando o jogador abre o jogo (uma por dia, últimos 7 dias).</p>';
+    h += '<p class="mut">Volta a fazenda inteira para como ela estava no começo do dia escolhido. Desfaz compras, colheitas e moedas depois disso. O jogador recebe quando abrir o jogo.</p><table>';
+    list.forEach(function (d) { var dd = d.split('-'); h += '<tr><td>Começo de ' + dd[2] + '/' + dd[1] + '/' + dd[0] + '</td><td id="cpi_' + d + '" class="mut">' + (escrow[p.id] ? '<button data-cpv="' + d + '" style="padding:3px 8px;font-size:12px">Ver</button>' : '') + '</td><td><button class="bad" data-cpr="' + d + '" style="padding:3px 10px;font-size:12px">Voltar para este dia</button></td></tr>'; });
+    return h + '</table>';
+  }
+  function codeOf(p) { var e = escrow[p.id]; if (!e || e.fp !== keys.fp) return Promise.reject(new Error('sem cópia do código'));
+    return SUB.importKey('jwk', JSON.parse(e.epk), { name: 'ECDH', namedCurve: 'P-256' }, false, []).then(function (pub) { return SUB.deriveKey({ name: 'ECDH', public: pub }, keys.ecdh, { name: 'AES-GCM', length: 256 }, false, ['decrypt']); })
+      .then(function (k) { return SUB.decrypt({ name: 'AES-GCM', iv: unb64(e.iv) }, k, unb64(e.ct)); }).then(function (pt) { return dec.decode(pt); }); }
+  function viewCp(p, day, btn) {
+    btn.disabled = true; btn.textContent = '⏳';
+    codeOf(p).then(function (code) {
+      return Promise.all([SUB.digest('SHA-256', enc.encode('fazendinha:' + code)), SUB.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveKey']).then(function (k) { return SUB.deriveKey({ name: 'PBKDF2', salt: enc.encode('fazendinha.v1'), iterations: 120000, hash: 'SHA-256' }, k, { name: 'AES-GCM', length: 256 }, false, ['decrypt']); })]);
+    }).then(function (r) { return fs('GET', 'fazendinha_saves/' + hex(r[0]).slice(0, 40) + '_' + day.replace(/-/g, '')).then(function (d) { var f = d.fields; return SUB.decrypt({ name: 'AES-GCM', iv: unb64(f.iv.stringValue) }, r[1], unb64(f.data.stringValue)); }); })
+      .then(function (pt) { var j = JSON.parse(dec.decode(pt)), bag = Object.keys(j.bag || {}).reduce(function (s, k) { return s + j.bag[k]; }, 0); $('cpi_' + day).innerHTML = '🪙 ' + j.coins + ' · nível ' + j.lvl + ' · ' + (j.lots || []).filter(Boolean).length + ' lotes · ' + (j.animals || []).length + ' animais · ' + (j.objs || []).length + ' objetos · 🎒 ' + bag; },
+        function (e) { $('cpi_' + day).innerHTML = '<span class="err">não consegui abrir (' + esc(e.message) + ')</span>'; });
+  }
+  function descOp(o) { if (o.t === 'clearflags') return 'limpar alertas'; if (o.t === 'restore') { var dd = o.day.split('-'); return '⏪ voltar para o começo de ' + dd[2] + '/' + dd[1]; } if (o.t === 'coins') return (o.n >= 0 ? '+' : '') + o.n + ' moedas'; if (o.t === 'setcoins') return 'moedas = ' + o.n; if (o.t === 'item') return (o.n >= 0 ? '+' : '') + o.n + ' ' + (CAT.item[o.k] || o.k); if (o.t === 'inv') return (o.n >= 0 ? '+' : '') + o.n + ' ' + (CAT.inv[o.k] || o.k); if (o.t === 'xmas') return (o.on ? 'dar ' : 'tirar ') + (CAT.xmas[o.k] || o.k); if (o.t === 'lvl') return 'nível ' + o.n; if (o.t === 'name') return 'nome “' + o.v + '”'; return o.t; }
   /* ajuste assinado: o jogo confere a assinatura com a chave fixada e aplica uma única vez */
-  function send(p, ops) {
+  function send(p, ops, asked) {
     var note = ($('note').value || '').trim().slice(0, 80), g = JSON.stringify({ id: rid(), to: p.id, at: Date.now(), by: sess.email, ops: ops, note: note || undefined });
-    if (!confirm('Mandar para ' + p.name + ': ' + ops.map(descOp).join(', ') + (note ? ' · “' + note + '”' : '') + '?')) return;
+    if (!asked && !confirm('Mandar para ' + p.name + ': ' + ops.map(descOp).join(', ') + (note ? ' · “' + note + '”' : '') + '?')) return;
     msg('dm', '⏳ Enviando…');
     SUB.sign({ name: 'ECDSA', hash: 'SHA-256' }, keys.sign, enc.encode(g)).then(function (s) {
       return fs('GET', 'fazendinha_grants/' + p.id).then(function (d) { try { return JSON.parse(d.fields.list.stringValue) || []; } catch (e) { return []; } }, function () { return []; })

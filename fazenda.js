@@ -1461,7 +1461,7 @@
   function publish() {
     if (visiting || !S.me || !S.me.name) return;
     var plots = {}; for (var k in S.plots) { var p = S.plots[k]; plots[k] = p.crop ? { crop: p.crop, g: p.g, w: p.w, ripe: p.ripe || 0, weed: p.weed || 0, bug: p.bug || 0 } : { crop: null }; }
-    var data = JSON.stringify({ name: S.me.name, at: Date.now(), lvl: S.lvl, coins: S.coins, st: stats(), fl: S.flags || {}, born: S.born, bag: S.bag || {}, xo: (S.xmas && S.xmas.owned) || {}, farm: { pets: S.pets || {}, opt: { fh: friendsCanHarvest(S) }, lots: S.lots, plots: plots, xm: (S.xmas && S.xmas.on) || {}, objs: S.objs, animals: S.animals.map(function (a) { return { id: a.id, t: a.t, home: a.home, fed: a.fed }; }), wildGone: S.wildGone } });
+    var data = JSON.stringify({ name: S.me.name, at: Date.now(), lvl: S.lvl, coins: S.coins, cps: S.cps || [], st: stats(), fl: S.flags || {}, born: S.born, bag: S.bag || {}, xo: (S.xmas && S.xmas.owned) || {}, farm: { pets: S.pets || {}, opt: { fh: friendsCanHarvest(S) }, lots: S.lots, plots: plots, xm: (S.xmas && S.xmas.on) || {}, objs: S.objs, animals: S.animals.map(function (a) { return { id: a.id, t: a.t, home: a.home, fed: a.fed }; }), wildGone: S.wildGone } });
     var send = function (sig) { var msg = JSON.stringify({ v: 1, id: S.me.id, pub: S.me.pub || null, sig: sig || null, data: data }); nets.forEach(function (n) { if (n.ok) n.mq.pubR(FTOPIC + S.me.id, msg); }); fsPublish(S.me.id, msg); onFarm(S.me.id, msg); };
     if (!SUBTLE || !S.me.priv) return send(null);
     SUBTLE.importKey('jwk', S.me.priv, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign'])
@@ -1542,7 +1542,7 @@
   function ensureCode() { if (!S.me) S.me = { id: rid(10), name: '' }; if (!S.me.code) { S.me.code = newCode(); saveNow(); } return S.me.code; }
   function cloudSaveSoon(ms) { if (!CLOUD || visiting || !SUBTLE) return; clearTimeout(csT); csT = setTimeout(function () { cloudSave(false); }, ms == null ? 45000 : ms); }
   function cloudSave(keep) {
-    if (!CLOUD || visiting || !SUBTLE) return Promise.resolve();
+    if (!CLOUD || visiting || !SUBTLE || TAMPER) return Promise.resolve();   /* save mexido não sobe para a nuvem */
     var code = ensureCode(), at = S.mod || S.seen || Date.now(), plain = enc.encode(JSON.stringify(S)), iv = new Uint8Array(12); crypto.getRandomValues(iv);
     cloudInfo.busy = true; drawCloud();
     return Promise.all([codeDoc(code), keyFor(code)]).then(function (r) {
@@ -1565,8 +1565,40 @@
   function cloudSync() {
     if (!CLOUD || !SUBTLE) return;
     var code = ensureCode(), mine = BOOTMOD;
-    cloudLoad(code).then(function (j) { if (j.__at > mine + 5000 && !visiting) { adopt(j); toast('☁️ Fazenda atualizada com a versão da nuvem'); } else cloudSaveSoon(2000); cloudInfo.last = Date.now(); drawCloud(); },
-      function (e) { if (/nada salvo|404|NOT_FOUND/i.test(String(e && e.message) + (e && e.status))) cloudSaveSoon(1500); else { cloudInfo.err = String(e && e.message || e); drawCloud(); } });
+    cloudLoad(code).then(function (j) {
+      if (TAMPER && !visiting) { var fl = Object.assign({}, j.flags || {}, S.flags || {}); fl.lacre = (S.flags && S.flags.lacre) || Date.now(); j.flags = fl; j.mod = Date.now(); adopt(j); TAMPER = false; toast('⏪ O save deste navegador foi mexido. A fazenda voltou para a última versão boa da nuvem (compras feitas com moedas falsas foram desfeitas).', 8000); }
+      else if (j.__at > mine + 5000 && !visiting) { adopt(j); toast('☁️ Fazenda atualizada com a versão da nuvem'); } else cloudSaveSoon(2000); cloudInfo.last = Date.now(); drawCloud(); setTimeout(cpSave, 3000); },
+      function (e) { if (/nada salvo|404|NOT_FOUND/i.test(String(e && e.message) + (e && e.status))) { cloudSaveSoon(1500); setTimeout(cpSave, 3000); } else { cloudInfo.err = String(e && e.message || e); drawCloud(); } });
+  }
+  /* --- foto do começo do dia: uma cópia por dia na nuvem (últimos 7 dias), para o admin poder voltar no tempo --- */
+  function dayKey(t) { var d = new Date(t || window.__fzNow || Date.now()); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function cpDoc(hash, day) { return 'fazendinha_saves/' + hash + '_' + day.replace(/-/g, ''); }
+  function cpSave() {
+    if (!CLOUD || visiting || !SUBTLE || TAMPER) return; var day = dayKey(); if (S.cp === day) return;
+    var code = ensureCode(), plain = enc.encode(JSON.stringify(S)), iv = new Uint8Array(12), lvl0 = S.lvl, c0 = S.coins; crypto.getRandomValues(iv);
+    Promise.all([codeDoc(code), keyFor(code)]).then(function (r) {
+      return SUBTLE.encrypt({ name: 'AES-GCM', iv: iv }, r[1], plain).then(function (ct) {
+        return fs('PATCH', cpDoc(r[0], day), { fields: { v: { integerValue: '1' }, day: { stringValue: day }, at: { integerValue: String(Date.now()) }, coins: { integerValue: String(c0) }, lvl: { integerValue: String(lvl0) }, iv: { stringValue: b64(iv) }, data: { stringValue: b64(ct) } } }).then(function () {
+          var list = (S.cps || []).filter(function (d) { return d !== day; }).concat(day).sort(), old = list.length > 7 ? list.slice(0, list.length - 7) : [];
+          S.cps = list.slice(-7); S.cp = day; saveNow(); pubSoon(1);
+          old.forEach(function (d) { fs('DELETE', cpDoc(r[0], d)).catch(function () {}); });
+        });
+      });
+    }).catch(function () {});
+  }
+  /* o admin manda voltar: carrega a foto daquele dia, mantendo quem é o jogador e o que já foi recebido */
+  function restoreDay(day) {
+    var code = S.me && S.me.code; if (!code) return Promise.reject(new Error('sem código'));
+    return Promise.all([codeDoc(code), keyFor(code)]).then(function (r) {
+      return fs('GET', cpDoc(r[0], day)).then(function (doc) {
+        var f = doc && doc.fields; if (!f || !f.data) throw new Error('sem foto desse dia');
+        return SUBTLE.decrypt({ name: 'AES-GCM', iv: unb64(f.iv.stringValue) }, r[1], unb64(f.data.stringValue)).then(function (pt) {
+          var j = JSON.parse(new TextDecoder().decode(pt)), keep = S;
+          j.me = keep.me; j.grants = (keep.grants || []).slice(); j.helpsDone = (keep.helpsDone || []).slice(); j.cps = keep.cps; j.cp = keep.cp; j.gifts = keep.gifts; j.mod = Date.now();
+          adopt(j); cloudSave(false); return true;
+        });
+      });
+    });
   }
   /* lista de amigos guardada (além da ao vivo) */
   function fsPublish(id, msg) { if (!CLOUD || Date.now() - lastPubFs < 20000) return; lastPubFs = Date.now(); fs('PATCH', 'fazendinha/' + id, { fields: { msg: { stringValue: msg } } }).catch(function () { lastPubFs = 0; }); }
@@ -1590,7 +1622,7 @@
       .then(function () { btn.disabled = false; btn.textContent = '📥 Abrir esta fazenda'; });
   };
   /* ================== versão, bichos do pátio, maçãs e colheita por amigos ================== */
-  var VERSION = '2026.12.29.10';
+  var VERSION = '2026.12.29.11';
   (function () { var v = $('ver'); if (v) v.textContent = 'v' + VERSION; })();
   /* --- nomes e carinho no cachorro e no burrinho --- */
   var PETDEF = { cachorro: { n: 'Cachorro', def: 'Totó' }, burro: { n: 'Burrinho', def: 'Pipoca' } };
@@ -1812,19 +1844,21 @@
       return keyP.then(function (key) {
         return Promise.all(list.map(function (g) { return SUBTLE.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, unb64(g.s), enc.encode(g.g)).then(function (ok) { return ok ? g.g : null; }, function () { return null; }); }));
       }).then(function (goods) {
-        var msgs = [];
+        var msgs = [], restoreTo = null;
         goods.forEach(function (gs) { if (!gs) return; var g; try { g = JSON.parse(gs); } catch (e) { return; }
           if (g.to !== S.me.id || S.grants.indexOf(g.id) >= 0) return;
+          var rs = (g.ops || []).filter(function (op) { return op.t === 'restore' && /^\d{4}-\d\d-\d\d$/.test(op.day); })[0]; if (rs) { S.grants.push(g.id); restoreTo = rs.day; return; }
           var got = []; (g.ops || []).forEach(function (op) { var m = applyOp(op); if (m) got.push(m); });
           S.grants.push(g.id); if (S.grants.length > 300) S.grants.splice(0, S.grants.length - 300);
           if (got.length || g.note) { if (!S.gifts) S.gifts = []; S.gifts.push({ at: g.at, items: got, note: g.note ? String(g.note).slice(0, 80) : '' }); msgs.push(1); } });
+        if (restoreTo) { saveNow(); var dd = restoreTo.split('-'); restoreDay(restoreTo).then(function () { toast('⏪ O admin voltou a sua fazenda para o começo do dia ' + dd[2] + '/' + dd[1] + '.', 7000); }, function () { toast('O admin pediu para voltar a fazenda, mas a foto daquele dia não foi encontrada.', 5000); }); return; }
         if (msgs.length) { save(); hud(); pubSoon(1); showGift(); }
       });
     }, function () {});
   }
   setTimeout(showGift, 1200);
-  if (CLOUD) { setTimeout(cloudSync, 1500); setTimeout(function () { checkGrants(true); escrowCode(); }, 4000); setInterval(function () { if (!visiting) { cloudSaveSoon(0); checkGrants(); } }, 10 * 60000); }
+  if (CLOUD) { setTimeout(cloudSync, 1500); setTimeout(function () { checkGrants(true); escrowCode(); }, 4000); setInterval(function () { if (!visiting) { cloudSaveSoon(0); checkGrants(); cpSave(); } }, 10 * 60000); }
   addEventListener('focus', function () { checkGrants(); });
   addEventListener('pagehide', function () { if (CLOUD && !visiting && cloudInfo.last && (S.mod || 0) > cloudInfo.last) cloudSave(true); });
-  if (window.__fzTest) window.__fz = { S: function () { return S; }, tap: tap, stage: stage, needsWater: needsWater, growth: growth, withered: withered, CROPS: CROPS, rollEvents: rollEvents, feed: feedOrCollect, setTool: function (t, s) { tool = t; if (s) seedSel = s; buildBar(); }, place: function (t, x, y) { var it = BUILD[t] || DECO[t]; if (!canPlace(t, x, y) || !pay(it.cost)) return; S.bag[t] = (S.bag[t] || 0) + 1; startPlacing(t); tap(x, y); stopPlacing(); }, buyItem: buyItem, xmasBuy: function (k) { return xmasBuy(k); }, openBag: openBag, buyAnimal: function (t) { var A = ANIMALS[t], h = S.objs.filter(function (o) { return o.t === A.home; })[0]; if (!h || !pay(A.cost)) return false; S.animals.push({ id: S.nid++, t: t, home: h.id, fed: 0 }); return true; }, sellAll: function () { Object.keys(S.inv).forEach(function (k) { sell(k, S.inv[k], true); }); }, HOUR: HOUR, cam: cam, iso: iso, lotPrice: lotPrice, save: saveNow, careTick: careTick, moodOf: moodOf, careOf: careOf, allDirt: allDirt, openPet: openPet, petAt: petAt, yard: function () { return yard; }, VERSION: VERSION, askInstant: askInstant, instantPrice: instantPrice, checkHelp: checkHelp, sendHelp: sendHelp, dailyState: dailyState, packSave: packSave, unpackSave: unpackSave, KEY: KEY, checkGrants: checkGrants, escrowCode: escrowCode, backupText: backupText, backupName: backupName, loadBackupText: loadBackupText, cloudSave: cloudSave, cloudLoad: cloudLoad, cloudSync: cloudSync, fsList: fsList, code: function () { return ensureCode(); }, farms: farms, visit: visit, goHome: goHome, publish: publish, isVisiting: function () { return !!visiting; } };
+  if (window.__fzTest) window.__fz = { S: function () { return S; }, tap: tap, stage: stage, needsWater: needsWater, growth: growth, withered: withered, CROPS: CROPS, rollEvents: rollEvents, feed: feedOrCollect, setTool: function (t, s) { tool = t; if (s) seedSel = s; buildBar(); }, place: function (t, x, y) { var it = BUILD[t] || DECO[t]; if (!canPlace(t, x, y) || !pay(it.cost)) return; S.bag[t] = (S.bag[t] || 0) + 1; startPlacing(t); tap(x, y); stopPlacing(); }, buyItem: buyItem, xmasBuy: function (k) { return xmasBuy(k); }, openBag: openBag, buyAnimal: function (t) { var A = ANIMALS[t], h = S.objs.filter(function (o) { return o.t === A.home; })[0]; if (!h || !pay(A.cost)) return false; S.animals.push({ id: S.nid++, t: t, home: h.id, fed: 0 }); return true; }, sellAll: function () { Object.keys(S.inv).forEach(function (k) { sell(k, S.inv[k], true); }); }, HOUR: HOUR, cam: cam, iso: iso, lotPrice: lotPrice, save: saveNow, cpSave: cpSave, restoreDay: restoreDay, dayKey: dayKey, careTick: careTick, moodOf: moodOf, careOf: careOf, allDirt: allDirt, openPet: openPet, petAt: petAt, yard: function () { return yard; }, VERSION: VERSION, askInstant: askInstant, instantPrice: instantPrice, checkHelp: checkHelp, sendHelp: sendHelp, dailyState: dailyState, packSave: packSave, unpackSave: unpackSave, KEY: KEY, checkGrants: checkGrants, escrowCode: escrowCode, backupText: backupText, backupName: backupName, loadBackupText: loadBackupText, cloudSave: cloudSave, cloudLoad: cloudLoad, cloudSync: cloudSync, fsList: fsList, code: function () { return ensureCode(); }, farms: farms, visit: visit, goHome: goHome, publish: publish, isVisiting: function () { return !!visiting; } };
 })();
