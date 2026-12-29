@@ -188,11 +188,11 @@
     j.bag = contagem(j.bag, itemConhecido, 9999, valor);
     j.inv = contagem(j.inv, bemConhecido, 1e6, valor);
 
-    var objs = [], ids = {}, fixos = {}, iniciais = {}, maior = 0, soltos = [];
+    var objs = [], ids = {}, fixos = {}, iniciais = {}, maior = 0, soltos = [], frSoltas = [];
     arr(j.objs).slice(0, 420).forEach(function (o) {
       if (!ehObj(o) || !tipoConhecido(o.t)) return valor();
       if (has(FIXOS, o.t)) { if (fixos[o.t]) return valor(); fixos[o.t] = 1; o.fixed = 1; } else if (o.fixed) { delete o.fixed; valor(); }
-      if (!temTamanho(o)) { valor(); if (has(FIXOS, o.t)) return; soltos.push(o.t); return; }   /* fora do mapa: volta para o inventário */
+      if (!temTamanho(o)) { valor(); if (has(FIXOS, o.t)) return; soltos.push(o.t); if (o.t === 'arvore') frSoltas.push(o.fr); return; }   /* fora do mapa: volta para o inventário */
       if (o.ini) { iniciais[o.t] = (iniciais[o.t] || 0) + 1; if ((o.t !== 'arvore' && o.t !== 'flores') || iniciais[o.t] > 2) { delete o.ini; valor(); } else o.ini = 1; }
       if (o.b !== undefined) o.b = o.b ? 1 : 0; if (o.fr !== undefined && o.fr !== null) o.fr = tempo(o.fr, 0);
       if (!(o.id === inteiro(o.id, 1, 1e9, 0)) || ids[o.id]) { o.id = 0; valor(); } else { ids[o.id] = 1; maior = Math.max(maior, o.id); }
@@ -264,6 +264,8 @@
       for (k in j.bag) if (j.bag[k] > 10) { j.bag[k] = 10; ruim('itens'); }
       achados.semlacre = 1;
     }
+    /* só depois de o inventário estar acertado; sem APPLE_T, que na carga ainda não tem valor */
+    guardarFrutas(j, arr(j.frutas).concat(frSoltas).filter(function (fr) { return typeof fr === 'number' && fr >= 0 && fr <= 1e14; }));
     var fl = {}; FLAGS.forEach(function (k2) { var v = obj(j.flags)[k2]; if (v) fl[k2] = num(v, 0, 1e14, 1); });
     Object.keys(achados).forEach(function (w) { if (!fl[w]) fl[w] = agora(); });
     if (Object.keys(fl).length) j.flags = fl; else delete j.flags;
@@ -298,6 +300,7 @@
     var k; for (k in s.plots) { puxa(s.plots[k], 'w'); puxa(s.plots[k], 'ripe'); }
     (s.animals || []).forEach(function (a) { puxa(a, 'fed'); puxa(a, 'l'); });
     (s.objs || []).forEach(function (o) { if (o.fr > t + APPLE_T + 2 * MIN) o.fr = t + APPLE_T; });
+    if (s.frutas) s.frutas = arr(s.frutas).map(function (fr) { return fr > t + APPLE_T + 2 * MIN ? t + APPLE_T : fr; });
     if (s.care) ['pens', 'pets'].forEach(function (kind) { for (var id in s.care[kind]) { var c = s.care[kind][id]; puxa(c, 'w'); puxa(c, 'f'); puxa(c, 'l'); if (c.dn > t + 2 * CARE.sujeira) c.dn = t + CARE.sujeira; } });
     (s.gifts || []).forEach(function (g) { puxa(g, 'at'); });
   }
@@ -1337,7 +1340,7 @@
     if (placing) {
       if (!canPlace(placing.t, x, y)) { toast('Não cabe aí: precisa de grama livre no seu terreno'); tone(196, 0.15, 0.04); return; }
       var t0 = placing.t; if (!(S.bag[t0] > 0)) { stopPlacing(); return; } S.bag[t0]--; if (!S.bag[t0]) delete S.bag[t0];
-      S.objs.push({ id: S.nid++, t: t0, x: x, y: y, b: 1 }); fx.push({ k: 'dust', x: x + def(t0).w / 2, y: y + def(t0).h / 2, t0: performance.now() }); tone(392, 0.15, 0.05, 'triangle'); tone(523, 0.2, 0.05, 'triangle', 0.08);
+      var novo = { id: S.nid++, t: t0, x: x, y: y, b: 1 }; if (t0 === 'arvore') { var pend = frutasPendentes(S, now).sort(function (a, b) { return b - a; }); if (pend.length) novo.fr = pend.shift(); guardarFrutas(S, pend); } S.objs.push(novo); fx.push({ k: 'dust', x: x + def(t0).w / 2, y: y + def(t0).h / 2, t0: performance.now() }); tone(392, 0.15, 0.05, 'triangle'); tone(523, 0.2, 0.05, 'triangle', 0.08);
       toast('✔ ' + (BUILD[t0] || DECO[t0]).n + (BUILD[t0] && BUILD[t0].cap ? ' pronto! Compre animais na loja' : ' colocado')); if (!DECO[t0] || !(S.bag[t0] > 0)) stopPlacing(); else placingText(); save(); return;
     }
     if (!owned(x, y)) { var li = lotIdx(x, y); if (!lotBuyable(li)) { toast('🔒 Compre primeiro um lote vizinho ao seu terreno'); return; } var pr = lotPrice(); if (!ask('Comprar este lote de terra (4 × 4) por ' + pr + ' moedas?')) return; if (!pay(pr)) return; S.lots[li] = true; S.nextLot++; ledger().lots++; chime(); addXp(20); toast('🗺️ Terreno novo! Agora ele é seu'); save(); return; }
@@ -1346,7 +1349,7 @@
       if (w) { if (!pay(10)) return; S.wildGone[x + ',' + y] = 1; fx.push({ k: 'dust', x: x + 0.5, y: y + 0.5, t0: performance.now() }); tone(220, 0.15, 0.05, 'square'); toast((w.t === 'pinheiro' ? '🪓 Árvore cortada' : '⛏️ Pedra retirada') + ' (10 🪙)'); save(); return; }
       if (p && !p.crop) { delete S.plots[k]; tone(260, 0.1, 0.04); save(); return; }
       if (p && p.crop) { if (!ask('Arrancar esta planta? A semente não volta.')) return; p.crop = null; p.weed = p.bug = 0; save(); return; }
-      if (o) { if (o.fixed) { toast('A casa, a casinha do cachorro e o celeiro ficam'); return; } if (S.animals.some(function (a) { return a.home === o.id; })) { toast('Tire os animais antes (venda no celeiro)'); return; } if (o.t === 'arvore' && !o.b) { if (!ask('Remover esta árvore? Você não ganha nada com isso.')) return; S.objs.splice(S.objs.indexOf(o), 1); fx.push({ k: 'dust', x: x + 0.5, y: y + 0.5, t0: performance.now() }); toast('🪓 Árvore removida'); tone(220, 0.15, 0.05, 'square'); save(); return; } if (!o.b) { var LG = ledger().acq; LG[o.t] = (LG[o.t] || 0) + 1; } S.objs.splice(S.objs.indexOf(o), 1); S.bag[o.t] = (S.bag[o.t] || 0) + 1; fxAt(x, y, '🎒 guardado'); toast('🎒 ' + (BUILD[o.t] || DECO[o.t]).n + ' foi para o inventário'); tone(300, 0.12, 0.04); save(); }
+      if (o) { if (o.fixed) { toast('A casa, a casinha do cachorro e o celeiro ficam'); return; } if (S.animals.some(function (a) { return a.home === o.id; })) { toast('Tire os animais antes (venda no celeiro)'); return; } if (o.t === 'arvore' && !o.b) { if (!ask('Remover esta árvore? Você não ganha nada com isso.')) return; S.objs.splice(S.objs.indexOf(o), 1); fx.push({ k: 'dust', x: x + 0.5, y: y + 0.5, t0: performance.now() }); toast('🪓 Árvore removida'); tone(220, 0.15, 0.05, 'square'); save(); return; } if (!o.b) { var LG = ledger().acq; LG[o.t] = (LG[o.t] || 0) + 1; } S.objs.splice(S.objs.indexOf(o), 1); S.bag[o.t] = (S.bag[o.t] || 0) + 1; if (o.t === 'arvore') guardarFrutas(S, frutasPendentes(S, now).concat(o.fr > now ? [o.fr] : [])); fxAt(x, y, '🎒 guardado'); toast('🎒 ' + (BUILD[o.t] || DECO[o.t]).n + ' foi para o inventário'); tone(300, 0.12, 0.04); save(); }
       return;
     }
     if (o && o.t === 'celeiro') { openBarn(); return; }
@@ -1878,7 +1881,7 @@
       .then(function () { btn.disabled = false; btn.textContent = '📥 Abrir esta fazenda'; });
   };
   /* ================== versão, bichos do pátio, maçãs e colheita por amigos ================== */
-  var VERSION = '2026.12.29.17';
+  var VERSION = '2026.12.29.18';
   (function () { var v = $('ver'); if (v) v.textContent = 'v' + VERSION; })();
   /* --- nomes e carinho no cachorro e no burrinho --- */
   var PETDEF = { cachorro: { n: 'Cachorro', def: 'Totó' }, burro: { n: 'Burrinho', def: 'Pipoca' } };
@@ -1904,6 +1907,9 @@
   var APPLE_T = 36 * HOUR, APPLE_Q = 3;
   function appleReady(o, now) { if (o.fr == null) o.fr = now; return now >= o.fr; }
   function pickApples(o, now, who) { var inv = who.inv || (who.inv = {}); inv.maca = (inv.maca || 0) + APPLE_Q; if (who === S) ledger().harv += APPLE_Q; o.fr = now + APPLE_T; }
+  /* árvore guardada leva a espera das maçãs (s.frutas), senão guardar e recolocar zerava o tempo; no máximo uma por árvore no inventário */
+  function guardarFrutas(s, lista) { var ficam = lista.sort(function (a, b) { return b - a; }).slice(0, (s.bag && s.bag.arvore) || 0); if (ficam.length) s.frutas = ficam; else delete s.frutas; }
+  function frutasPendentes(s, now) { return arr(s.frutas).filter(function (fr) { return fr > now; }); }
   /* --- colheita por amigos (o dono escolhe se deixa) --- */
   function friendsCanHarvest(s) { return !(s.opts && s.opts.fh === false); }
 
@@ -2085,7 +2091,7 @@
     var n = Math.round(num(+op.n, -1e8, 1e8, 0)), it;
     if (op.t === 'coins') { var c0 = S.coins; S.coins = Math.max(0, S.coins + n); stats().admin += S.coins - c0; return (n >= 0 ? '+' : '') + n + ' 🪙'; }
     if (op.t === 'setcoins') { S.coins = Math.max(0, n); stats().admin += S.coins - expectedCoins(stats()); return 'moedas: ' + S.coins + ' 🪙'; }
-    if (op.t === 'item' && itemConhecido(op.k) && (it = BUILD[op.k] || DECO[op.k])) { if (n > 0) { var LI = ledger().acq; LI[op.k] = (LI[op.k] || 0) + n; } S.bag[op.k] = Math.max(0, (S.bag[op.k] || 0) + n); if (!S.bag[op.k]) delete S.bag[op.k]; return (n >= 0 ? '+' : '') + n + ' ' + it.n; }
+    if (op.t === 'item' && itemConhecido(op.k) && (it = BUILD[op.k] || DECO[op.k])) { if (n > 0) { var LI = ledger().acq; LI[op.k] = (LI[op.k] || 0) + n; } S.bag[op.k] = Math.max(0, (S.bag[op.k] || 0) + n); if (!S.bag[op.k]) delete S.bag[op.k]; if (op.k === 'arvore' && S.frutas) guardarFrutas(S, S.frutas); return (n >= 0 ? '+' : '') + n + ' ' + it.n; }
     if (op.t === 'inv' && bemConhecido(op.k)) { if (n > 0) ledger().harv += n; S.inv[op.k] = Math.max(0, (S.inv[op.k] || 0) + n); if (!S.inv[op.k]) delete S.inv[op.k]; return (n >= 0 ? '+' : '') + n + ' ' + (CROPS[op.k] ? CROPS[op.k].n : PRODUCTS[op.k].n); }
     if (op.t === 'xmas' && has(XMAS, op.k)) { var st = xmasState(); if (op.on) { ledger().xm[op.k] = 1; st.owned[op.k] = 1; st.on[op.k] = 1; } else { delete st.owned[op.k]; delete st.on[op.k]; } return (op.on ? '+ ' : '− ') + XMAS[op.k].n; }
     if (op.t === 'clearflags') { delete S.flags; return 'alertas da auditoria limpos'; }
