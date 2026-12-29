@@ -5,7 +5,7 @@
 ## O que é
 - **Hub de jogos via bookmarklet** (`domino.js` → `domino.min.js`). Uma única janela flutuante em Shadow DOM com 17 jogos: Fazendinha (link externo, selo NEW), Dominó, Damas, Xadrez, Sinuca, Ludo, Barreiras, Batalha Naval, Bombardeio, Poker, Uno, Stop, Desenha e Adivinha, Paciência, Sudoku, Campo Minado e Pintar.
 - **Fazendinha** (`fazenda.html` + `fazenda.js`): página própria em https://toindojegue.github.io/domino/fazenda.html.
-- **Painel do admin** (`admin.html`): https://toindojegue.github.io/domino/admin.html.
+- **Painel do admin** (`admin.html` + `admin.js`): https://toindojegue.github.io/domino/admin.html.
 
 ## Regras do dono (não quebrar)
 - **Não mudar o bookmarklet.** Ele busca o SHA mais novo de `main` na API do GitHub e carrega `domino.min.js` pelo jsDelivr. Basta dar push.
@@ -17,7 +17,7 @@
 ## Publicar
 - **Minificar:** `npx -y terser@5 domino.js -c -m -o domino.min.js`.
 - **Commit e push:** `git -c user.name="ToinDoJegue" -c user.email="ToinDoJegue@users.noreply.github.com" commit -m "..."` e depois `git -c push.negotiate=true push`.
-- **Versão da Fazendinha:** a cada versão, troque `VERSION` em `fazenda.js` e o `?v=` do `<script src="fazenda.js?v=...">` em `fazenda.html`. Acrescente também uma entrada em **📝 Notas de atualização**, no modal ❓ do `fazenda.html`. Versão atual: **2026.12.29.12**.
+- **Versão da Fazendinha:** a cada versão, troque `VERSION` em `fazenda.js` e o `?v=` do `<script src="fazenda.js?v=...">` em `fazenda.html`. Acrescente também uma entrada em **📝 Notas de atualização**, no modal ❓ do `fazenda.html`. Versão atual: **2026.12.29.13**. Ao mudar `admin.js`, troque também o `?v=` em `admin.html`.
 - **Cache:** o hub abre a fazenda com `?v=<tempo>`, então as atualizações chegam sem precisar limpar o cache.
 
 ## Fazendinha — arquitetura (`fazenda.js`, um IIFE)
@@ -48,10 +48,10 @@
     - `fazendinha_admin/chaves`: chaves do admin, trancadas com a senha dele.
     - `fazendinha_admin/banidos`: lista de banidos, assinada.
   - **Backup em arquivo:** `backup_fazenda_NOME_DD-MM-AAAA.txt`, com o conteúdo `FAZ2:` e lacre.
-- **Chaves do admin fixadas:** `ADMIN_KEYS` em `fazenda.js` e `PINNED_FP = '10705a2faac01ccc'` em `admin.html`. Se o admin recriar as chaves, ele manda um selo novo (`FZADMIN1:...`) para fixar de novo.
+- **Chaves do admin fixadas:** `ADMIN_KEYS` em `fazenda.js` e `PINNED_FP = '10705a2faac01ccc'` em `admin.js`. Com o selo fixado, o painel não cria chaves novas se `fazendinha_admin/chaves` sumir. Se o admin recriar as chaves, ele manda um selo novo (`FZADMIN1:...`) para fixar de novo.
 
-## Painel do admin (`admin.html`)
-- **Entrada:** só o email `celso.ppjunior@gmail.com`, com a senha do painel, que tranca as chaves. O login com confirmação por email (`EMAIL_AUTH`) está desligado até o dono ativar Email/Senha no Firebase.
+## Painel do admin (`admin.html` + `admin.js`)
+- **Entrada:** só o email do admin (lista `ALLOWED` em `admin.js`, com o SHA-256 do email em minúsculas; não grave o email em código nem na nuvem), com a senha do painel, que tranca as chaves. O login com confirmação por email (`EMAIL_AUTH`) está desligado até o dono ativar Email/Senha no Firebase.
 - **Ajustes assinados:**
   - moedas (dar, tirar, definir);
   - itens, celeiro e enfeites;
@@ -61,10 +61,16 @@
 - **Recuperar conta:** abre a cópia trancada do código do jogador.
 - **Auditoria completa** (ver `audit()`), mais 🚫 banir e desbanir.
 
+## Segurança (tudo no navegador é visível e editável: isto dificulta, não impede)
+- **Conferência do save:** `validarSave(j)` roda em tudo o que entra (load, backup, nuvem, foto do dia, `adopt`). Corrige tipos, limites e moedas acima do esperado; o resto só marca em `S.flags`. Campo novo no save precisa entrar nela.
+- **Relógio:** use sempre `agora()` (hora do servidor da própria página) nas regras. O "dia" é UTC-3 (`diaTexto`, `dayKey`).
+- **Regras dentro da ação:** nível, temporada, vaga, preço e quantidade são conferidos na função, não só no botão.
+- **Dados de outros** (visita, ajudas, painel): sempre normalizados na entrada e escapados na saída.
+- **CSP:** por `<meta>` nas duas páginas. Host novo precisa entrar em `connect-src`; script inline não roda.
+
 ## Testes
-- Usam Playwright com Firebase simulado por interceptação de rotas e um broker MQTT local (aedes, em `ws://localhost:8899`).
-- Ganchos de teste: `window.__fzTest`, `__fzCloud`, `__fzBrokers`, `__fzAdminKeys`, `__fzNow` e o objeto `window.__fz`.
-- Os scripts de teste ficaram fora do repositório, na sessão antiga. Recrie conforme precisar.
+- **Não há ganchos de teste nem modo rápido no código de produção, e não crie nenhum.** Quem precisa de acesso interno injeta o gancho na cópia em memória.
+- O laboratório fica fora do repositório (pasta `lab-seguranca` da sessão): `node servidor.js` (http://127.0.0.1:8787, Firebase simulado, chaves de teste) e `node --test testes.js`. Nunca teste contra o Firebase real.
 
 ## Pendências e ideias
 - Ativar Email/Senha no Firebase e religar `EMAIL_AUTH` no painel.

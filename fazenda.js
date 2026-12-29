@@ -2,8 +2,7 @@
 (function () {
   'use strict';
   /* ================== constantes do jogo ================== */
-  var SPEED = /[?&]rapido=1/.test(location.search) ? 60 : 1;   /* ?rapido=1: 1 min vira 1 h (para testar) */
-  var MIN = 60000 / SPEED, HOUR = 60 * MIN;
+  var MIN = 60000, HOUR = 60 * MIN;
   var N = 20, TW = 96, TH = 48, LOT = 4, LN = N / LOT;
   var CROPS = {
     rabanete: { n: 'Rabanete', c: '#e2456a', lv: 1, cost: 10, t: 20 * MIN, q: 4, sell: 5, xp: 3 },
@@ -42,18 +41,55 @@
     boneco: { n: 'Boneco de neve', lv: 1, cost: 160, w: 1, h: 1, season: 'natal' }, arvore_natal: { n: 'Árvore de Natal', lv: 2, cost: 600, w: 1, h: 1, season: 'natal' },
     treno: { n: 'Trenó do Papai Noel', lv: 3, cost: 1200, w: 2, h: 1, season: 'natal' }
   };
+  var XMAS = {
+    casa_guirlanda: { n: 'Guirlanda na porta', cost: 80, g: 'casa', d: 'Guirlanda com laço vermelho na porta da sua casa' },
+    neve_telhado: { n: 'Neve nos telhados', cost: 220, g: 'casa', d: 'Casa, celeiro e casinha com neve e pingentes de gelo' },
+    pisca_casa: { n: 'Pisca-pisca na casa', cost: 350, g: 'casa', d: 'Luzinhas coloridas piscando no telhado da casa' },
+    pisca_celeiro: { n: 'Pisca-pisca no celeiro', cost: 300, g: 'casa', d: 'Luzinhas coloridas no telhado do celeiro' },
+    sininhos: { n: 'Coleiras de sininho', cost: 150, g: 'bichos', d: 'Todos os animais ganham um sininho dourado' },
+    cachecois: { n: 'Cachecóis listrados', cost: 220, g: 'bichos', d: 'Cachecol vermelho e branco em todos os animais' },
+    gorros: { n: 'Gorros de Papai Noel', cost: 320, g: 'bichos', d: 'Todos os animais com gorrinho de Natal' },
+    nariz: { n: 'Nariz brilhante', cost: 180, g: 'bichos', d: 'As renas ganham um nariz vermelho que brilha' },
+    neve: { n: 'Neve caindo', cost: 900, g: 'efeito', d: 'Flocos de neve caindo sobre toda a fazenda' }
+  };
+  /* ================== relógio confiável ==================
+     A hora vem do servidor da própria página (cabeçalho Date) somada ao tempo decorrido aqui dentro,
+     para o relógio do aparelho não apressar a fazenda. Sem sincronizar, o tempo só anda a partir do
+     último horário conhecido, pelo tempo que a página ficou aberta. */
+  var RELOGIO_KEY = 'fazendinha.relogio';
+  function relogioGuardado() { try { var v = +localStorage.getItem(RELOGIO_KEY); return isFinite(v) && v > 0 ? v : 0; } catch (e) { return 0; } }
+  var relogio = { t: relogioGuardado() || Date.now(), p: performance.now(), ok: false }, sincP = null, aoSincronizar = [];
+  function agora() { return Math.round(relogio.t + Math.max(0, performance.now() - relogio.p)); }
+  function guardarRelogio() { try { localStorage.setItem(RELOGIO_KEY, String(agora())); } catch (e) {} }
+  function sincronizar() {
+    if (sincP) return sincP;
+    var p0 = performance.now(), ac = window.AbortController ? new AbortController() : null, to = setTimeout(function () { if (ac) ac.abort(); }, 10000);
+    sincP = fetch(location.pathname + '?hora=' + Math.random().toString(36).slice(2), { method: 'HEAD', cache: 'no-store', signal: ac ? ac.signal : undefined }).then(function (r) {
+      var d = Date.parse(r.headers.get('Date') || ''), p1 = performance.now(); if (!isFinite(d)) throw new Error('sem hora');
+      var t = d + (p1 - p0) / 2;
+      if (!relogio.ok || Math.abs(t - agora()) > 2000) { relogio = { t: t, p: p1, ok: true }; guardarRelogio(); aoSincronizar.forEach(function (fn) { try { fn(); } catch (e) {} }); }
+    }).catch(function () { setTimeout(sincronizar, 30000); }).then(function () { clearTimeout(to); sincP = null; });
+    return sincP;
+  }
+
   /* temporadas: repetem todo ano (mês, dia) */
   var SEASONS = { natal: { n: 'Natal', e: '🎄', ini: [12, 1], fim: [1, 6], ate: '6 de janeiro' } };
-  function seasonActive(k) { var s = SEASONS[k]; if (!s) return true; var d = new Date(window.__fzNow || Date.now()), v = (d.getMonth() + 1) * 100 + d.getDate(), a = s.ini[0] * 100 + s.ini[1], b = s.fim[0] * 100 + s.fim[1]; return a <= b ? v >= a && v <= b : v >= a || v <= b; }
+  /* o "dia" do jogo é sempre o de UTC-3: trocar o fuso do aparelho não rende outro dia */
+  var DSEM = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], DMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function doisD(n) { return ('0' + n).slice(-2); }
+  function diaJogo(t) { return new Date((t == null ? agora() : t) - 3 * 3600000); }
+  function diaTexto(t) { var d = diaJogo(t); return DSEM[d.getUTCDay()] + ' ' + DMES[d.getUTCMonth()] + ' ' + doisD(d.getUTCDate()) + ' ' + d.getUTCFullYear(); }   /* mesmo formato já salvo */
+  function diaNum(s) { var m = /^\w{3} (\w{3}) (\d\d) (\d{4})$/.exec(s || ''); return m ? +m[3] * 10000 + (DMES.indexOf(m[1]) + 1) * 100 + +m[2] : 0; }
+  function seasonActive(k) { var s = SEASONS[k]; if (!s) return true; var d = diaJogo(), v = (d.getUTCMonth() + 1) * 100 + d.getUTCDate(), a = s.ini[0] * 100 + s.ini[1], b = s.fim[0] * 100 + s.fim[1]; return a <= b ? v >= a && v <= b : v >= a || v <= b; }
   var PLOW = 5, START_LOTS = [6, 7, 11, 12];
   function lvlNeed(l) { return 40 + (l - 1) * 70; }
 
   /* ================== estado salvo ================== */
   var visiting = null, MINE = null;
-  var KEY = 'fazendinha.v1' + (SPEED > 1 ? '.rapido' : ''), S = null;
+  var KEY = 'fazendinha.v1', S = null;
   function lotIdx(x, y) { return Math.floor(y / LOT) * LN + Math.floor(x / LOT); }
   function fresh() {
-    var s = { v: 1, coins: 120, xp: 0, lvl: 1, lots: [], plots: {}, objs: [], animals: [], inv: {}, seen: Date.now(), daily: { day: '', streak: 0 }, nid: 1, nextLot: 0, wildGone: {} };
+    var s = { v: 1, coins: 120, xp: 0, lvl: 1, lots: [], plots: {}, objs: [], animals: [], inv: {}, seen: agora(), daily: { day: '', streak: 0 }, nid: 1, nextLot: 0, wildGone: {} };
     for (var i = 0; i < LN * LN; i++) s.lots.push(false);
     START_LOTS.forEach(function (i) { s.lots[i] = true; });
     s.objs.push({ id: s.nid++, t: 'casa', x: 4, y: 4, fixed: 1 }, { id: s.nid++, t: 'celeiro', x: 10, y: 4, fixed: 1 });
@@ -75,7 +111,7 @@
   function unpackSave(str) { var m = /^FZ2:([A-Za-z0-9+/=]+)\.([a-z0-9-]+)$/.exec(String(str || '').replace(/\s+/g, '')); if (!m) return null;
     var js = new TextDecoder().decode(scramble(b64Bytes(m[1]))), j = JSON.parse(js); return { j: j, ok: sealOf(js) === m[2] }; }
   /* contabilidade das moedas: de onde veio cada moeda (para a auditoria do admin) */
-  function stats() { if (!S.stats) S.stats = { base: S.coins || 0, earned: 0, spent: 0, bonus: 0, admin: 0, since: Date.now() }; return S.stats; }
+  function stats() { if (!S.stats) S.stats = { base: S.coins || 0, earned: 0, spent: 0, bonus: 0, admin: 0, since: agora() }; return S.stats; }
 
   /* livro de registros: de onde veio cada coisa (itens, lotes, animais, enfeites, experiência, colheita) */
   function cumXp(l) { var s = 0; for (var i = 1; i < l; i++) s += lvlNeed(i); return s; }
@@ -86,18 +122,191 @@
     (S.objs || []).forEach(function (o) { if (!o.fixed && !o.ini && (BUILD[o.t] || DECO[o.t])) acq[o.t] = (acq[o.t] || 0) + 1; });
     (S.animals || []).forEach(function (a) { ani[a.t] = (ani[a.t] || 0) + 1; });
     Object.keys(S.inv || {}).forEach(function (k) { inv += S.inv[k]; });
-    st.L = { acq: acq, ani: ani, lots: Math.max(0, (S.lots || []).filter(Boolean).length - 4), xm: Object.assign({}, (S.xmas && S.xmas.owned) || {}), xpTot: cumXp(S.lvl || 1) + (S.xp || 0), xp0: cumXp(S.lvl || 1) + (S.xp || 0), harv: inv, sold: 0, src: { venda: 0, animal: 0, outro: Math.max(0, st.earned || 0) }, since: Date.now() };
+    st.L = { acq: acq, ani: ani, lots: Math.max(0, (S.lots || []).filter(Boolean).length - 4), xm: Object.assign({}, (S.xmas && S.xmas.owned) || {}), xpTot: cumXp(S.lvl || 1) + (S.xp || 0), xp0: cumXp(S.lvl || 1) + (S.xp || 0), harv: inv, sold: 0, src: { venda: 0, animal: 0, outro: Math.max(0, st.earned || 0) }, since: agora() };
     return st.L;
   }
   function expectedCoins(st) { return st.base + st.earned + st.bonus + st.admin + (st.help || 0) - st.spent; }
-  function markTamper(j, why) { if (!j.flags) j.flags = {}; j.flags[why] = Date.now(); var st = j.stats; if (st && why === 'lacre') { var e = Math.max(0, expectedCoins(st)); if (j.coins > e) j.coins = e; } }
-  function load() { var raw = ''; try { raw = localStorage.getItem(KEY) || ''; if (raw.slice(0, 4) === 'FZ2:') { var u = null; try { u = unpackSave(raw); } catch (e) { u = null; } if (!u) { try { localStorage.setItem(KEY + '.estragado', raw); } catch (e) {} TAMPER = 'quebrado'; return null; } if (u && u.j && u.j.v === 1) { if (!u.ok) { TAMPER = true; markTamper(u.j, 'lacre'); } return u.j; } return null; } var j = JSON.parse(raw || 'null'); if (j && j.v === 1) return j; } catch (e) {} return null; }
+  function markTamper(j, why) { if (!j.flags) j.flags = {}; j.flags[why] = agora(); var st = j.stats; if (st && why === 'lacre') { var e = Math.max(0, expectedCoins(st)); if (j.coins > e) j.coins = e; } }
+  function load() {
+    var raw = ''; try { raw = localStorage.getItem(KEY) || ''; } catch (e) { return null; }
+    if (!raw) return null;
+    var estragado = function () { try { localStorage.setItem(KEY + '.estragado', raw); } catch (e) {} TAMPER = 'quebrado'; return null; };
+    try {
+      if (raw.slice(0, 4) === 'FZ2:') { var u = unpackSave(raw); if (!u || !validarSave(u.j)) return estragado(); if (!u.ok) { TAMPER = true; markTamper(u.j, 'lacre'); } return u.j; }
+      var j = JSON.parse(raw);   /* save de antes do lacre: só vale sem contabilidade, com limites */
+      if (!j || j.stats !== undefined || !validarSave(j, { semlacre: true })) return estragado();
+      return j;
+    } catch (e) { return estragado(); }
+  }
+
+  /* ================== conferência do save ==================
+     Passa em tudo o que entra (navegador, backup, nuvem, foto do dia). Tipos e limites são sempre
+     corrigidos; o que só parece estranho é anotado em S.flags para o admin olhar, sem tirar nada. */
+  var FLAGS = ['lacre', 'semlacre', 'valores', 'moedas', 'celeiro', 'itens', 'lotes', 'animais', 'capacidade', 'nivel'], FIXOS = { casa: 1, celeiro: 1, casinha: 1 };
+  function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function ehObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+  function obj(v) { return ehObj(v) ? v : {}; }
+  function arr(v) { return Array.isArray(v) ? v : []; }
+  function texto(v, n) { return typeof v === 'string' ? v.replace(/[<>\u0000-\u001f]/g, '').slice(0, n) : ''; }
+  function num(v, min, max, d) { return typeof v === 'number' && isFinite(v) ? Math.max(min, Math.min(max, v)) : d; }
+  function inteiro(v, min, max, d) { return Math.floor(num(v, min, max, d)); }
+  function idJogador(v) { return typeof v === 'string' && /^[a-z0-9]{4,24}$/.test(v); }
+  function tipoConhecido(t) { return typeof t === 'string' && (has(BUILD, t) || has(DECO, t) || has(FIXOS, t)); }
+  function itemConhecido(k) { return has(BUILD, k) || has(DECO, k); }
+  function bemConhecido(k) { return has(CROPS, k) || has(PRODUCTS, k); }
+  function contagem(v, vale, max, ruim) { var out = {}, src = obj(v); Object.keys(src).forEach(function (k) { if (!vale(k)) { ruim(); return; } var n = inteiro(src[k], 0, max, 0); if (n !== src[k]) ruim(); if (n) out[k] = n; }); return out; }
+  function marcas(v, vale) { var out = {}, src = obj(v); Object.keys(src).forEach(function (k) { if (vale(k) && src[k]) out[k] = 1; }); return out; }
+  function temTamanho(o) { var d = def(o.t); return o.x >= 0 && o.y >= 0 && o.x + d.w <= N && o.y + d.h <= N && o.x === Math.floor(o.x) && o.y === Math.floor(o.y); }
+  function contadorDia(v) { if (!ehObj(v)) return undefined; var per = {}; Object.keys(obj(v.per)).forEach(function (k) { if (idJogador(k)) per[k] = inteiro(v.per[k], 0, 1000, 0); }); return { day: diaNum(v.day) ? v.day : '', n: inteiro(v.n, 0, 1000, 0), per: per }; }
+  function validarSave(j, op) {
+    if (!ehObj(j) || j.v !== 1) return null;
+    op = op || {};
+    var achados = {}, ruim = function (w) { achados[w || 'valores'] = 1; }, valor = function () { ruim('valores'); };
+    var conf = function (v, min, max, d, w) { var n = inteiro(v, min, max, d); if (v !== undefined && v !== null && n !== v) ruim(w); return n; };
+    var tempo = function (v, d) { return num(v, 0, 1e14, d); };
+    var k, temStats = ehObj(j.stats);
+
+    j.coins = conf(j.coins, 0, 1e9, 0); j.lvl = conf(j.lvl, 1, 999, 1); j.xp = conf(j.xp, 0, 1e9, 0);
+    if (j.helpXp !== undefined) j.helpXp = conf(j.helpXp, 0, 2000, 0);
+    var teto = lvlNeed(j.lvl) - 1 + (j.helpXp || 0); if (j.xp > teto) { j.xp = teto; ruim('nivel'); }
+
+    var lots = []; for (k = 0; k < LN * LN; k++) lots.push(!!arr(j.lots)[k] || START_LOTS.indexOf(k) >= 0); j.lots = lots;
+    var nLotes = lots.filter(Boolean).length;
+    j.nextLot = Math.max(conf(j.nextLot, 0, LN * LN, 0), nLotes - START_LOTS.length);
+
+    var plots = {};
+    Object.keys(obj(j.plots)).forEach(function (key) {
+      var i = +key, p = j.plots[key]; if (!(i >= 0 && i < N * N && String(Math.floor(i)) === key) || !ehObj(p)) return valor();
+      if (!lots[lotIdx(i % N, Math.floor(i / N))]) ruim('lotes');
+      if (!p.crop) { p.crop = null; plots[key] = p; return; }   /* canteiro vazio: o resto é ignorado até plantar */
+      if (!has(CROPS, p.crop)) { valor(); plots[key] = { crop: null }; return; }
+      p.g = num(p.g, 0, CROPS[p.crop].t, 0); p.w = tempo(p.w, 0); p.ripe = tempo(p.ripe, 0); p.weed = p.weed ? 1 : 0; p.bug = p.bug ? 1 : 0; if (p.pop !== undefined) p.pop = num(p.pop, 0, 1e14, 0);
+      plots[key] = p;
+    });
+    j.plots = plots;
+
+    j.bag = contagem(j.bag, itemConhecido, 9999, valor);
+    j.inv = contagem(j.inv, bemConhecido, 1e6, valor);
+
+    var objs = [], ids = {}, fixos = {}, iniciais = {}, maior = 0, soltos = [];
+    arr(j.objs).slice(0, 420).forEach(function (o) {
+      if (!ehObj(o) || !tipoConhecido(o.t)) return valor();
+      if (has(FIXOS, o.t)) { if (fixos[o.t]) return valor(); fixos[o.t] = 1; o.fixed = 1; } else if (o.fixed) { delete o.fixed; valor(); }
+      if (!temTamanho(o)) { valor(); if (has(FIXOS, o.t)) return; soltos.push(o.t); return; }   /* fora do mapa: volta para o inventário */
+      if (o.ini) { iniciais[o.t] = (iniciais[o.t] || 0) + 1; if ((o.t !== 'arvore' && o.t !== 'flores') || iniciais[o.t] > 2) { delete o.ini; valor(); } else o.ini = 1; }
+      if (o.b !== undefined) o.b = o.b ? 1 : 0; if (o.fr !== undefined && o.fr !== null) o.fr = tempo(o.fr, 0);
+      if (!(o.id === inteiro(o.id, 1, 1e9, 0)) || ids[o.id]) { o.id = 0; valor(); } else { ids[o.id] = 1; maior = Math.max(maior, o.id); }
+      objs.push(o);
+    });
+    soltos.forEach(function (t) { j.bag[t] = (j.bag[t] || 0) + 1; });
+    [['casa', 4, 4], ['celeiro', 10, 4]].forEach(function (c) { if (!fixos[c[0]]) { valor(); objs.push({ id: 0, t: c[0], x: c[1], y: c[2], fixed: 1 }); } });
+
+    var animais = [], aids = {}, ocup = {}, casas = {};
+    objs.forEach(function (o) { if (!o.id) { o.id = ++maior; } if (BUILD[o.t] && has(BUILD, o.t) && BUILD[o.t].cap) casas[o.id] = o; });
+    arr(j.animals).slice(0, 500).forEach(function (a) {
+      if (!ehObj(a) || !has(ANIMALS, a.t)) return valor();
+      var A = ANIMALS[a.t], cap = BUILD[A.home].cap, h = casas[a.home];
+      if (!h || h.t !== A.home || (ocup[h.id] || 0) >= cap) {
+        ruim('capacidade'); h = objs.filter(function (o) { return o.t === A.home && (ocup[o.id] || 0) < cap; })[0];
+        if (!h) return; a.home = h.id;                                     /* sem vaga em nenhuma casa: não existe no jogo */
+      }
+      ocup[h.id] = (ocup[h.id] || 0) + 1; a.fed = tempo(a.fed, 0); if (a.l !== undefined) a.l = tempo(a.l, 0);
+      if (!(a.id === inteiro(a.id, 1, 1e9, 0)) || aids[a.id] || ids[a.id]) { a.id = ++maior; valor(); } else maior = Math.max(maior, a.id);
+      aids[a.id] = 1; animais.push(a);
+    });
+    j.objs = objs; j.animals = animais; j.nid = Math.max(inteiro(j.nid, 1, 1e9, 1), maior + 1);
+
+    var x = obj(j.xmas), temX = function (k2) { return has(XMAS, k2); };
+    j.xmas = { owned: marcas(x.owned, temX), on: marcas(x.on, temX) };
+
+    var wg = {}; Object.keys(obj(j.wildGone)).forEach(function (k2) { if (/^\d{1,2},\d{1,2}$/.test(k2)) wg[k2] = 1; }); j.wildGone = wg;
+
+    var dl = obj(j.daily); j.daily = { day: diaNum(dl.day) ? dl.day : '', streak: conf(dl.streak, 0, 7, 0) };
+    ['instDay', 'helpDay', 'helpIn'].forEach(function (k2) { if (j[k2] !== undefined) { var c = contadorDia(j[k2]); if (c) j[k2] = c; else delete j[k2]; } });
+
+    ['seen', 'mod', 'born', 'lastRoll', 'banAt'].forEach(function (k2) { if (j[k2] !== undefined) j[k2] = tempo(j[k2], 0); });
+    var curtas = function (v, n) { return arr(v).filter(function (s) { return typeof s === 'string' && s.length <= 40; }).slice(-n); };
+    if (j.grants !== undefined) j.grants = curtas(j.grants, 300);
+    if (j.helpsDone !== undefined) j.helpsDone = curtas(j.helpsDone, 200);
+    if (j.cps !== undefined) j.cps = arr(j.cps).filter(function (d) { return /^\d{4}-\d\d-\d\d$/.test(d); }).slice(-7);
+    if (j.cp !== undefined && !/^\d{4}-\d\d-\d\d$/.test(j.cp)) delete j.cp;
+    if (j.gifts !== undefined) j.gifts = arr(j.gifts).filter(ehObj).slice(-60).map(function (g) { return { at: tempo(g.at, 0), items: arr(g.items).slice(0, 20).map(function (s) { return String(s).slice(0, 80); }), note: typeof g.note === 'string' ? g.note.slice(0, 80) : '' }; });
+
+    if (j.me !== undefined) {
+      var me = obj(j.me); if (!idJogador(me.id)) { if (me.id !== undefined) valor(); me = null; }
+      if (me) { me.name = texto(me.name, 20); if (me.code !== undefined && !/^[A-Z0-9]{16}$/.test(me.code)) delete me.code; if (me.esc !== undefined) me.esc = String(me.esc).slice(0, 80); if (!ehObj(me.priv) || !ehObj(me.pub)) { delete me.priv; delete me.pub; } j.me = me; } else delete j.me;
+    }
+    if (j.pets !== undefined) { var pets = {}; ['cachorro', 'burro'].forEach(function (t) { var P = obj(j.pets)[t]; if (ehObj(P)) pets[t] = { n: texto(P.n, 16) }; }); j.pets = pets; }
+    if (j.opts !== undefined) j.opts = { fh: obj(j.opts).fh !== false };
+    if (j.care !== undefined) {
+      var care = { pens: {}, pets: {} };
+      ['pens', 'pets'].forEach(function (kind) { var src = obj(obj(j.care)[kind]); Object.keys(src).forEach(function (id) {
+        var c = src[id]; if (!ehObj(c) || !(kind === 'pens' ? /^\d{1,9}$/.test(id) : id === 'cachorro' || id === 'burro')) return;
+        care[kind][id] = { w: tempo(c.w, 0), f: tempo(c.f, 0), l: num(c.l, -1e14, 1e14, 0), dn: tempo(c.dn, 0), dirt: arr(c.dirt).filter(function (d) { return ehObj(d) && typeof d.id === 'string' && d.id.length <= 12 && isFinite(d.x) && isFinite(d.y); }).slice(0, 3) };
+      }); });
+      j.care = care;
+    }
+    if (j.ban !== undefined) { if (ehObj(j.ban)) j.ban = { at: tempo(j.ban.at, 0), motivo: texto(j.ban.motivo, 120), name: texto(j.ban.name, 20) }; else delete j.ban; }
+
+    if (!temStats) {                       /* sem contabilidade: fazenda antiga, com teto */
+      delete j.stats; if (j.coins > 3000) { j.coins = 3000; ruim('moedas'); }
+    } else {
+      var st = j.stats; ['base', 'earned', 'spent', 'bonus'].forEach(function (k2) { st[k2] = conf(st[k2], 0, 1e12, 0); });
+      st.admin = conf(st.admin, -1e12, 1e12, 0); if (st.help !== undefined) st.help = conf(st.help, 0, 1e12, 0); st.since = tempo(st.since, 0);
+      var esperado = expectedCoins(st); if (j.coins > esperado + 5) { j.coins = Math.max(0, esperado); ruim('moedas'); }
+      if (st.L !== undefined && !ehObj(st.L)) { delete st.L; valor(); }
+      if (st.L) conferirLivro(j, st.L, ruim, valor);
+    }
+
+    if (op.semlacre) {                     /* arquivo sem lacre não prova nada: limites apertados */
+      if (j.lvl > 10) { j.lvl = 10; j.xp = 0; ruim('nivel'); }
+      for (k in j.inv) if (j.inv[k] > 100) { j.inv[k] = 100; ruim('celeiro'); }
+      for (k in j.bag) if (j.bag[k] > 10) { j.bag[k] = 10; ruim('itens'); }
+      achados.semlacre = 1;
+    }
+    var fl = {}; FLAGS.forEach(function (k2) { var v = obj(j.flags)[k2]; if (v) fl[k2] = num(v, 0, 1e14, 1); });
+    Object.keys(achados).forEach(function (w) { if (!fl[w]) fl[w] = agora(); });
+    if (Object.keys(fl).length) j.flags = fl; else delete j.flags;
+    return j;
+  }
+  /* coerência com o livro de registros. Sobra no celeiro e no inventário é retirada; o resto é só anotado. */
+  function conferirLivro(j, L, ruim, valor) {
+    var tem = function () { return true; }, k;
+    L.acq = contagem(L.acq, itemConhecido, 1e9, valor); L.ani = contagem(L.ani, function (t) { return has(ANIMALS, t); }, 1e9, valor); L.xm = marcas(L.xm, tem);
+    ['lots', 'harv', 'sold'].forEach(function (k2) { L[k2] = inteiro(L[k2], 0, 1e12, 0); });
+    L.xpTot = num(L.xpTot, 0, 1e12, 0); L.xp0 = num(L.xp0, 0, 1e12, 0); L.since = num(L.since, 0, 1e14, 0);
+    var src = obj(L.src); L.src = { venda: num(src.venda, 0, 1e12, 0), animal: num(src.animal, 0, 1e12, 0), outro: num(src.outro, 0, 1e12, 0) };
+    var postos = {}; j.objs.forEach(function (o) { if (!o.fixed && !o.ini) postos[o.t] = (postos[o.t] || 0) + 1; });
+    for (k in j.bag) { var sobra = j.bag[k] + (postos[k] || 0) - (L.acq[k] || 0); if (sobra > 0) { ruim('itens'); j.bag[k] -= Math.min(j.bag[k], sobra); if (!j.bag[k]) delete j.bag[k]; } }
+    for (k in postos) if (postos[k] > (L.acq[k] || 0)) ruim('itens');
+    var total = 0; for (k in j.inv) total += j.inv[k];
+    var excesso = total - Math.max(0, L.harv - L.sold) - 2;
+    if (excesso > 0) { ruim('celeiro'); Object.keys(j.inv).sort(function (a, b) { return j.inv[b] - j.inv[a]; }).forEach(function (k2) { var n = Math.min(excesso, j.inv[k2]); j.inv[k2] -= n; excesso -= n; if (!j.inv[k2]) delete j.inv[k2]; }); }
+    if (j.lots.filter(Boolean).length - START_LOTS.length > L.lots) ruim('lotes');
+    var ac = {}; j.animals.forEach(function (a) { ac[a.t] = (ac[a.t] || 0) + 1; });
+    for (k in ac) if (ac[k] > (L.ani[k] || 0)) ruim('animais');
+    for (k in j.xmas.owned) if (!L.xm[k]) ruim('itens');
+    if (cumXp(j.lvl) + j.xp > L.xpTot + 2 + (j.helpXp || 0)) ruim('nivel');
+  }
+  /* carimbos de hora no futuro (relógio do aparelho adiantado): puxa para agora, sem apagar nada */
+  function ajustarFuturo(s, t) {
+    var lim = t + 2 * MIN, puxa = function (o, k, novo) { if (o && o[k] > lim) o[k] = novo === undefined ? t : novo; };
+    ['seen', 'mod', 'born', 'lastRoll'].forEach(function (k) { puxa(s, k); });
+    if (s.stats) { puxa(s.stats, 'since'); puxa(s.stats.L, 'since'); }
+    var hoje = diaNum(diaTexto(t));
+    ['daily', 'instDay', 'helpDay', 'helpIn'].forEach(function (k) { if (s[k] && diaNum(s[k].day) > hoje) s[k].day = diaTexto(t); });
+    var k; for (k in s.plots) { puxa(s.plots[k], 'w'); puxa(s.plots[k], 'ripe'); }
+    (s.animals || []).forEach(function (a) { puxa(a, 'fed'); puxa(a, 'l'); });
+    (s.objs || []).forEach(function (o) { if (o.fr > t + APPLE_T + 2 * MIN) o.fr = t + APPLE_T; });
+    if (s.care) ['pens', 'pets'].forEach(function (kind) { for (var id in s.care[kind]) { var c = s.care[kind][id]; puxa(c, 'w'); puxa(c, 'f'); puxa(c, 'l'); if (c.dn > t + 2 * CARE.sujeira) c.dn = t + CARE.sujeira; } });
+    (s.gifts || []).forEach(function (g) { puxa(g, 'at'); });
+  }
   var saveT = null, storeOk = true;
-  function save() { if (visiting) return; S.mod = Date.now(); clearTimeout(saveT); saveT = setTimeout(saveNow, 600); pubSoon(); cloudSaveSoon(); }
-  function saveNow() { if (visiting) return; S.seen = Date.now(); try { localStorage.setItem(KEY, packSave(S)); } catch (e) { if (storeOk) { storeOk = false; toast('⚠️ Este navegador não deixou salvar. Use o 💾 Backup.'); } } }
+  function save() { if (visiting) return; S.mod = Math.max(agora(), (S.mod || 0) + 1); clearTimeout(saveT); saveT = setTimeout(saveNow, 600); pubSoon(); cloudSaveSoon(); }
+  function saveNow() { if (visiting) return; S.seen = agora(); try { localStorage.setItem(KEY, packSave(S)); } catch (e) { if (storeOk) { storeOk = false; toast('⚠️ Este navegador não deixou salvar. Use o 💾 Backup.'); } } }
   addEventListener('visibilitychange', function () { if (document.hidden) saveNow(); });
   addEventListener('pagehide', saveNow);
-  S = load() || fresh(); if (!S.born) S.born = Date.now(); stats(); ledger(); var BOOTMOD = S.mod || S.seen || 0; if (!S.wildGone) S.wildGone = {}; if (!S.bag) S.bag = {}; if (!S.xmas) S.xmas = { owned: {}, on: {} };
+  S = load() || fresh(); if (!relogioGuardado() && S.seen) relogio.t = Math.min(S.seen, Date.now()); var BOOTSEEN = S.seen || 0; if (!S.born) S.born = agora(); stats(); ledger(); var BOOTMOD = S.mod || S.seen || 0; if (!S.wildGone) S.wildGone = {}; if (!S.bag) S.bag = {}; if (!S.xmas) S.xmas = { owned: {}, on: {} };
 
   /* ================== mapa fixo (o mesmo para todos) ================== */
   function rnd(seed) { var a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) | 0; var t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -114,7 +323,7 @@
   /* ================== ajudas ================== */
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
-  function fmt(ms) { ms = Math.max(0, ms) * SPEED; var m = Math.ceil(ms / 60000); if (m < 60) return m + ' min'; var h = Math.floor(m / 60); m = m % 60; return h + 'h' + (m ? ' ' + m + 'min' : ''); }
+  function fmt(ms) { ms = Math.max(0, ms); var m = Math.ceil(ms / 60000); if (m < 60) return m + ' min'; var h = Math.floor(m / 60); m = m % 60; return h + 'h' + (m ? ' ' + m + 'min' : ''); }
   function toast(msg, ms) { var t = $('toast'); t.innerHTML = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(function () { t.classList.remove('on'); }, ms || 1800); }
   var AC = null;
   function tone(f, d, v, type, delay) { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); var t = AC.currentTime + (delay || 0), o = AC.createOscillator(), g = AC.createGain(); o.type = type || 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v || 0.05, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + d + 0.02); } catch (e) {} }
@@ -124,7 +333,7 @@
   function objAt(x, y) { for (var k = 0; k < S.objs.length; k++) { var o = S.objs[k], d = def(o.t); if (x >= o.x && y >= o.y && x < o.x + d.w && y < o.y + d.h) return o; } return null; }
   function wildAt(x, y) { for (var k = 0; k < WILD.length; k++) if (WILD[k].x === x && WILD[k].y === y && !S.wildGone[x + ',' + y]) return WILD[k]; return null; }
   function addXp(n) { S.xp += n; ledger().xpTot += n; while (S.xp >= lvlNeed(S.lvl)) { S.xp -= lvlNeed(S.lvl); S.lvl++; fx.push({ k: 'lvl', t0: performance.now() }); toast('⭐ Nível ' + S.lvl + '! Novidades liberadas na loja', 2600); [523, 659, 784, 1047].forEach(function (f, k) { tone(f, 0.3, 0.06, 'triangle', k * 0.1); }); } hud(); }
-  function pay(n) { if (S.coins < n) { toast('Faltam ' + (n - S.coins) + ' 🪙'); tone(196, 0.2, 0.04); return false; } S.coins -= n; stats().spent += n; hud(); return true; }
+  function pay(n) { if (visiting || S.ban || !(n >= 0 && n === Math.floor(n))) return false; if (S.coins < n) { toast('Faltam ' + (n - S.coins) + ' 🪙'); tone(196, 0.2, 0.04); return false; } S.coins -= n; stats().spent += n; hud(); return true; }
   function earn(n, src) { S.coins += n; stats().earned += n; var L = ledger(); L.src[src || 'outro'] = (L.src[src || 'outro'] || 0) + n; hud(); }
   function invCount() { var n = 0; for (var k in S.inv) n += S.inv[k]; return n; }
   function hud() {
@@ -630,17 +839,6 @@
      Cosméticos e efeitos são comprados uma vez e podem ser ligados e desligados. */
   var PREVX = null;
   function xmasOn(k) { return !!((PREVX && PREVX[k]) || (S.xmas && S.xmas.on && S.xmas.on[k])); }
-  var XMAS = {
-    casa_guirlanda: { n: 'Guirlanda na porta', cost: 80, g: 'casa', d: 'Guirlanda com laço vermelho na porta da sua casa' },
-    neve_telhado: { n: 'Neve nos telhados', cost: 220, g: 'casa', d: 'Casa, celeiro e casinha com neve e pingentes de gelo' },
-    pisca_casa: { n: 'Pisca-pisca na casa', cost: 350, g: 'casa', d: 'Luzinhas coloridas piscando no telhado da casa' },
-    pisca_celeiro: { n: 'Pisca-pisca no celeiro', cost: 300, g: 'casa', d: 'Luzinhas coloridas no telhado do celeiro' },
-    sininhos: { n: 'Coleiras de sininho', cost: 150, g: 'bichos', d: 'Todos os animais ganham um sininho dourado' },
-    cachecois: { n: 'Cachecóis listrados', cost: 220, g: 'bichos', d: 'Cachecol vermelho e branco em todos os animais' },
-    gorros: { n: 'Gorros de Papai Noel', cost: 320, g: 'bichos', d: 'Todos os animais com gorrinho de Natal' },
-    nariz: { n: 'Nariz brilhante', cost: 180, g: 'bichos', d: 'As renas ganham um nariz vermelho que brilha' },
-    neve: { n: 'Neve caindo', cost: 900, g: 'efeito', d: 'Flocos de neve caindo sobre toda a fazenda' }
-  };
   function xmasState() { if (!S.xmas) S.xmas = { owned: {}, on: {} }; return S.xmas; }
 
   /* ---------- enfeites do mapa ---------- */
@@ -878,7 +1076,7 @@
   function drawTrough(o, d) {
     var p = iso(o.x + 0.65, o.y + d.h - 0.45); shadow(p[0], p[1], 22, 7);
     poly([[p[0] - 20, p[1] - 10], [p[0] + 6, p[1] + 3], [p[0] + 20, p[1] - 4], [p[0] + 20, p[1] - 14], [p[0] - 6, p[1] - 27], [p[0] - 20, p[1] - 20]]); fillS('#9a6232', 1.8);
-    var pc = S.care && S.care.pens && S.care.pens[o.id], dry = pc && lvl(pc.w, CARE.agua, Date.now()) < 35;
+    var pc = S.care && S.care.pens && S.care.pens[o.id], dry = pc && lvl(pc.w, CARE.agua, agora()) < 35;
     poly([[p[0] - 16, p[1] - 19], [p[0] + 6, p[1] - 8], [p[0] + 16, p[1] - 13], [p[0] - 6, p[1] - 24]]); fillS(dry ? '#7a5636' : o.t === 'galinheiro' ? '#e8c35a' : '#6fb6e8', 1.4); if (dry && o.id) bubble(p[0], p[1] - 30, '💧', WT, '#e8f6ff');
     if (o.t === 'curral') { var b = iso(o.x + 1.5, o.y + d.h - 0.35); bucket(b[0], b[1]); }
     if (o.t === 'galinheiro') { var n = iso(o.x + 0.45, o.y + 0.55); nest(n[0], n[1]); }
@@ -1037,13 +1235,13 @@
   /* ================== laço de desenho ================== */
   var clouds = []; for (i = 0; i < 5; i++) clouds.push({ x: Math.random() * 2400 - 600, y: Math.random() * 900 - 200, s: 0.6 + Math.random() * 0.8, v: 6 + Math.random() * 8 });
   var flies = []; for (i = 0; i < 4; i++) flies.push({ a: Math.random() * 7, c: ['#ffb3d0', '#ffe27a', '#bfa6ff', '#9be7ff'][i] });
-  function hourNow() { var d = new Date(); return d.getHours() + d.getMinutes() / 60; }
+  function hourNow() { var d = new Date(agora()); return d.getHours() + d.getMinutes() / 60; }
   function dayTint() { var h = hourNow(); if (h >= 7 && h < 17.5) return null; if (h >= 17.5 && h < 19.5) return 'rgba(255,140,60,' + (0.06 + 0.12 * (h - 17.5) / 2) + ')'; if (h >= 5.5 && h < 7) return 'rgba(255,170,90,.14)'; return 'rgba(20,30,90,.36)'; }
   function isNight() { var h = hourNow(); return h >= 19 || h < 6; }
   var lastFrame = performance.now();
   function frame(tnow) {
     requestAnimationFrame(frame);
-    var now = Date.now(), dt = Math.min(0.1, (tnow - lastFrame) / 1000), anim = tnow; lastFrame = tnow; WT = tnow; var _ft0 = performance.now();
+    var now = agora(), dt = Math.min(0.1, (tnow - lastFrame) / 1000), anim = tnow; lastFrame = tnow; WT = tnow;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     var sky = ctx.createRadialGradient(W / 2, H / 2, 50, W / 2, H / 2, Math.max(W, H) * 0.8); sky.addColorStop(0, '#5cb85a'); sky.addColorStop(1, '#2f7d3e'); ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
     ctx.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, dpr * cam.x, dpr * cam.y);
@@ -1107,7 +1305,6 @@
     clouds.forEach(function (c) { c.x += c.v * dt; if (c.x > 2200) c.x = -900; var p = iso(0, 0); ctx.fillStyle = 'rgba(20,50,20,.07)'; ctx.beginPath(); ctx.ellipse(c.x - 900, c.y + 300, 170 * c.s, 64 * c.s, 0, 0, 7); ctx.fill(); });
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); var sun = ctx.createLinearGradient(0, 0, W, H); sun.addColorStop(0, 'rgba(255,250,215,.18)'); sun.addColorStop(0.5, 'rgba(255,250,215,0)'); sun.addColorStop(1, 'rgba(20,40,60,.08)'); ctx.fillStyle = sun; ctx.fillRect(0, 0, W, H); drawSnowfall(dt); var tint = dayTint(); if (tint) { ctx.fillStyle = tint; ctx.fillRect(0, 0, W, H); }
     fx.forEach(function (f) { if (f.k !== 'lvl') return; var a = (anim - f.t0) / 900; ctx.fillStyle = 'rgba(255,230,120,' + 0.35 * (1 - a) + ')'; ctx.fillRect(0, 0, W, H); });
-    if (window.__fzTest) (window.__ft = window.__ft || []).push(performance.now() - _ft0);
     /* animais passeiam dentro do cercado */
     S.animals.forEach(function (a) { var L = liveAnimal(a), h = homeOf(a); if (!L || !h) return; var d = def(h.t), dist = Math.hypot(L.tx - L.x, L.ty - L.y);
       if (dist < 0.02) { if (Math.random() < 0.006) { L.tx = h.x + 0.35 + Math.random() * (d.w - 0.7); L.ty = h.y + 0.35 + Math.random() * (d.h - 0.7); } }
@@ -1132,11 +1329,11 @@
   function lotPrice() { return Math.round(250 * Math.pow(1.55, S.nextLot) / 10) * 10; }
   function lotBuyable(li) { if (S.lots[li]) return false; var lx = li % LN, ly = Math.floor(li / LN); return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(function (d) { var nx = lx + d[0], ny = ly + d[1]; return nx >= 0 && ny >= 0 && nx < LN && ny < LN && S.lots[ny * LN + nx]; }); }
   function fxAt(x, y, s, c) { fx.push({ k: 'txt', x: x + 0.5, y: y + 0.5, t0: performance.now(), s: s, c: c, d: 1200 }); }
-  function ask(msg) { return window.__fzTest ? true : confirm(msg); }
+  function ask(msg) { return confirm(msg); }
   function tap(x, y) {
     if ((MINE || S).ban) { showBan((MINE || S).ban); return; }
     if (visiting) { if (x >= 0 && y >= 0 && x < N && y < N) helpTap(x, y); return; }
-    var now = Date.now(); if (x < 0 || y < 0 || x >= N || y >= N) return;
+    var now = agora(); if (x < 0 || y < 0 || x >= N || y >= N) return;
     if (placing) {
       if (!canPlace(placing.t, x, y)) { toast('Não cabe aí: precisa de grama livre no seu terreno'); tone(196, 0.15, 0.04); return; }
       var t0 = placing.t; if (!(S.bag[t0] > 0)) { stopPlacing(); return; } S.bag[t0]--; if (!S.bag[t0]) delete S.bag[t0];
@@ -1172,19 +1369,21 @@
     askInstant(k);
   }
   function plant(p, id, x, y, now) {
+    if (!has(CROPS, id) || !p || p.crop || !owned(x, y)) return;
     var c = CROPS[id]; if (S.lvl < c.lv) { toast('🔒 ' + c.n + ' libera no nível ' + c.lv); return; }
     if (!pay(c.cost)) return;
     p.crop = id; p.g = 0; p.w = now; p.ripe = 0; p.weed = 0; p.bug = 0; p.pop = performance.now();
     fx.push({ k: 'dust', x: x + 0.5, y: y + 0.5, t0: performance.now() }); fx.push({ k: 'drop', x: x + 0.5, y: y + 0.5, t0: performance.now(), d: 700 }); tone(330, 0.12, 0.05, 'triangle'); tone(495, 0.12, 0.04, 'triangle', 0.06); save();
   }
   function harvest(p, x, y) {
+    if (visiting || S.ban || !has(CROPS, p.crop) || stage(p, agora()) !== 3 || withered(p, agora())) return;
     var c = CROPS[p.crop], q = c.q; if (p.weed) q = Math.round(q * 0.75); if (p.bug) q = Math.round(q * 0.75);
     S.inv[p.crop] = (S.inv[p.crop] || 0) + q; ledger().harv += q; addXp(c.xp);
     fxAt(x, y, '+' + q + ' ' + c.n.toLowerCase(), '#2f6a1a'); for (var i2 = 0; i2 < 8; i2++) fx.push({ k: 'spark', x: x + 0.5, y: y + 0.5, t0: performance.now(), a: i2 / 8 * 6.28, c: c.c });
     p.crop = null; p.weed = p.bug = 0; chime(); save(); hud();
   }
   function waterAll() {
-    if (!S.objs.some(function (o) { return o.t === 'poco'; })) return; var now = Date.now(), n = 0, k, p;
+    if (!S.objs.some(function (o) { return o.t === 'poco'; })) return; var now = agora(), n = 0, k, p;
     for (k in S.plots) { p = S.plots[k]; if (p.crop) { settle(p, now); if (needsWater(p, now)) n++; } }
     if (!n) { toast('Tudo regado 💧'); return; } if (!pay(n)) return;
     for (k in S.plots) { p = S.plots[k]; if (p.crop && needsWater(p, now)) { water(p, now); fx.push({ k: 'drop', x: k % N + 0.5, y: Math.floor(k / N) + 0.5, t0: performance.now(), d: 700 }); } }
@@ -1192,6 +1391,7 @@
   }
   function animalNearPt(wx, wy) { var best = null, bd = 0.7; S.animals.forEach(function (a) { var L = liveAnimal(a); if (!L) return; var d = Math.hypot(L.x - wx, L.y - wy); if (d < bd) { bd = d; best = a; } }); return best; }
   function feedOrCollect(a, now) {
+    if (visiting || S.ban) return;
     var A = ANIMALS[a.t], st = animalState(a, now), L = liveAnimal(a);
     if (st === 'fome') { if (!pay(A.feed)) return; a.fed = now; fx.push({ k: 'txt', x: L.x, y: L.y, t0: performance.now(), s: '🌾 −' + A.feed + ' 🪙', c: '#7a4a00', d: 1000 }); tone(520, 0.08, 0.04); tone(620, 0.08, 0.04, 'sine', 0.06); save(); return; }
     if (st === 'pronto') { var pr = A.prod; S.inv[pr] = (S.inv[pr] || 0) + 1; ledger().harv += 1; a.fed = 0; addXp(A.xp); fx.push({ k: 'txt', x: L.x, y: L.y, t0: performance.now(), s: '+1 ' + PRODUCTS[pr].e, c: '#2f6a1a', d: 1200 }); chime(); save(); hud(); return; }
@@ -1199,9 +1399,9 @@
     toast('💗 ' + A.n + ': ' + PRODUCTS[A.prod].n.toLowerCase() + ' em ' + fmt(prodTime(a) - (now - a.fed)) + ' · ' + moodOf(a, now).face + ' humor ' + moodOf(a, now).m + '%');
   }
   function placingText() { if (placing) $('placetxt').textContent = 'Escolha onde colocar: ' + (BUILD[placing.t] || DECO[placing.t]).n + ' (🎒 ' + (S.bag[placing.t] || 0) + ' no inventário)'; }
-  function startPlacing(t) { if (!(S.bag[t] > 0)) return; placing = { t: t }; $('placebar').classList.add('on'); placingText(); cv.classList.add('place'); closeAll(); }
+  function startPlacing(t) { if (visiting || !itemConhecido(t) || !(S.bag[t] > 0)) return; placing = { t: t }; $('placebar').classList.add('on'); placingText(); cv.classList.add('place'); closeAll(); }
   /* comprar = paga, vai para o inventário (para sempre) e já pode colocar no mapa */
-  function buyItem(t) { var it = BUILD[t] || DECO[t]; if (it.season && !seasonActive(it.season)) { toast('Fora da temporada'); return; } if (!pay(it.cost)) return; S.bag[t] = (S.bag[t] || 0) + 1; var LQ = ledger().acq; LQ[t] = (LQ[t] || 0) + 1; addXp(Math.max(1, Math.round(it.cost / 20))); coinSound(); save(); startPlacing(t); }
+  function buyItem(t) { if (!itemConhecido(t)) return; var it = BUILD[t] || DECO[t]; if (S.lvl < it.lv) { toast('🔒 ' + it.n + ' libera no nível ' + it.lv); return; } if (it.season && !seasonActive(it.season)) { toast('Fora da temporada'); return; } if (!pay(it.cost)) return; S.bag[t] = (S.bag[t] || 0) + 1; var LQ = ledger().acq; LQ[t] = (LQ[t] || 0) + 1; addXp(Math.max(1, Math.round(it.cost / 20))); coinSound(); save(); startPlacing(t); }
   function stopPlacing() { placing = null; $('placebar').classList.remove('on'); cv.classList.remove('place'); }
   $('placeCancel').onclick = stopPlacing;
   addEventListener('keydown', function (e) { if (e.key === 'Escape') { stopPlacing(); closeAll(); } });
@@ -1234,15 +1434,14 @@
     if (shopTab === 'animais') Object.keys(ANIMALS).forEach(function (id) { if (ANIMALS[id].season && !seasonActive(ANIMALS[id].season)) return; var A = ANIMALS[id], homes = S.objs.filter(function (o) { return o.t === A.home; }), free = homes.filter(function (h) { return S.animals.filter(function (a) { return a.home === h.id; }).length < BUILD[A.home].cap; });
       var desc = homes.length ? (free.length ? 'Dá ' + PRODUCTS[A.prod].n.toLowerCase() + ' a cada ' + fmt(A.t) + ' · ração ' + A.feed + ' 🪙' : BUILD[A.home].n + ' cheio') : 'Precisa de um ' + BUILD[A.home].n.toLowerCase();
       card(mini(function () { ctx.scale(1.35, 1.35); drawAnimalAt(id, 28, 48, 0, false, 1, 1); }), A.n, A.cost + ' 🪙', desc, S.lvl < A.lv ? A.lv : 0, 'Comprar', function () {
-        if (!homes.length) { toast('Construa um ' + BUILD[A.home].n.toLowerCase() + ' primeiro (aba Construções)'); return; } if (!free.length) { toast(BUILD[A.home].n + ' está cheio'); return; } if (!pay(A.cost)) return;
-        S.animals.push({ id: S.nid++, t: id, home: free[0].id, fed: 0 }); var LA = ledger().ani; LA[id] = (LA[id] || 0) + 1; chime(); addXp(Math.round(A.cost / 25)); toast('🎉 ' + A.n + ' chegou! Dê ração para começar a produzir'); save(); drawShop(); }); });
+        if (!buyAnimal(id)) return; toast('🎉 ' + A.n + ' chegou! Dê ração para começar a produzir'); save(); drawShop(); }); });
     if (shopTab === 'construcoes') Object.keys(BUILD).forEach(function (id) { var B = BUILD[id]; card(mini(function () { var d = def(id), c0 = iso(d.w / 2, d.h / 2); ctx.translate(38, 50); ctx.scale(0.4, 0.4); ctx.translate(-c0[0], -c0[1] + 30); drawThing(id, 0, 0, 0); }), B.n, B.cost + ' 🪙', B.d + (S.bag[id] ? ' · 🎒 ' + S.bag[id] + ' guardado(s)' : ''), S.lvl < B.lv ? B.lv : 0, 'Comprar e construir', function () { buyItem(id); }); });
     if (shopTab === 'decoracao') Object.keys(DECO).forEach(function (id) { var Dd = DECO[id]; if (Dd.season) return; card(mini(function () { var c0 = iso(0.5, 0.5); ctx.translate(38, 58); ctx.scale(id === 'arvore' ? 0.6 : 0.85, id === 'arvore' ? 0.6 : 0.85); ctx.translate(-c0[0], -c0[1]); drawThing(id, 0, 0, 0); }), Dd.n, Dd.cost + ' 🪙', 'Enfeite' + (S.bag[id] ? ' · 🎒 ' + S.bag[id] + ' guardado(s)' : ''), S.lvl < Dd.lv ? Dd.lv : 0, 'Comprar', function () { buyItem(id); }); });
     if (shopTab === 'natal') drawXmasShop(card, gEl);
     if (shopTab === 'terreno') { var n = S.lots.filter(Boolean).length; card(mini(function () { ctx.font = '44px system-ui,"Segoe UI Emoji"'; ctx.textAlign = 'center'; ctx.fillText('🗺️', 38, 52); }), 'Lote de terra 4 × 4', lotPrice() + ' 🪙', 'Você tem ' + n + ' de ' + LN * LN + ' lotes. Os lotes com placa “À venda” ficam ao lado do seu terreno.', 0, 'Ver no mapa', function () { closeAll(); toast('Clique num lote com placa “À venda”'); }); }
   }
   /* ================== loja de Natal e inventário ================== */
-  function xmasBuy(k) { var X = XMAS[k], st = xmasState(); if (st.owned[k]) return false; if (!seasonActive('natal')) { toast('Fora da temporada'); return false; } if (!pay(X.cost)) return false; st.owned[k] = 1; st.on[k] = 1; ledger().xm[k] = 1; addXp(Math.round(X.cost / 20)); coinSound(); chime(); toast('🎄 ' + X.n + ' é seu para sempre'); save(); pubSoon(1); return true; }
+  function xmasBuy(k) { if (!has(XMAS, k)) return false; var X = XMAS[k], st = xmasState(); if (st.owned[k]) return false; if (!seasonActive('natal')) { toast('Fora da temporada'); return false; } if (!pay(X.cost)) return false; st.owned[k] = 1; st.on[k] = 1; ledger().xm[k] = 1; addXp(Math.round(X.cost / 20)); coinSound(); chime(); toast('🎄 ' + X.n + ' é seu para sempre'); save(); pubSoon(1); return true; }
   function xmasToggle(k) { var st = xmasState(); if (!st.owned[k]) return; if (st.on[k]) delete st.on[k]; else st.on[k] = 1; save(); pubSoon(1); }
   function xmasPic(k) {
     return mini(function () {
@@ -1255,6 +1454,17 @@
     });
   }
   function shopHeader(gEl, txt) { var h = document.createElement('div'); h.style.cssText = 'grid-column:1/-1;font-weight:800;margin-top:4px'; h.innerHTML = txt; gEl.appendChild(h); }
+  function buyAnimal(id) {
+    if (visiting || !has(ANIMALS, id)) return false;
+    var A = ANIMALS[id], B = BUILD[A.home];
+    if (A.season && !seasonActive(A.season)) { toast('Fora da temporada'); return false; }
+    if (S.lvl < A.lv) { toast('🔒 ' + A.n + ' libera no nível ' + A.lv); return false; }
+    var homes = S.objs.filter(function (o) { return o.t === A.home; }), livre = homes.filter(function (h) { return S.animals.filter(function (a) { return a.home === h.id; }).length < B.cap; })[0];
+    if (!homes.length) { toast('Construa um ' + B.n.toLowerCase() + ' primeiro (aba Construções)'); return false; }
+    if (!livre) { toast(B.n + ' está cheio'); return false; }
+    if (!pay(A.cost)) return false;
+    S.animals.push({ id: S.nid++, t: id, home: livre.id, fed: 0 }); var LA = ledger().ani; LA[id] = (LA[id] || 0) + 1; chime(); addXp(Math.round(A.cost / 25)); return true;
+  }
   function drawXmasShop(card, gEl) {
     shopHeader(gEl, '🎄 Temporada de Natal — na loja até ' + SEASONS.natal.ate + '. O que você comprar fica no seu inventário para sempre.');
     shopHeader(gEl, 'Enfeites para o mapa');
@@ -1263,10 +1473,9 @@
     var st = xmasState();
     [['casa', 'Para a casa e o celeiro'], ['bichos', 'Para os animais'], ['efeito', 'Clima']].forEach(function (grp) {
       shopHeader(gEl, grp[1]);
-      if (grp[0] === 'bichos') { var A = ANIMALS.rena, homes = S.objs.filter(function (o) { return o.t === 'curral'; }), free = homes.filter(function (h) { return S.animals.filter(function (a) { return a.home === h.id; }).length < BUILD.curral.cap; });
+      if (grp[0] === 'bichos') { var A = ANIMALS.rena, homes = S.objs.filter(function (o) { return o.t === 'curral'; });
         card(mini(function () { ctx.scale(1.05, 1.05); drawAnimalAt('rena', 32, 64, 0, false, 1, 1); }), 'Rena', A.cost + ' 🪙', homes.length ? 'Mora no curral · dá sininho dourado (' + PRODUCTS.sino.sell + ' 🪙) a cada ' + fmt(A.t) : 'Precisa de um curral', S.lvl < A.lv ? A.lv : 0, 'Comprar', function () {
-          if (!homes.length) { toast('Construa um curral primeiro (aba Construções)'); return; } if (!free.length) { toast('O curral está cheio'); return; } if (!pay(A.cost)) return;
-          S.animals.push({ id: S.nid++, t: 'rena', home: free[0].id, fed: 0 }); var LR = ledger().ani; LR.rena = (LR.rena || 0) + 1; chime(); addXp(Math.round(A.cost / 25)); toast('🦌 A rena chegou! Dê ração para ela'); save(); drawShop(); }); }
+          if (!buyAnimal('rena')) return; toast('🦌 A rena chegou! Dê ração para ela'); save(); drawShop(); }); }
       Object.keys(XMAS).forEach(function (k) { var X = XMAS[k]; if (X.g !== grp[0]) return; var own = st.owned[k];
         card(xmasPic(k), X.n, own ? 'Já é seu' : X.cost + ' 🪙', X.d, 0, own ? (st.on[k] ? 'Tirar' : 'Usar') : 'Comprar', function () { if (own) xmasToggle(k); else xmasBuy(k); drawShop(); }); });
     });
@@ -1298,9 +1507,9 @@
     if ($('sellAll')) $('sellAll').onclick = function () { keys.forEach(function (k) { sell(k, S.inv[k], true); }); coinSound(); drawBarnPanel(); };
     [].forEach.call(el.querySelectorAll('[data-asell]'), function (b) { b.onclick = function () { var id = +b.dataset.asell, a = S.animals.filter(function (q) { return q.id === id; })[0]; if (!a || !ask('Vender ' + ANIMALS[a.t].n.toLowerCase() + ' por ' + Math.floor(ANIMALS[a.t].cost / 2) + ' moedas?')) return; S.animals.splice(S.animals.indexOf(a), 1); delete live[id]; earn(Math.floor(ANIMALS[a.t].cost / 2), 'animal'); coinSound(); save(); drawBarnPanel(); }; });
   }
-  function animalsTable() { if (!S.animals.length) return ''; var now = Date.now(); return '<h3>Seus animais</h3><table class="inv">' + S.animals.map(function (a) { var A = ANIMALS[a.t], st = animalState(a, now); return '<tr><td><b>' + A.n + '</b></td><td>' + (st === 'fome' ? '🌾 com fome' : st === 'pronto' ? PRODUCTS[A.prod].e + ' pronto' : 'produzindo, ' + fmt(A.t - (now - a.fed))) + '</td><td><button data-asell="' + a.id + '">Vender (' + Math.floor(A.cost / 2) + ' 🪙)</button></td></tr>'; }).join('') + '</table>'; }
+  function animalsTable() { if (!S.animals.length) return ''; var now = agora(); return '<h3>Seus animais</h3><table class="inv">' + S.animals.map(function (a) { var A = ANIMALS[a.t], st = animalState(a, now); return '<tr><td><b>' + A.n + '</b></td><td>' + (st === 'fome' ? '🌾 com fome' : st === 'pronto' ? PRODUCTS[A.prod].e + ' pronto' : 'produzindo, ' + fmt(A.t - (now - a.fed))) + '</td><td><button data-asell="' + a.id + '">Vender (' + Math.floor(A.cost / 2) + ' 🪙)</button></td></tr>'; }).join('') + '</table>'; }
   function coinSound() { for (var i2 = 0; i2 < 5; i2++) tone(1400 + Math.random() * 700, 0.07, 0.03, 'triangle', i2 * 0.05); }
-  function sell(k, n, quiet) { n = Math.min(n, S.inv[k] || 0); if (!n) return; S.inv[k] -= n; if (!S.inv[k]) delete S.inv[k]; ledger().sold += n; earn(n * priceOf(k), 'venda'); if (!quiet) { coinSound(); drawBarnPanel(); } save(); }
+  function sell(k, n, quiet) { if (visiting || S.ban || !bemConhecido(k)) return; n = Math.min(Math.floor(n), S.inv[k] || 0); if (!(n > 0)) return; S.inv[k] -= n; if (!S.inv[k]) delete S.inv[k]; ledger().sold += n; earn(n * priceOf(k), 'venda'); if (!quiet) { coinSound(); drawBarnPanel(); } save(); }
 
   /* ================== painéis ================== */
   function closeAll() { [].forEach.call(document.querySelectorAll('.modal'), function (m) { if (m.id !== 'banScr') m.classList.remove('open'); }); }
@@ -1308,21 +1517,21 @@
   $('bShop').onclick = function () { if (visiting) return toast('Volte para a sua fazenda para comprar'); openShop(); }; $('bBarn').onclick = function () { if (visiting) return toast('Volte para a sua fazenda para vender'); openBarn(); }; $('bHelp').onclick = function () { $('mHelp').classList.add('open'); };
   $('bSave').onclick = function () { if (visiting) goHome(); saveNow(); ensureCode(); drawCloud(); $('mSave').classList.add('open'); };
   /* backup em arquivo: backup_fazenda_NOME_DD-MM-AAAA.txt */
-  function backupText() { saveNow(); var d = new Date(), nm = (S.me && S.me.name) || 'minha fazenda';
+  function backupText() { saveNow(); var d = new Date(agora()), nm = (S.me && S.me.name) || 'minha fazenda';
     return 'Backup da Fazendinha\nFazenda: ' + nm + '\nNível: ' + S.lvl + ' · Moedas: ' + S.coins + '\nFeito em: ' + d.toLocaleString('pt-BR') + '\n' + (S.me && S.me.code ? 'Código de recuperação (nuvem): ' + prettyCode(S.me.code) + '\n' : '') +
       '\nPara voltar: abra a Fazendinha, clique em 💾 e depois em "Carregar backup".\nNão mude nada abaixo desta linha: o arquivo tem lacre e deixa de abrir se for alterado.\n\nFAZ2:' + packSave(S) + '\n'; }
-  function backupName() { var d = new Date(), p = function (n) { return ('0' + n).slice(-2); }, nm = ((S.me && S.me.name) || 'fazenda').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'fazenda';
+  function backupName() { var d = new Date(agora()), p = function (n) { return ('0' + n).slice(-2); }, nm = ((S.me && S.me.name) || 'fazenda').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'fazenda';
     return 'backup_fazenda_' + nm + '_' + p(d.getDate()) + '-' + p(d.getMonth() + 1) + '-' + d.getFullYear() + '.txt'; }
   $('fileSave').onclick = function () { var blob = new Blob([backupText()], { type: 'text/plain;charset=utf-8' }), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = backupName(); document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000); toast('📄 Backup baixado: ' + esc(a.download), 3000); };
   $('fileLoad').onclick = function () { $('fileIn').value = ''; $('fileIn').click(); };
   function loadBackupText(txt) {
     var m2 = /FAZ2:(FZ2:[A-Za-z0-9+/=]+\.[a-z0-9-]+)/.exec(String(txt || '').replace(/\s+/g, '')), m = /FAZ1:([A-Za-z0-9+/=\s]+)/.exec(txt || ''), j;
     if (!m2 && !m) { toast('Esse arquivo não é um backup da Fazendinha'); return false; }
-    try { if (m2) { var u = unpackSave(m2[1]); if (!u) throw 0; if (!u.ok) { toast('⚠️ Este backup foi alterado e não pode ser carregado. Baixe um backup novo pelo jogo.', 5000); return false; } j = u.j; }
-      else { j = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/\s+/g, ''))))); if (j && j.stats) { toast('⚠️ Backup sem lacre não é aceito. Baixe um backup novo pelo jogo.', 5000); return false; } if (j) markTamper(j, 'semlacre'); }
-      if (!j || j.v !== 1) throw 0;
+    try { if (m2) { var u = unpackSave(m2[1]); if (!u) throw 0; if (!u.ok) { toast('⚠️ Este backup foi alterado e não pode ser carregado. Baixe um backup novo pelo jogo.', 5000); return false; } j = validarSave(u.j); }
+      else { j = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/\s+/g, ''))))); if (j && j.stats !== undefined) { toast('⚠️ Backup sem lacre não é aceito. Baixe um backup novo pelo jogo.', 5000); return false; } j = validarSave(j, { semlacre: true }); }
+      if (!j) throw 0;
       if (!ask('Carregar a fazenda “' + ((j.me && j.me.name) || 'sem nome') + '” (nível ' + j.lvl + ') do arquivo? A fazenda deste navegador será trocada.')) return false;
-      j.mod = Date.now(); adopt(j); closeAll(); cloudSaveSoon(1000); toast('📂 Fazenda carregada do arquivo'); return true; } catch (e) { toast('⚠️ Este backup foi alterado ou está danificado e não pode ser carregado.', 5000); return false; } }
+      j.mod = agora(); if (!adopt(j)) throw 0; closeAll(); cloudSaveSoon(1000); toast('📂 Fazenda carregada do arquivo'); return true; } catch (e) { toast('⚠️ Este backup foi alterado ou está danificado e não pode ser carregado.', 5000); return false; } }
   $('fileIn').onchange = function () { var f = this.files && this.files[0]; if (!f) return; var r = new FileReader(); r.onload = function () { loadBackupText(String(r.result)); }; r.readAsText(f); };
 
   /* ================== controles ================== */
@@ -1335,7 +1544,7 @@
     var t = tipFor(hover[0], hover[1], w); if (t && e.pointerType !== 'touch') { tip.innerHTML = t; tip.style.display = 'block'; tip.style.left = Math.min(innerWidth - 250, e.clientX + 16) + 'px'; tip.style.top = Math.min(innerHeight - 90, e.clientY + 18) + 'px'; } else tip.style.display = 'none';
   });
   cv.addEventListener('pointerup', function (e) {
-    if (drag && !drag.moved) { var w = toWorld(e.clientX, e.clientY), dz = !placing && !visiting && tool !== 'remover' ? dirtAtPt(w[0], w[1]) : null; if (dz) { cleanDirt(dz); drag = null; cv.classList.remove('drag'); return; } var pt = !placing && tool !== 'remover' ? petAt(w[0], w[1]) : null; if (pt) { openPet(pt); drag = null; cv.classList.remove('drag'); return; } var a = !placing && tool !== 'remover' ? animalNearPt(w[0], w[1]) : null; if (a && !visiting) feedOrCollect(a, Date.now()); else tap(Math.floor(w[0]), Math.floor(w[1])); }
+    if (drag && !drag.moved) { var w = toWorld(e.clientX, e.clientY), dz = !placing && !visiting && tool !== 'remover' ? dirtAtPt(w[0], w[1]) : null; if (dz) { cleanDirt(dz); drag = null; cv.classList.remove('drag'); return; } var pt = !placing && tool !== 'remover' ? petAt(w[0], w[1]) : null; if (pt) { openPet(pt); drag = null; cv.classList.remove('drag'); return; } var a = !placing && tool !== 'remover' ? animalNearPt(w[0], w[1]) : null; if (a && !visiting) feedOrCollect(a, agora()); else tap(Math.floor(w[0]), Math.floor(w[1])); }
     drag = null; cv.classList.remove('drag');
   });
   cv.addEventListener('pointerleave', function () { hover = null; tip.style.display = 'none'; });
@@ -1343,7 +1552,7 @@
   $('zin').onclick = function () { zoomAt(1.25, W / 2, H / 2); }; $('zout').onclick = function () { zoomAt(0.8, W / 2, H / 2); }; $('zfit').onclick = center;
   function tipFor(x, y, w) {
     if (x < 0 || y < 0 || x >= N || y >= N || placing) return '';
-    var now = Date.now(), pt = petAt(w[0], w[1]);
+    var now = agora(), pt = petAt(w[0], w[1]);
     if (pt) return '<b>' + esc(petName(pt.t)) + '</b><br>' + PETDEF[pt.t].n + (visiting ? ' de ' + esc(visiting.name) + ' · clique para dar carinho' : ' · clique para cuidar<br>' + moodText(moodOf(petEnt(pt.t), now)));
     var a = animalNearPt(w[0], w[1]);
     if (a) { var A = ANIMALS[a.t], st = animalState(a, now); return '<b>' + A.n + '</b><br>' + (st === 'fome' ? '🌾 Com fome: clique para dar ração (' + A.feed + ' 🪙)' : st === 'pronto' ? PRODUCTS[A.prod].e + ' ' + PRODUCTS[A.prod].n + ' pronto: clique para recolher' : 'Produzindo ' + PRODUCTS[A.prod].n.toLowerCase() + ': ' + fmt(prodTime(a) - (now - a.fed)) + '<br>Clique para dar carinho') + (visiting ? '' : '<br>' + moodText(moodOf(a, now)) + (moodOf(a, now).m >= 75 ? '<br>✨ Feliz: produz 10% mais rápido' : moodOf(a, now).m < 35 ? '<br>😢 Triste: produz mais devagar' : '')); }
@@ -1371,11 +1580,13 @@
     if (x == null) return;
     S.objs.push({ id: S.nid++, t: 'casinha', x: x, y: y, fixed: 1 }); save();
   }
-  (function welcome() {
-    if (TAMPER === 'quebrado') { if (!S.flags) S.flags = {}; S.flags.lacre = Date.now(); setTimeout(function () { toast('⚠️ O save deste navegador foi alterado e ficou ilegível. Se a fazenda estiver salva na nuvem, ela volta sozinha; senão, use o código de recuperação.', 8000); }, 900); }
+  var jaAbriu = false;
+  function welcome() {
+    if (jaAbriu) return; jaAbriu = true;
+    if (TAMPER === 'quebrado') { if (!S.flags) S.flags = {}; S.flags.lacre = agora(); setTimeout(function () { toast('⚠️ O save deste navegador foi alterado e ficou ilegível. Se a fazenda estiver salva na nuvem, ela volta sozinha; senão, use o código de recuperação.', 8000); }, 900); }
     else if (TAMPER) setTimeout(function () { toast('⚠️ O save deste navegador foi alterado fora do jogo. As moedas voltaram ao valor certo e o admin foi avisado.', 7000); }, 900);
     ensureDoghouse();
-    var now = Date.now(), away = now - (S.seen || now); rollEvents(now);
+    var now = agora(), away = now - (BOOTSEEN || now); rollEvents(now);
     var ready = 0, thirsty = 0, wither = 0, hungry = 0, prod = 0;
     for (var k in S.plots) { var p = S.plots[k]; if (!p.crop) continue; if (withered(p, now)) wither++; else if (stage(p, now) === 3) ready++; else if (needsWater(p, now)) thirsty++; }
     S.animals.forEach(function (a) { var st = animalState(a, now); if (st === 'fome') hungry++; if (st === 'pronto') prod++; });
@@ -1385,8 +1596,9 @@
     if (!S.welcomed) { S.welcomed = 1; msg = ['🌱 Bem-vindo à sua fazenda! Plante rabanetes nos canteiros e regue a cada fase. O ❓ mostra as regras.']; }
     if (msg.length) setTimeout(function () { toast(msg.join('<br>'), 5000); }, 500);
     hud(); save();
-  })();
-  setInterval(function () { rollEvents(Date.now()); }, 30000);
+  }
+  hud(); sincronizar().then(welcome); setTimeout(welcome, 2500);
+  setInterval(function () { rollEvents(agora()); }, 30000);
   requestAnimationFrame(frame);
 
 
@@ -1395,9 +1607,9 @@
      A fazenda é publicada (só para olhar) nos mesmos servidores MQTT públicos que as salas dos jogos usam,
      com a mensagem "retida": quem abre a lista recebe a última versão de cada fazenda.
      A assinatura garante que só quem tem a chave consegue atualizar a fazenda daquele id. */
-  var FTOPIC = 'jogosbr/v1/fazenda/', FBROKERS = window.__fzBrokers || ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
-  var farms = {}, nets = [], pubT = null, TRUST_KEY = 'fazendinha.chaves', trust = {};
-  try { trust = JSON.parse(localStorage.getItem(TRUST_KEY) || '{}') || {}; } catch (e) {}
+  var FTOPIC = 'jogosbr/v1/fazenda/', FBROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+  var farms = Object.create(null), nets = [], pubT = null, TRUST_KEY = 'fazendinha.chaves', trust = Object.create(null);
+  try { Object.assign(trust, JSON.parse(localStorage.getItem(TRUST_KEY) || '{}')); } catch (e) {}
   var SUBTLE = window.crypto && crypto.subtle, enc = new TextEncoder();
   function rid(n) { var a = new Uint8Array(n), s = ''; crypto.getRandomValues(a); for (var k = 0; k < n; k++) s += 'abcdefghijkmnpqrstuvwxyz23456789'[a[k] % 32]; return s; }
   function b64(buf) { var s = '', a = new Uint8Array(buf); for (var k = 0; k < a.length; k++) s += String.fromCharCode(a[k]); return btoa(s); }
@@ -1450,16 +1662,41 @@
       })(5000);
     });
   }
+  /* fazenda de outra pessoa: só entra o que o jogo conhece */
+  function normFazenda(v) {
+    if (!ehObj(v)) return null;
+    var lots = [], plots = {}, objs = [], casas = {}, animais = [], pets = {}, wg = {}, k;
+    for (k = 0; k < LN * LN; k++) lots.push(!!arr(v.lots)[k]);
+    Object.keys(obj(v.plots)).forEach(function (key) {
+      var i = +key, p = v.plots[key]; if (!(i >= 0 && i < N * N && String(Math.floor(i)) === key) || !ehObj(p)) return;
+      plots[key] = has(CROPS, p.crop) ? { crop: p.crop, g: num(p.g, 0, CROPS[p.crop].t, 0), w: num(p.w, 0, 1e14, 0), ripe: num(p.ripe, 0, 1e14, 0), weed: p.weed ? 1 : 0, bug: p.bug ? 1 : 0 } : { crop: null };
+    });
+    arr(v.objs).slice(0, 420).forEach(function (o) {
+      if (!ehObj(o) || !tipoConhecido(o.t) || !temTamanho(o)) return;
+      var c = { id: inteiro(o.id, 1, 1e9, 1), t: o.t, x: o.x, y: o.y }; if (o.fixed) c.fixed = 1; if (o.ini) c.ini = 1; if (typeof o.fr === 'number') c.fr = num(o.fr, 0, 1e14, 0);
+      objs.push(c); casas[c.id] = c.t;
+    });
+    arr(v.animals).slice(0, 120).forEach(function (a) {
+      if (!ehObj(a) || !has(ANIMALS, a.t) || casas[a.home] !== ANIMALS[a.t].home) return;
+      animais.push({ id: inteiro(a.id, 1, 1e9, 1), t: a.t, home: a.home, fed: num(a.fed, 0, 1e14, 0) });
+    });
+    ['cachorro', 'burro'].forEach(function (t) { var P = obj(v.pets)[t]; if (ehObj(P)) pets[t] = { n: texto(P.n, 16) }; });
+    Object.keys(obj(v.wildGone)).forEach(function (k2) { if (/^\d{1,2},\d{1,2}$/.test(k2)) wg[k2] = 1; });
+    return { pets: pets, opt: { fh: obj(v.opt).fh !== false }, lots: lots, plots: plots, xm: marcas(v.xm, function (k2) { return has(XMAS, k2); }), objs: objs, animals: animais, wildGone: wg };
+  }
   function onFarm(id, raw) {
-    if (BANNED[id]) return;
+    if (!idJogador(id) || has(BANNED, id)) return;
     if (!raw) { delete farms[id]; drawFriends(); return; }
+    if (typeof raw !== 'string' || raw.length > 200000) return;
     var m; try { m = JSON.parse(raw); } catch (e) { return; }
     if (!m || m.id !== id || typeof m.data !== 'string') return;
     var d; try { d = JSON.parse(m.data); } catch (e) { return; }
-    if (farms[id] && farms[id].at >= d.at) return;
-    var f = { id: id, name: String(d.name || '?').slice(0, 20), at: +d.at || 0, lvl: +d.lvl || 1, coins: +d.coins || 0, farm: d.farm, ok: null };
+    if (!ehObj(d)) return;
+    var at = num(d.at, 0, agora() + MIN, 0);
+    if (farms[id] && farms[id].at >= at) return;
+    var f = { id: id, name: texto(d.name, 20) || '?', at: at, lvl: inteiro(d.lvl, 1, 999, 1), coins: inteiro(d.coins, 0, 1e9, 0), farm: normFazenda(d.farm), ok: null };
     var keyId = m.pub ? m.pub.x + '.' + m.pub.y : '';
-    if (!m.pub || !m.sig || !SUBTLE) { f.ok = false; farms[id] = f; drawFriends(); return; }
+    if (!ehObj(m.pub) || typeof m.sig !== 'string' || !SUBTLE) { f.ok = false; farms[id] = f; drawFriends(); return; }
     SUBTLE.importKey('jwk', m.pub, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify'])
       .then(function (k) { return SUBTLE.verify({ name: 'ECDSA', hash: 'SHA-256' }, k, unb64(m.sig), enc.encode(m.data)); })
       .then(function (good) {
@@ -1472,18 +1709,18 @@
         if (farms[id] && farms[id].at >= f.at) return; farms[id] = f; drawFriends();
       }, function () {});
   }
-  function pubSoon(now) { if (SPEED > 1 || visiting) return; clearTimeout(pubT); pubT = setTimeout(publish, now ? 300 : 8000); }
+  function pubSoon(now) { if (visiting) return; clearTimeout(pubT); pubT = setTimeout(publish, now ? 300 : 8000); }
   function publish() {
     if (visiting || !S.me || !S.me.name || S.ban) return;
     var plots = {}; for (var k in S.plots) { var p = S.plots[k]; plots[k] = p.crop ? { crop: p.crop, g: p.g, w: p.w, ripe: p.ripe || 0, weed: p.weed || 0, bug: p.bug || 0 } : { crop: null }; }
-    var data = JSON.stringify({ name: S.me.name, at: Date.now(), lvl: S.lvl, xp: S.xp || 0, coins: S.coins, inv: S.inv || {}, cps: S.cps || [], st: stats(), fl: S.flags || {}, born: S.born, bag: S.bag || {}, xo: (S.xmas && S.xmas.owned) || {}, farm: { pets: S.pets || {}, opt: { fh: friendsCanHarvest(S) }, lots: S.lots, plots: plots, xm: (S.xmas && S.xmas.on) || {}, objs: S.objs, animals: S.animals.map(function (a) { return { id: a.id, t: a.t, home: a.home, fed: a.fed }; }), wildGone: S.wildGone } });
+    var data = JSON.stringify({ name: S.me.name, at: agora(), lvl: S.lvl, xp: S.xp || 0, coins: S.coins, inv: S.inv || {}, cps: S.cps || [], st: stats(), fl: S.flags || {}, born: S.born, bag: S.bag || {}, xo: (S.xmas && S.xmas.owned) || {}, farm: { pets: S.pets || {}, opt: { fh: friendsCanHarvest(S) }, lots: S.lots, plots: plots, xm: (S.xmas && S.xmas.on) || {}, objs: S.objs, animals: S.animals.map(function (a) { return { id: a.id, t: a.t, home: a.home, fed: a.fed }; }), wildGone: S.wildGone } });
     var send = function (sig) { var msg = JSON.stringify({ v: 1, id: S.me.id, pub: S.me.pub || null, sig: sig || null, data: data }); nets.forEach(function (n) { if (n.ok) n.mq.pubR(FTOPIC + S.me.id, msg); }); fsPublish(S.me.id, msg); onFarm(S.me.id, msg); };
     if (!SUBTLE || !S.me.priv) return send(null);
     SUBTLE.importKey('jwk', S.me.priv, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign'])
       .then(function (k) { return SUBTLE.sign({ name: 'ECDSA', hash: 'SHA-256' }, k, enc.encode(data)); })
       .then(function (s) { send(b64(s)); }, function () { send(null); });
   }
-  function ago(t) { var m = Math.floor((Date.now() - t) / 60000); if (m < 2) return 'agora'; if (m < 60) return 'há ' + m + ' min'; var h = Math.floor(m / 60); if (h < 48) return 'há ' + h + ' h'; return 'há ' + Math.floor(h / 24) + ' dias'; }
+  function ago(t) { var m = Math.floor((agora() - t) / 60000); if (m < 2) return 'agora'; if (m < 60) return 'há ' + m + ' min'; var h = Math.floor(m / 60); if (h < 48) return 'há ' + h + ' h'; return 'há ' + Math.floor(h / 24) + ' dias'; }
   function drawFriends() {
     var el = $('friendsBody'); if (!el || !$('mFriends').classList.contains('open')) return;
     var on = nets.some(function (n) { return n.ok; }) || (CLOUD && Object.keys(farms).length > 0), list = Object.keys(farms).map(function (k) { return farms[k]; }).sort(function (a, b) { return b.at - a.at; });
@@ -1518,8 +1755,8 @@
   }
   $('nameGo').onclick = function () { var v = $('nameIn').value.replace(/[<>]/g, '').trim().slice(0, 20); if (!v) { toast('Escreva um nome'); return; } S.me.name = v; saveNow(); escrowCode(); $('mName').classList.remove('open'); toast('Pronto, ' + esc(v) + '! Sua fazenda está na lista 👥'); pubSoon(1); drawFriends(); };
   $('nameIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('nameGo').click(); });
-  ensureMe().then(function () { if (!S.me.name && SPEED === 1) askName(); });
-  if (SPEED === 1 || window.__fzBrokers) netStart();
+  ensureMe().then(function () { if (!S.me.name) askName(); });
+  netStart();
   setInterval(function () { if (!visiting) pubSoon(); }, 5 * 60000);
 
   /* ================== nuvem: Firebase do FubasCord ==================
@@ -1529,7 +1766,7 @@
      - Lista de amigos: a mesma mensagem assinada da lista ao vivo, em fazendinha/<id>, para quem abrir depois. */
   var FB = { apiKey: 'AIzaSyD5D9dBV50PY1OJsDtZmufIVbfOyI1Hf7o', projectId: 'fubascord', appId: 'fubascord-prod-v1' };
   var FSB = 'https://firestore.googleapis.com/v1/projects/' + FB.projectId + '/databases/(default)/documents/artifacts/' + FB.appId + '/public/data/';
-  var CLOUD = (SPEED === 1 && !window.__fzTest) || !!window.__fzCloud, AUTHK = 'fazendinha.auth', cloudInfo = { last: 0, err: '', busy: false }, csT = null, lastList = 0, lastPubFs = 0;
+  var CLOUD = true, AUTHK = 'fazendinha.auth', cloudInfo = { last: 0, err: '', busy: false }, csT = null, lastList = 0, lastPubFs = 0;
   function withTimeout(p, ms) { return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej(new Error('sem resposta')); }, ms); })]); }
   function jfetch(url, opt) { return withTimeout(fetch(url, opt).then(function (r) { return r.text().then(function (t) { var j = null; try { j = JSON.parse(t); } catch (e) {} if (!r.ok) { var er = new Error(j && j.error && (j.error.message || j.error.status) || ('HTTP ' + r.status)); er.status = r.status; throw er; } return j; }); }), 15000); }
   function authGet() { try { return JSON.parse(localStorage.getItem(AUTHK) || 'null'); } catch (e) { return null; } }
@@ -1558,42 +1795,46 @@
   function cloudSaveSoon(ms) { if (!CLOUD || visiting || !SUBTLE) return; clearTimeout(csT); csT = setTimeout(function () { cloudSave(false); }, ms == null ? 45000 : ms); }
   function cloudSave(keep) {
     if (!CLOUD || visiting || !SUBTLE || TAMPER) return Promise.resolve();   /* save mexido não sobe para a nuvem */
-    var code = ensureCode(), at = S.mod || S.seen || Date.now(), plain = enc.encode(JSON.stringify(S)), iv = new Uint8Array(12); crypto.getRandomValues(iv);
+    var code = ensureCode(), at = S.mod || S.seen || agora(), plain = enc.encode(JSON.stringify(S)), iv = new Uint8Array(12); crypto.getRandomValues(iv);
     cloudInfo.busy = true; drawCloud();
     return Promise.all([codeDoc(code), keyFor(code)]).then(function (r) {
       return SUBTLE.encrypt({ name: 'AES-GCM', iv: iv }, r[1], plain).then(function (ct) {
         return fs('PATCH', 'fazendinha_saves/' + r[0], { fields: { v: { integerValue: '1' }, at: { integerValue: String(at) }, iv: { stringValue: b64(iv) }, data: { stringValue: b64(ct) } } }, keep && plain.length < 60000);
       });
-    }).then(function () { cloudInfo.last = Date.now(); cloudInfo.err = ''; cloudInfo.busy = false; drawCloud(); },
+    }).then(function () { cloudInfo.last = agora(); cloudInfo.err = ''; cloudInfo.busy = false; drawCloud(); },
       function (e) { cloudInfo.err = String(e && e.message || e); cloudInfo.busy = false; drawCloud(); cloudSaveSoon(120000); });
   }
   function cloudLoad(code) {
     return Promise.all([codeDoc(code), keyFor(code)]).then(function (r) {
       return fs('GET', 'fazendinha_saves/' + r[0]).then(function (doc) {
         var f = doc && doc.fields; if (!f || !f.data) throw new Error('nada salvo com esse código');
-        return SUBTLE.decrypt({ name: 'AES-GCM', iv: unb64(f.iv.stringValue) }, r[1], unb64(f.data.stringValue)).then(function (pt) { var j = JSON.parse(new TextDecoder().decode(pt)); j.__at = +f.at.integerValue; return j; });
+        return SUBTLE.decrypt({ name: 'AES-GCM', iv: unb64(f.iv.stringValue) }, r[1], unb64(f.data.stringValue)).then(function (pt) { var j = validarSave(JSON.parse(new TextDecoder().decode(pt))); if (!j) throw new Error('fazenda ilegível'); j.__at = +f.at.integerValue || 0; return j; });
       });
     });
   }
-  function adopt(j) { delete j.__at; S = j; ledger(); if (!S.wildGone) S.wildGone = {}; if (!S.bag) S.bag = {}; if (!S.xmas) S.xmas = { owned: {}, on: {} }; live = {}; yard = {}; gCache = null; saveNow(); hud(); pubSoon(1); }
+  function adopt(j) {
+    var ban = S.ban, banAt = S.banAt; delete j.__at; if (!validarSave(j)) return false;
+    if (relogio.ok) ajustarFuturo(j, agora()); if (ban && !j.ban) j.ban = ban; if (banAt > (j.banAt || 0)) j.banAt = banAt;
+    S = j; stats(); ledger(); live = {}; yard = {}; gCache = null; saveNow(); hud(); pubSoon(1); setTimeout(function () { checkBans(true); }, 0); return true;
+  }
   /* ao abrir: se a nuvem tem uma versão mais nova (jogada em outro computador), usa ela */
   function cloudSync() {
     if (!CLOUD || !SUBTLE) return;
-    var code = ensureCode(), mine = BOOTMOD;
+    var code = ensureCode(), mine = Math.min(BOOTMOD, agora());
     cloudLoad(code).then(function (j) {
-      if (TAMPER && !visiting) { var fl = Object.assign({}, j.flags || {}, S.flags || {}); fl.lacre = (S.flags && S.flags.lacre) || Date.now(); j.flags = fl; j.mod = Date.now(); adopt(j); TAMPER = false; toast('⏪ O save deste navegador foi mexido. A fazenda voltou para a última versão boa da nuvem (compras feitas com moedas falsas foram desfeitas).', 8000); }
-      else if (j.__at > mine + 5000 && !visiting) { adopt(j); toast('☁️ Fazenda atualizada com a versão da nuvem'); } else cloudSaveSoon(2000); cloudInfo.last = Date.now(); drawCloud(); setTimeout(cpSave, 3000); },
+      if (TAMPER && !visiting) { var fl = Object.assign({}, j.flags || {}, S.flags || {}); fl.lacre = (S.flags && S.flags.lacre) || agora(); j.flags = fl; j.mod = agora(); adopt(j); TAMPER = false; toast('⏪ O save deste navegador foi mexido. A fazenda voltou para a última versão boa da nuvem (compras feitas com moedas falsas foram desfeitas).', 8000); }
+      else if (j.__at > mine + 5000 && !visiting) { adopt(j); toast('☁️ Fazenda atualizada com a versão da nuvem'); } else cloudSaveSoon(2000); cloudInfo.last = agora(); drawCloud(); setTimeout(cpSave, 3000); },
       function (e) { if (/nada salvo|404|NOT_FOUND/i.test(String(e && e.message) + (e && e.status))) { cloudSaveSoon(1500); setTimeout(cpSave, 3000); } else { cloudInfo.err = String(e && e.message || e); drawCloud(); } });
   }
   /* --- foto do começo do dia: uma cópia por dia na nuvem (últimos 7 dias), para o admin poder voltar no tempo --- */
-  function dayKey(t) { var d = new Date(t || window.__fzNow || Date.now()); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function dayKey(t) { var d = diaJogo(t); return d.getUTCFullYear() + '-' + doisD(d.getUTCMonth() + 1) + '-' + doisD(d.getUTCDate()); }
   function cpDoc(hash, day) { return 'fazendinha_saves/' + hash + '_' + day.replace(/-/g, ''); }
   function cpSave() {
     if (!CLOUD || visiting || !SUBTLE || TAMPER) return; var day = dayKey(); if (S.cp === day) return;
     var code = ensureCode(), plain = enc.encode(JSON.stringify(S)), iv = new Uint8Array(12), lvl0 = S.lvl, c0 = S.coins; crypto.getRandomValues(iv);
     Promise.all([codeDoc(code), keyFor(code)]).then(function (r) {
       return SUBTLE.encrypt({ name: 'AES-GCM', iv: iv }, r[1], plain).then(function (ct) {
-        return fs('PATCH', cpDoc(r[0], day), { fields: { v: { integerValue: '1' }, day: { stringValue: day }, at: { integerValue: String(Date.now()) }, coins: { integerValue: String(c0) }, lvl: { integerValue: String(lvl0) }, iv: { stringValue: b64(iv) }, data: { stringValue: b64(ct) } } }).then(function () {
+        return fs('PATCH', cpDoc(r[0], day), { fields: { v: { integerValue: '1' }, day: { stringValue: day }, at: { integerValue: String(agora()) }, coins: { integerValue: String(c0) }, lvl: { integerValue: String(lvl0) }, iv: { stringValue: b64(iv) }, data: { stringValue: b64(ct) } } }).then(function () {
           var list = (S.cps || []).filter(function (d) { return d !== day; }).concat(day).sort(), old = list.length > 7 ? list.slice(0, list.length - 7) : [];
           S.cps = list.slice(-7); S.cp = day; saveNow(); pubSoon(1);
           old.forEach(function (d) { fs('DELETE', cpDoc(r[0], d)).catch(function () {}); });
@@ -1609,8 +1850,8 @@
         var f = doc && doc.fields; if (!f || !f.data) throw new Error('sem foto desse dia');
         return SUBTLE.decrypt({ name: 'AES-GCM', iv: unb64(f.iv.stringValue) }, r[1], unb64(f.data.stringValue)).then(function (pt) {
           var j = JSON.parse(new TextDecoder().decode(pt)), keep = S;
-          j.me = keep.me; j.grants = (keep.grants || []).slice(); j.helpsDone = (keep.helpsDone || []).slice(); j.cps = keep.cps; j.cp = keep.cp; j.gifts = keep.gifts; j.mod = Date.now();
-          adopt(j); cloudSave(false); return true;
+          j.me = keep.me; j.grants = (keep.grants || []).slice(); j.helpsDone = (keep.helpsDone || []).slice(); j.cps = keep.cps; j.cp = keep.cp; j.gifts = keep.gifts; j.mod = agora();
+          if (!adopt(j)) throw new Error('foto ilegível'); cloudSave(false); return true;
         });
       });
     });
@@ -1632,12 +1873,12 @@
     var c = cleanCode($('recIn').value); if (c.length !== 16) { toast('O código tem 16 letras e números'); return; }
     if (S.me && c === S.me.code) { toast('Esse já é o código desta fazenda'); return; }
     var btn = this; btn.disabled = true; btn.textContent = '⏳ Procurando…';
-    cloudLoad(c).then(function (j) { if (!ask('Achei a fazenda “' + ((j.me && j.me.name) || 'sem nome') + '” (nível ' + j.lvl + '). Trocar a fazenda deste navegador por ela?')) return; adopt(j); closeAll(); toast('📥 Fazenda carregada da nuvem'); },
+    cloudLoad(c).then(function (j) { if (!ask('Achei a fazenda “' + ((j.me && j.me.name) || 'sem nome') + '” (nível ' + j.lvl + '). Trocar a fazenda deste navegador por ela?')) return; if (!adopt(j)) return; closeAll(); toast('📥 Fazenda carregada da nuvem'); },
       function (e) { toast(/nada salvo|404|NOT_FOUND/i.test(String(e && e.message) + (e && e.status)) ? 'Não achei nenhuma fazenda com esse código' : /OperationError|decrypt/i.test(String(e && e.name) + String(e && e.message)) ? 'Código errado' : 'A nuvem não respondeu. Tente de novo.', 3000); })
       .then(function () { btn.disabled = false; btn.textContent = '📥 Abrir esta fazenda'; });
   };
   /* ================== versão, bichos do pátio, maçãs e colheita por amigos ================== */
-  var VERSION = '2026.12.29.12';
+  var VERSION = '2026.12.29.13';
   (function () { var v = $('ver'); if (v) v.textContent = 'v' + VERSION; })();
   /* --- nomes e carinho no cachorro e no burrinho --- */
   var PETDEF = { cachorro: { n: 'Cachorro', def: 'Totó' }, burro: { n: 'Burrinho', def: 'Pipoca' } };
@@ -1653,7 +1894,7 @@
     drawPetCare(); $('mPet').classList.add('open');
   }
   function cuddle(P) {
-    P.happy = WT; if (!visiting && P.t && PETDEF[P.t]) { careOf('pets', P.t).l = Date.now(); save(); } for (var i = 0; i < 7; i++) fx.push({ k: 'heart', x: P.x + (Math.random() - 0.5) * 0.5, y: P.y + (Math.random() - 0.5) * 0.3, t0: performance.now() + i * 140, d: 1500, s: 0.7 + Math.random() * 0.6 });
+    P.happy = WT; if (!visiting && P.t && PETDEF[P.t]) { careOf('pets', P.t).l = agora(); save(); } for (var i = 0; i < 7; i++) fx.push({ k: 'heart', x: P.x + (Math.random() - 0.5) * 0.5, y: P.y + (Math.random() - 0.5) * 0.3, t0: performance.now() + i * 140, d: 1500, s: 0.7 + Math.random() * 0.6 });
     [660, 880, 990].forEach(function (f, k) { tone(f, 0.12, 0.045, 'sine', k * 0.08); });
   }
   $('petHug').onclick = function () { if (!petSel) return; cuddle(petSel); drawPetCare(); setTimeout(function () { $('mPet').classList.remove('open'); }, 700); };
@@ -1671,7 +1912,7 @@
      Bichos do cercado bem cuidados produzem 10% mais rápido; tristes, 25% mais devagar. Nada disso dá moeda. */
   var CARE = { agua: 12 * HOUR, comida: 16 * HOUR, carinho: 24 * HOUR, sujeira: 7 * HOUR, maxSuj: 3, racaoPet: 3 };
   function careState() { if (!S.care) S.care = { pens: {}, pets: {} }; if (!S.care.pens) S.care.pens = {}; if (!S.care.pets) S.care.pets = {}; return S.care; }
-  function careOf(kind, id) { var c = careState()[kind], now = Date.now(); if (!c[id]) c[id] = { w: now, f: now, l: now - CARE.carinho / 2, dirt: [], dn: now + CARE.sujeira * (0.6 + Math.random() * 0.6) }; return c[id]; }
+  function careOf(kind, id) { var c = careState()[kind], now = agora(); if (!c[id]) c[id] = { w: now, f: now, l: now - CARE.carinho / 2, dirt: [], dn: now + CARE.sujeira * (0.6 + Math.random() * 0.6) }; return c[id]; }
   function lvl(ts, T, now) { return ts ? Math.max(0, Math.min(100, 100 - (now - ts) / T * 100)) : 50; }
   function moodOf(ent, now) {
     var c, food;
@@ -1683,7 +1924,7 @@
     return { m: m, water: water, food: food, clean: clean, love: love, needs: needs, face: m >= 80 ? '😄' : m >= 60 ? '🙂' : m >= 40 ? '😐' : m >= 20 ? '😟' : '😢' };
   }
   function moodText(md) { return md.face + ' Humor ' + md.m + '% · 💧 ' + Math.round(md.water) + '% · 🍽️ ' + Math.round(md.food) + '% · 🧹 ' + Math.round(md.clean) + '% · 💗 ' + Math.round(md.love) + '%'; }
-  function prodFactor(a) { if (visiting) return 1; var m = moodOf(a, Date.now()).m; return m >= 75 ? 0.9 : m < 35 ? 1.25 : 1; }
+  function prodFactor(a) { if (visiting) return 1; var m = moodOf(a, agora()).m; return m >= 75 ? 0.9 : m < 35 ? 1.25 : 1; }
   /* sujeira nasce com o tempo no cercado e em volta dos bichos do pátio */
   function careTick(now) {
     if (visiting) return; var cs = careState();
@@ -1704,39 +1945,39 @@
   }
   /* carinha de humor de vez em quando (cada bicho na sua vez) */
   function moodBubbleDue(id) { return ((WT / 1000 + id * 3.7) % 14) < 2.2; }
-  function moodBubble(ent, px, py, id) { if (!moodBubbleDue(id)) return; var md = moodOf(ent, Date.now()); bubble(px, py, md.needs.length && md.m < 60 ? md.needs[Math.floor(WT / 1100) % md.needs.length] : md.face, WT, md.m < 40 ? '#ffe9e4' : '#fffdf3'); }
+  function moodBubble(ent, px, py, id) { if (!moodBubbleDue(id)) return; var md = moodOf(ent, agora()); bubble(px, py, md.needs.length && md.m < 60 ? md.needs[Math.floor(WT / 1100) % md.needs.length] : md.face, WT, md.m < 40 ? '#ffe9e4' : '#fffdf3'); }
   /* bichos do pátio: água, comida e limpeza pelo painel do bicho */
   function petEnt(t) { return { pet: 1, t: t }; }
   function drawPetCare() {
-    if (!petSel) return; var md = moodOf(petEnt(petSel.t), Date.now()), c = careOf('pets', petSel.t), mine = !visiting;
+    if (!petSel) return; var md = moodOf(petEnt(petSel.t), agora()), c = careOf('pets', petSel.t), mine = !visiting;
     var bar = function (n, v) { return '<div class="row" style="gap:6px;justify-content:center;font-size:13px"><span style="width:76px;text-align:right">' + n + '</span><span style="flex:0 0 150px;height:9px;background:#eadfc6;border-radius:6px;overflow:hidden"><i style="display:block;height:100%;width:' + Math.round(v) + '%;background:' + (v < 35 ? '#e5684a' : v < 65 ? '#f2c230' : '#5fb847') + '"></i></span></div>'; };
     $('petBars').innerHTML = '<div style="font-size:30px">' + md.face + '</div><p class="mut" style="margin:2px 0 8px">Humor ' + md.m + '%</p>' + bar('💧 Água', md.water) + bar('🍖 Comida', md.food) + bar('🧹 Limpeza', md.clean) + bar('💗 Carinho', md.love);
     $('petCare').style.display = mine ? '' : 'none';
     $('petClean').disabled = !(c.dirt || []).length; $('petClean').textContent = (c.dirt || []).length ? '🧹 Limpar sujeira (' + c.dirt.length + ')' : '🧹 Tudo limpo';
     $('petFood').textContent = '🍖 Comida (' + CARE.racaoPet + ' 🪙)';
   }
-  $('petWater').onclick = function () { if (!petSel || visiting) return; careOf('pets', petSel.t).w = Date.now(); fx.push({ k: 'drop', x: petSel.x, y: petSel.y, t0: performance.now(), d: 700 }); tone(880, 0.08, 0.04); save(); drawPetCare(); };
-  $('petFood').onclick = function () { if (!petSel || visiting) return; var c = careOf('pets', petSel.t); if (lvl(c.f, CARE.comida, Date.now()) > 90) { toast(petName(petSel.t) + ' já está de barriga cheia'); return; } if (!pay(CARE.racaoPet)) return; c.f = Date.now(); fxAt(petSel.x - 0.5, petSel.y - 0.5, '🍖 nham!', '#7a4a00'); tone(520, 0.08, 0.04); tone(660, 0.08, 0.04, 'sine', 0.07); save(); drawPetCare(); };
+  $('petWater').onclick = function () { if (!petSel || visiting) return; careOf('pets', petSel.t).w = agora(); fx.push({ k: 'drop', x: petSel.x, y: petSel.y, t0: performance.now(), d: 700 }); tone(880, 0.08, 0.04); save(); drawPetCare(); };
+  $('petFood').onclick = function () { if (!petSel || visiting) return; var c = careOf('pets', petSel.t); if (lvl(c.f, CARE.comida, agora()) > 90) { toast(petName(petSel.t) + ' já está de barriga cheia'); return; } if (!pay(CARE.racaoPet)) return; c.f = agora(); fxAt(petSel.x - 0.5, petSel.y - 0.5, '🍖 nham!', '#7a4a00'); tone(520, 0.08, 0.04); tone(660, 0.08, 0.04, 'sine', 0.07); save(); drawPetCare(); };
   $('petClean').onclick = function () { if (!petSel || visiting) return; var c = careOf('pets', petSel.t); c.dirt.forEach(function (d) { fx.push({ k: 'dust', x: d.x, y: d.y, t0: performance.now() }); }); c.dirt = []; tone(780, 0.08, 0.04); save(); drawPetCare(); };
-  setInterval(function () { careTick(Date.now()); }, 30000);
+  setInterval(function () { careTick(agora()); }, 30000);
 
   /* ================== extras com limite: terminar na hora, baú diário, ajudar amigos ================== */
   var LIM = { instDia: 8, ajudaAmigo: 5, ajudaDia: 15, premioAjuda: 4 };
-  function today() { return new Date(window.__fzNow || Date.now()).toDateString(); }
-  function dayCount(obj, key) { var t = today(); if (!obj[key] || obj[key].day !== t) obj[key] = { day: t, n: 0, per: {} }; return obj[key]; }
+  function today() { return diaTexto(); }
+  function dayCount(obj, key) { var t = today(); if (!obj[key] || diaNum(obj[key].day) < diaNum(t)) obj[key] = { day: t, n: 0, per: {} }; return obj[key]; }
   /* --- terminar plantio na hora: custa o valor da colheita proporcional ao tempo que falta (nunca rende mais que esperar) --- */
   function harvestValue(p) { var c = CROPS[p.crop]; return c.q * Math.round(c.sell * sellBonus()); }
   function instantPrice(p, now) { var c = CROPS[p.crop], left = Math.max(0, c.t - growth(p, now)) / c.t; return Math.max(5, Math.ceil(harvestValue(p) * left)); }
   var instK = null;
   function askInstant(k) {
-    var p = S.plots[k], now = Date.now(); if (!p || !p.crop || stage(p, now) === 3 || withered(p, now)) return;
+    var p = S.plots[k], now = agora(); if (!p || !p.crop || stage(p, now) === 3 || withered(p, now)) return;
     var used = dayCount(S, 'instDay').n, pr = instantPrice(p, now), c = CROPS[p.crop]; instK = k;
     $('instBody').innerHTML = '<p><b>' + c.n + '</b> fica pronta em ' + fmt(c.t - growth(p, now)) + '.</p><p>Terminar agora custa <b>' + pr + ' 🪙</b>.</p><p class="mut">Você pode usar ' + LIM.instDia + ' vezes por dia (hoje: ' + used + ' de ' + LIM.instDia + '). O preço cai conforme a planta cresce.</p>';
     $('instGo').disabled = used >= LIM.instDia || S.coins < pr; $('instGo').textContent = used >= LIM.instDia ? 'Limite de hoje atingido' : '⚡ Terminar por ' + pr + ' 🪙';
     $('mInst').classList.add('open');
   }
   $('instGo').onclick = function () {
-    var k = instK, p = S.plots[k], now = Date.now(); if (!p || !p.crop) return; var d = dayCount(S, 'instDay'); if (d.n >= LIM.instDia) return;
+    var k = instK, p = S.plots[k], now = agora(); if (visiting || !p || !p.crop || stage(p, now) === 3 || withered(p, now)) return; var d = dayCount(S, 'instDay'); if (d.n >= LIM.instDia) return;
     var pr = instantPrice(p, now); if (!pay(pr)) return; d.n++;
     settle(p, now); p.g = CROPS[p.crop].t; p.w = 0; p.ripe = now; p.pop = performance.now();
     var x = k % N, y = Math.floor(k / N); for (var i = 0; i < 10; i++) fx.push({ k: 'spark', x: x + 0.5, y: y + 0.5, t0: performance.now(), a: i / 10 * 6.28, c: '#ffe14a' });
@@ -1744,20 +1985,20 @@
   };
   /* --- baú diário: abre uma vez por dia; dias seguidos valem mais (até o 7º) --- */
   var DAILY = [20, 30, 40, 50, 60, 80, 120];
-  function dailyState() { var d = S.daily || (S.daily = { day: '', streak: 0 }), t = today(), y = new Date(new Date(window.__fzNow || Date.now()).getTime() - 864e5).toDateString();
-    if (d.day === t) return { ready: false, streak: d.streak }; return { ready: true, streak: d.day === y ? Math.min(7, d.streak + 1) : 1 }; }
-  function showChest() { var on = !visiting && dailyState().ready; $('chest').classList.toggle('show', on); }
+  function dailyState() { var d = S.daily || (S.daily = { day: '', streak: 0 }), t = today(), y = diaTexto(agora() - 864e5);
+    if (diaNum(d.day) >= diaNum(t)) return { ready: false, streak: d.streak }; return { ready: true, streak: d.day === y ? Math.min(7, d.streak + 1) : 1 }; }
+  function showChest() { var on = !visiting && !S.ban && relogio.ok && dailyState().ready;   /* o baú só abre com a hora conferida */ $('chest').classList.toggle('show', on); }
   $('chest').onclick = function () {
-    var ds = dailyState(); if (!ds.ready) return;
+    var ds = dailyState(); if (visiting || S.ban || !relogio.ok || !ds.ready) return;
     $('dailyRow').innerHTML = DAILY.map(function (v, i) { var cls = i + 1 < ds.streak ? 'pass' : i + 1 === ds.streak ? 'now' : ''; return '<div class="dd ' + cls + '"><small>Dia ' + (i + 1) + '</small><b>' + v + '</b>🪙</div>'; }).join('');
     $('dailyTxt').textContent = ds.streak > 1 ? ds.streak + ' dias seguidos! Volte amanhã para ganhar mais.' : 'Volte todo dia: cada dia seguido vale mais.';
     $('dailyGo').textContent = 'Pegar ' + DAILY[ds.streak - 1] + ' 🪙'; $('dailyGo').disabled = false; $('mDaily').classList.add('open');
   };
-  $('dailyGo').onclick = function () { var ds = dailyState(); if (!ds.ready) return; var v = DAILY[ds.streak - 1]; S.daily.day = today(); S.daily.streak = ds.streak; S.coins += v; stats().bonus += v; hud(); coinSound(); chime(); save(); this.disabled = true; this.textContent = '✔ +' + v + ' 🪙'; showChest(); setTimeout(function () { $('mDaily').classList.remove('open'); }, 900); };
+  $('dailyGo').onclick = function () { var ds = dailyState(); if (visiting || S.ban || !relogio.ok || !ds.ready) return; var v = DAILY[ds.streak - 1]; S.daily.day = today(); S.daily.streak = ds.streak; S.coins += v; stats().bonus += v; hud(); coinSound(); chime(); save(); this.disabled = true; this.textContent = '✔ +' + v + ' 🪙'; showChest(); setTimeout(function () { $('mDaily').classList.remove('open'); }, 900); };
   /* --- ajudar amigos: regar e limpar na fazenda deles; o dono recebe a ajuda e quem ajudou ganha um pouco (com limite) --- */
   var helpQ = {}, helpT = null;
   function helpTap(x, y) {
-    var k = y * N + x, p = S.plots[k], now = Date.now(), act = null, ob = objAt(x, y), canH = friendsCanHarvest(S);
+    var k = y * N + x, p = S.plots[k], now = agora(), act = null, ob = objAt(x, y), canH = friendsCanHarvest(S);
     if (ob && ob.t === 'casinha') { var dg = petByType('cachorro'); if (dg) openPet(dg); return; }
     if (ob && ob.t === 'arvore') { if (!appleReady(ob, now)) { toast('As maçãs desta árvore ainda não nasceram'); return; } if (!canH) { toast(esc(visiting.name) + ' não deixa amigos colherem'); return; } act = 'apple'; }
     else if (p && p.crop && !withered(p, now)) { if (p.weed) act = 'weed'; else if (p.bug) act = 'bug'; else if (stage(p, now) === 3) { if (!canH) { toast(esc(visiting.name) + ' não deixa amigos colherem'); return; } act = 'harvest'; } else if (needsWater(p, now)) act = 'water'; }
@@ -1767,25 +2008,43 @@
     (helpQ[fid] = helpQ[fid] || []).push(act === 'apple' ? { o: ob.id, t: act } : { k: k, t: act }); clearTimeout(helpT); helpT = setTimeout(sendHelp, 2500);
     if (act === 'water') fx.push({ k: 'drop', x: x + 0.5, y: y + 0.5, t0: performance.now(), d: 700 }); tone(act === 'water' ? 880 : 600, 0.08, 0.04);
     if (per >= LIM.ajudaAmigo || hd.n >= LIM.ajudaDia) { fxAt(x, y, act === 'water' ? '💧' : '🌿', '#2f6a1a'); if (!helpTap.warned) { helpTap.warned = 1; toast('Obrigado pela ajuda! O prêmio de hoje já acabou (' + (hd.n >= LIM.ajudaDia ? LIM.ajudaDia + ' ajudas por dia' : LIM.ajudaAmigo + ' por amigo') + '), mas a ajuda chega mesmo assim.', 4000); } return; }
-    hd.per[fid] = per + 1; hd.n++; me.coins += LIM.premioAjuda; if (!me.stats) me.stats = { base: me.coins, earned: 0, spent: 0, bonus: 0, admin: 0, since: Date.now() }; me.stats.help = (me.stats.help || 0) + LIM.premioAjuda; me.xp = (me.xp || 0) + 1; me.helpXp = (me.helpXp || 0) + 1; me.mod = Date.now();
+    hd.per[fid] = per + 1; hd.n++; me.coins += LIM.premioAjuda; if (!me.stats) me.stats = { base: me.coins, earned: 0, spent: 0, bonus: 0, admin: 0, since: agora() }; me.stats.help = (me.stats.help || 0) + LIM.premioAjuda; me.xp = (me.xp || 0) + 1; me.helpXp = (me.helpXp || 0) + 1; me.mod = agora();
     try { localStorage.setItem(KEY, packSave(me)); } catch (e) {}
     fxAt(x, y, '+' + LIM.premioAjuda + ' 🪙', '#7a4a00'); $('coins').textContent = me.coins;
   }
   function sendHelp() {
     var q = helpQ; helpQ = {}; if (!CLOUD || !MINE && !S.me) return; var me = (MINE || S).me;
     Object.keys(q).forEach(function (fid) {
-      var item = { id: rid(8), from: me.id, name: me.name || 'Um amigo', at: Date.now(), acts: q[fid].slice(0, 40) };
+      var item = { id: rid(8), from: me.id, name: me.name || 'Um amigo', at: agora(), acts: q[fid].slice(0, 40) };
       fs('GET', 'fazendinha_ajuda/' + fid).then(function (d) { try { return JSON.parse(d.fields.list.stringValue) || []; } catch (e) { return []; } }, function () { return []; })
         .then(function (list) { list.push(item); if (list.length > 40) list = list.slice(-40); return fs('PATCH', 'fazendinha_ajuda/' + fid, { fields: { list: { stringValue: JSON.stringify(list) } } }); }).catch(function () {});
     });
+  }
+  /* ajudas chegam de qualquer um: formato conferido, sem repetir e com teto por amigo e por dia */
+  var AJUDA_MAX = { amigo: 60, dia: 200 }, TIPOS_AJUDA = { water: 1, weed: 1, bug: 1, harvest: 1, apple: 1 };
+  function normAjudas(list) {
+    var out = [], vistos = {}, hoje = dayCount(S, 'helpIn'); if (!S.helpsDone) S.helpsDone = [];
+    arr(list).slice(-40).forEach(function (h) {
+      if (!ehObj(h) || typeof h.id !== 'string' || !/^[a-z0-9]{4,16}$/.test(h.id) || !idJogador(h.from) || S.helpsDone.indexOf(h.id) >= 0 || (S.me && h.from === S.me.id)) return;
+      S.helpsDone.push(h.id);
+      var acts = [];
+      arr(h.acts).slice(0, 40).forEach(function (a) {
+        if (!ehObj(a) || !has(TIPOS_AJUDA, a.t)) return;
+        var alvo = a.t === 'apple' ? a.o : a.k; if (!(alvo === inteiro(alvo, 0, 1e9, -1)) || vistos[a.t + alvo]) return;
+        if (hoje.n >= AJUDA_MAX.dia || (hoje.per[h.from] || 0) >= AJUDA_MAX.amigo) return;
+        vistos[a.t + alvo] = 1; hoje.n++; hoje.per[h.from] = (hoje.per[h.from] || 0) + 1; acts.push(a.t === 'apple' ? { t: a.t, o: alvo } : { t: a.t, k: alvo });
+      });
+      if (acts.length) out.push({ from: h.from, name: texto(h.name, 20) || 'Um amigo', acts: acts });
+    });
+    return out;
   }
   var helpChk = 0;
   function checkHelp(force) {
     if (!CLOUD || visiting || !S.me) return; if (!force && Date.now() - helpChk < 120000) return; helpChk = Date.now();
     fs('GET', 'fazendinha_ajuda/' + S.me.id).then(function (d) {
       var list = []; try { list = JSON.parse(d.fields.list.stringValue) || []; } catch (e) { return; }
-      if (!S.helpsDone) S.helpsDone = []; var now = Date.now(), who = {}, n = 0, got = [];
-      list.forEach(function (h) { if (!h || S.helpsDone.indexOf(h.id) >= 0 || h.from === S.me.id) return; S.helpsDone.push(h.id);
+      if (!S.helpsDone) S.helpsDone = []; var now = agora(), who = {}, n = 0, got = [];
+      normAjudas(list).forEach(function (h) {
         (h.acts || []).forEach(function (a) {
           if (a.t === 'apple') { if (!friendsCanHarvest(S)) return; var ob = S.objs.filter(function (q) { return q.id === a.o && q.t === 'arvore'; })[0]; if (ob && appleReady(ob, now)) { pickApples(ob, now, S); n++; who[h.name] = 1; got.push(APPLE_Q + ' maçãs'); } return; }
           var p = S.plots[a.k]; if (!p || !p.crop || withered(p, now)) return;
@@ -1797,7 +2056,7 @@
       else save();
     }, function () {});
   }
-  setTimeout(showChest, 1300); careTick(Date.now());
+  setTimeout(showChest, 1300); careTick(agora());
   if (CLOUD) { setTimeout(function () { checkHelp(true); }, 5000); setInterval(function () { checkHelp(); }, 5 * 60000); }
 
   /* ================== admin: ajustes assinados e cópia trancada do código ==================
@@ -1806,7 +2065,7 @@
      - O código de recuperação é trancado com a chave pública do admin (ECDH + AES-GCM);
        só o painel, com a senha do admin, consegue abrir. */
   /* chaves públicas do admin, fixadas em 29/12/2026 (selo do painel) */
-  var ADMIN_KEYS = window.__fzAdminKeys || {"sig":{"kty":"EC","crv":"P-256","x":"U4OydT9hNCAiBs3dSVy8LwMIGj9djq0VPxLFmish2Ow","y":"zE1pmBlGzHzfrDbZmi8ZzMlRgHgarg38ArSro6YLjso"},"ecdh":{"kty":"EC","crv":"P-256","x":"mo8Y_Qac2X5KJsXi8JsXAPdVx-YeEk0KFQ8KSSmgIJA","y":"VdMb3KupG9sf-oouanAB8LjhQVCdzGDWVC3Dlh0at0c"},"fp":"10705a2faac01ccc"};
+  var ADMIN_KEYS = {"sig":{"kty":"EC","crv":"P-256","x":"U4OydT9hNCAiBs3dSVy8LwMIGj9djq0VPxLFmish2Ow","y":"zE1pmBlGzHzfrDbZmi8ZzMlRgHgarg38ArSro6YLjso"},"ecdh":{"kty":"EC","crv":"P-256","x":"mo8Y_Qac2X5KJsXi8JsXAPdVx-YeEk0KFQ8KSSmgIJA","y":"VdMb3KupG9sf-oouanAB8LjhQVCdzGDWVC3Dlh0at0c"},"fp":"10705a2faac01ccc"};
   var grantsT = 0;
   function adminReady() { return !!(ADMIN_KEYS && ADMIN_KEYS.sig && ADMIN_KEYS.ecdh && SUBTLE && CLOUD); }
   function escrowCode() {
@@ -1819,16 +2078,16 @@
       .then(function (pub) { return SUBTLE.deriveKey({ name: 'ECDH', public: pub }, eph.privateKey, { name: 'AES-GCM', length: 256 }, false, ['encrypt']); })
       .then(function (key) { var iv = new Uint8Array(12); crypto.getRandomValues(iv);
         return Promise.all([SUBTLE.encrypt({ name: 'AES-GCM', iv: iv }, key, enc.encode(S.me.code)), SUBTLE.exportKey('jwk', eph.publicKey)]).then(function (r) {
-          return fs('PATCH', 'fazendinha_escrow/' + S.me.id, { fields: { name: { stringValue: S.me.name || '' }, at: { integerValue: String(Date.now()) }, fp: { stringValue: ADMIN_KEYS.fp }, epk: { stringValue: JSON.stringify({ kty: r[1].kty, crv: r[1].crv, x: r[1].x, y: r[1].y }) }, iv: { stringValue: b64(iv) }, ct: { stringValue: b64(r[0]) } } }); }); })
+          return fs('PATCH', 'fazendinha_escrow/' + S.me.id, { fields: { name: { stringValue: S.me.name || '' }, at: { integerValue: String(agora()) }, fp: { stringValue: ADMIN_KEYS.fp }, epk: { stringValue: JSON.stringify({ kty: r[1].kty, crv: r[1].crv, x: r[1].x, y: r[1].y }) }, iv: { stringValue: b64(iv) }, ct: { stringValue: b64(r[0]) } } }); }); })
       .then(function () { S.me.esc = fp; saveNow(); }, function () {});
   }
   function applyOp(op) {
-    var n = Math.round(+op.n || 0), it;
+    var n = Math.round(num(+op.n, -1e8, 1e8, 0)), it;
     if (op.t === 'coins') { var c0 = S.coins; S.coins = Math.max(0, S.coins + n); stats().admin += S.coins - c0; return (n >= 0 ? '+' : '') + n + ' 🪙'; }
     if (op.t === 'setcoins') { S.coins = Math.max(0, n); stats().admin += S.coins - expectedCoins(stats()); return 'moedas: ' + S.coins + ' 🪙'; }
-    if (op.t === 'item' && (it = BUILD[op.k] || DECO[op.k])) { if (n > 0) { var LI = ledger().acq; LI[op.k] = (LI[op.k] || 0) + n; } S.bag[op.k] = Math.max(0, (S.bag[op.k] || 0) + n); if (!S.bag[op.k]) delete S.bag[op.k]; return (n >= 0 ? '+' : '') + n + ' ' + it.n; }
-    if (op.t === 'inv' && (CROPS[op.k] || PRODUCTS[op.k])) { if (n > 0) ledger().harv += n; S.inv[op.k] = Math.max(0, (S.inv[op.k] || 0) + n); if (!S.inv[op.k]) delete S.inv[op.k]; return (n >= 0 ? '+' : '') + n + ' ' + (CROPS[op.k] ? CROPS[op.k].n : PRODUCTS[op.k].n); }
-    if (op.t === 'xmas' && XMAS[op.k]) { var st = xmasState(); if (op.on) { ledger().xm[op.k] = 1; st.owned[op.k] = 1; st.on[op.k] = 1; } else { delete st.owned[op.k]; delete st.on[op.k]; } return (op.on ? '+ ' : '− ') + XMAS[op.k].n; }
+    if (op.t === 'item' && itemConhecido(op.k) && (it = BUILD[op.k] || DECO[op.k])) { if (n > 0) { var LI = ledger().acq; LI[op.k] = (LI[op.k] || 0) + n; } S.bag[op.k] = Math.max(0, (S.bag[op.k] || 0) + n); if (!S.bag[op.k]) delete S.bag[op.k]; return (n >= 0 ? '+' : '') + n + ' ' + it.n; }
+    if (op.t === 'inv' && bemConhecido(op.k)) { if (n > 0) ledger().harv += n; S.inv[op.k] = Math.max(0, (S.inv[op.k] || 0) + n); if (!S.inv[op.k]) delete S.inv[op.k]; return (n >= 0 ? '+' : '') + n + ' ' + (CROPS[op.k] ? CROPS[op.k].n : PRODUCTS[op.k].n); }
+    if (op.t === 'xmas' && has(XMAS, op.k)) { var st = xmasState(); if (op.on) { ledger().xm[op.k] = 1; st.owned[op.k] = 1; st.on[op.k] = 1; } else { delete st.owned[op.k]; delete st.on[op.k]; } return (op.on ? '+ ' : '− ') + XMAS[op.k].n; }
     if (op.t === 'clearflags') { delete S.flags; return 'alertas da auditoria limpos'; }
     if (op.t === 'name' && op.v) { S.me.name = String(op.v).replace(/[<>]/g, '').slice(0, 20); return 'nome: ' + S.me.name; }
     if (op.t === 'lvl' && n >= 1 && n <= 99) { S.lvl = n; S.xp = 0; ledger().xpTot = cumXp(n); return 'nível ' + n; }
@@ -1857,13 +2116,13 @@
       var list = []; try { list = JSON.parse(doc.fields.list.stringValue) || []; } catch (e) { return; }
       if (!S.grants) S.grants = [];
       return keyP.then(function (key) {
-        return Promise.all(list.map(function (g) { return SUBTLE.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, unb64(g.s), enc.encode(g.g)).then(function (ok) { return ok ? g.g : null; }, function () { return null; }); }));
+        return Promise.all(arr(list).filter(function (g) { return ehObj(g) && typeof g.g === 'string' && /^[A-Za-z0-9+/=]+$/.test(g.s); }).map(function (g) { return SUBTLE.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, unb64(g.s), enc.encode(g.g)).then(function (ok) { return ok ? g.g : null; }, function () { return null; }); }));
       }).then(function (goods) {
         var msgs = [], restoreTo = null;
         goods.forEach(function (gs) { if (!gs) return; var g; try { g = JSON.parse(gs); } catch (e) { return; }
-          if (g.to !== S.me.id || S.grants.indexOf(g.id) >= 0) return;
-          var rs = (g.ops || []).filter(function (op) { return op.t === 'restore' && /^\d{4}-\d\d-\d\d$/.test(op.day); })[0]; if (rs) { S.grants.push(g.id); restoreTo = rs.day; return; }
-          var got = []; (g.ops || []).forEach(function (op) { var m = applyOp(op); if (m) got.push(m); });
+          if (!ehObj(g) || g.to !== S.me.id || typeof g.id !== 'string' || S.grants.indexOf(g.id) >= 0) return;
+          var rs = arr(g.ops).filter(ehObj).filter(function (op) { return op.t === 'restore' && /^\d{4}-\d\d-\d\d$/.test(op.day); })[0]; if (rs) { S.grants.push(g.id); restoreTo = rs.day; return; }
+          var got = []; arr(g.ops).filter(ehObj).forEach(function (op) { var m = applyOp(op); if (m) got.push(m); });
           S.grants.push(g.id); if (S.grants.length > 300) S.grants.splice(0, S.grants.length - 300);
           if (got.length || g.note) { if (!S.gifts) S.gifts = []; S.gifts.push({ at: g.at, items: got, note: g.note ? String(g.note).slice(0, 80) : '' }); msgs.push(1); } });
         if (restoreTo) { saveNow(); var dd = restoreTo.split('-'); restoreDay(restoreTo).then(function () { toast('⏪ O admin voltou a sua fazenda para o começo do dia ' + dd[2] + '/' + dd[1] + '.', 7000); }, function () { toast('O admin pediu para voltar a fazenda, mas a foto daquele dia não foi encontrada.', 5000); }); return; }
@@ -1873,7 +2132,8 @@
   }
   setTimeout(showGift, 1200);
   /* --- contas banidas: lista assinada pelo admin; quem está nela não joga e some da lista de amigos --- */
-  var BANNED = {}, banChk = 0;
+  var BANNED = {}, banChk = 0, BANAT_KEY = 'fazendinha.banidos.at';
+  function banVisto() { var v = 0; try { v = +localStorage.getItem(BANAT_KEY) || 0; } catch (e) {} return Math.max(v, (MINE || S).banAt || 0); }
   function showBan(info) {
     var el = $('banScr'); if (!el) return; $('banWhy').textContent = info && info.motivo ? 'Motivo: ' + info.motivo : '';
     el.classList.add('open'); closeAll(); el.classList.add('open'); $('bar').style.display = 'none';
@@ -1885,17 +2145,27 @@
     fs('GET', 'fazendinha_admin/banidos').then(function (d) {
       var data = d.fields.data.stringValue, sig = d.fields.sig.stringValue;
       return keyP.then(function (k) { return SUBTLE.verify({ name: 'ECDSA', hash: 'SHA-256' }, k, unb64(sig), enc.encode(data)); }).then(function (ok) {
-        if (!ok) return; var jb = JSON.parse(data); BANNED = jb.ids || {};
+        if (!ok) return; var jb = JSON.parse(data), at = num(jb.at, 0, 1e14, 0);
+        if (at < banVisto()) return;                                       /* lista mais velha que a última vista: recusa */
+        BANNED = obj(jb.ids); (MINE || S).banAt = at; try { localStorage.setItem(BANAT_KEY, String(at)); } catch (e) {}
         Object.keys(BANNED).forEach(function (id) { delete farms[id]; }); drawFriends();
-        var me = (MINE || S); if (me.me && BANNED[me.me.id]) { me.ban = BANNED[me.me.id]; if (MINE) goHome(); saveNow(); showBan(me.ban); fsHide(me.me.id); }
+        var me = (MINE || S); if (me.me && has(BANNED, me.me.id)) { me.ban = BANNED[me.me.id]; if (MINE) goHome(); saveNow(); showBan(me.ban); fsHide(me.me.id); }
         else if (me.ban) { delete me.ban; saveNow(); hideBan(); toast('✔ Sua fazenda foi liberada pelo admin', 5000); pubSoon(1); }
       });
-    }, function (e) { if (e && e.status === 404) { BANNED = {}; var me = MINE || S; if (me.ban) { delete me.ban; saveNow(); hideBan(); } } });
+    }, function () {});   /* sem lista (404 ou sem rede): quem já está banido continua */
   }
   if (S.ban) setTimeout(function () { showBan(S.ban); }, 300);
   if (CLOUD) { setTimeout(function () { checkBans(true); }, 3000); setInterval(function () { checkBans(); }, 5 * 60000); }
   if (CLOUD) { setTimeout(cloudSync, 1500); setTimeout(function () { checkGrants(true); escrowCode(); }, 4000); setInterval(function () { if (!visiting) { cloudSaveSoon(0); checkGrants(); cpSave(); } }, 10 * 60000); }
   addEventListener('focus', function () { checkGrants(); });
+
+  /* relógio: confere ao voltar para a aba, depois de suspensão e de tempos em tempos */
+  var relDif = Date.now() - performance.now(), relUlt = performance.now();
+  aoSincronizar.push(function () { ajustarFuturo(MINE || S, agora()); if (!visiting) { rollEvents(agora()); save(); } showChest(); });
+  setInterval(function () { var d = Date.now() - performance.now(), p = performance.now(); if (Math.abs(d - relDif) > 30000 || p - relUlt > 90000) sincronizar(); relDif = d; relUlt = p; guardarRelogio(); }, 15000);
+  setInterval(sincronizar, 10 * MIN);
+  ['focus', 'online', 'pageshow'].forEach(function (ev) { addEventListener(ev, function () { sincronizar(); }); });
+  addEventListener('visibilitychange', function () { if (document.hidden) guardarRelogio(); else sincronizar(); });
+  if (relogio.ok) ajustarFuturo(S, agora());
   addEventListener('pagehide', function () { if (CLOUD && !visiting && cloudInfo.last && (S.mod || 0) > cloudInfo.last) cloudSave(true); });
-  if (window.__fzTest) window.__fz = { S: function () { return S; }, tap: tap, stage: stage, needsWater: needsWater, growth: growth, withered: withered, CROPS: CROPS, rollEvents: rollEvents, feed: feedOrCollect, setTool: function (t, s) { tool = t; if (s) seedSel = s; buildBar(); }, place: function (t, x, y) { var it = BUILD[t] || DECO[t]; if (!canPlace(t, x, y) || !pay(it.cost)) return; S.bag[t] = (S.bag[t] || 0) + 1; var LP = ledger().acq; LP[t] = (LP[t] || 0) + 1; startPlacing(t); tap(x, y); stopPlacing(); }, buyItem: buyItem, xmasBuy: function (k) { return xmasBuy(k); }, openBag: openBag, buyAnimal: function (t) { var A = ANIMALS[t], h = S.objs.filter(function (o) { return o.t === A.home; })[0]; if (!h || !pay(A.cost)) return false; S.animals.push({ id: S.nid++, t: t, home: h.id, fed: 0 }); var LT = ledger().ani; LT[t] = (LT[t] || 0) + 1; return true; }, sellAll: function () { Object.keys(S.inv).forEach(function (k) { sell(k, S.inv[k], true); }); }, HOUR: HOUR, cam: cam, iso: iso, lotPrice: lotPrice, save: saveNow, checkBans: checkBans, cpSave: cpSave, restoreDay: restoreDay, dayKey: dayKey, careTick: careTick, moodOf: moodOf, careOf: careOf, allDirt: allDirt, openPet: openPet, petAt: petAt, yard: function () { return yard; }, VERSION: VERSION, askInstant: askInstant, instantPrice: instantPrice, checkHelp: checkHelp, sendHelp: sendHelp, dailyState: dailyState, packSave: packSave, unpackSave: unpackSave, KEY: KEY, checkGrants: checkGrants, escrowCode: escrowCode, backupText: backupText, backupName: backupName, loadBackupText: loadBackupText, cloudSave: cloudSave, cloudLoad: cloudLoad, cloudSync: cloudSync, fsList: fsList, code: function () { return ensureCode(); }, farms: farms, visit: visit, goHome: goHome, publish: publish, isVisiting: function () { return !!visiting; } };
 })();
