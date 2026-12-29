@@ -1560,7 +1560,8 @@
      - Ajustes (moedas, itens, enfeites) só valem com assinatura da chave do admin.
      - O código de recuperação é trancado com a chave pública do admin (ECDH + AES-GCM);
        só o painel, com a senha do admin, consegue abrir. */
-  var ADMIN_KEYS = window.__fzAdminKeys || null;
+  /* chaves públicas do admin, fixadas em 29/12/2026 (selo do painel) */
+  var ADMIN_KEYS = window.__fzAdminKeys || {"sig":{"kty":"EC","crv":"P-256","x":"U4OydT9hNCAiBs3dSVy8LwMIGj9djq0VPxLFmish2Ow","y":"zE1pmBlGzHzfrDbZmi8ZzMlRgHgarg38ArSro6YLjso"},"ecdh":{"kty":"EC","crv":"P-256","x":"mo8Y_Qac2X5KJsXi8JsXAPdVx-YeEk0KFQ8KSSmgIJA","y":"VdMb3KupG9sf-oouanAB8LjhQVCdzGDWVC3Dlh0at0c"},"fp":"10705a2faac01ccc"};
   var grantsT = 0;
   function adminReady() { return !!(ADMIN_KEYS && ADMIN_KEYS.sig && ADMIN_KEYS.ecdh && SUBTLE && CLOUD); }
   function escrowCode() {
