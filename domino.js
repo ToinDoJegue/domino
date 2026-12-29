@@ -524,8 +524,6 @@
       if (x.passed && x.passed.length) {
         var dl = f.k === 'play' ? 1000 : 600;
         x.passed.forEach(function (pi, k) {
-          var who = pi === v.you ? 'Você' : esc(v.names[pi]);
-          toast('🚫 <b>' + who + '</b> ' + (pi === v.you ? 'não tem pedra e passou a vez' : 'não tem pedra e passou a vez'), dl + k * 1300, 2600);
           tone((dl + k * 1300) / 1000, 330, 0.16, 0.08, 'triangle', 220);
         });
       }
