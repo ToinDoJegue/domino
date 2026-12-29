@@ -66,6 +66,8 @@
     if (/INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND/.test(m)) return 'Email ou senha errados. Se é o primeiro acesso, use “Primeiro acesso”.';
     if (/TOO_MANY_ATTEMPTS/.test(m)) return 'Muitas tentativas. Espere alguns minutos.';
     if (/USER_DISABLED/.test(m)) return 'Essa conta foi desativada no Firebase.';
+    if (/INVALID_OOB_CODE|EXPIRED_OOB_CODE/.test(m)) return 'Esse link não vale mais. Clique em “Enviar email” e use só o link do email mais novo.';
+    if (/WEAK_PASSWORD|PASSWORD_DOES_NOT_MEET/.test(m)) return 'O Firebase achou essa senha fraca. Use uma frase mais longa.';
     if (/Failed to fetch|NetworkError/.test(m)) return 'Sem conexão com o Google. Confira a internet.';
     return 'Erro: ' + esc(m); }
   function anonSession(email) { return idt('signUp', { returnSecureToken: true }).then(function (j) { sess = { email: email, id: j.idToken, rt: j.refreshToken, exp: Date.now() + (+j.expiresIn || 3600) * 1000 }; }); }
@@ -84,20 +86,46 @@
     app.innerHTML = '<div class="card" style="max-width:460px;margin:30px auto"><div class="tabs">' +
       [['entrar', 'Entrar'], ['primeiro', 'Primeiro acesso'], ['esqueci', 'Esqueci a senha']].map(function (t) { return '<button data-t="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div>' +
       (tab === 'entrar' ? '<p class="mut">Entre com o email do admin e a senha que você criou pelo link do email.</p><div class="row"><input id="em" type="email" placeholder="seu email" style="flex:1" autocomplete="username"></div><div class="row" style="margin-top:8px"><input id="pw" type="password" placeholder="senha" style="flex:1" autocomplete="current-password"></div><div class="row" style="margin-top:10px"><button class="pri" id="go">Entrar</button></div>'
-        : '<p class="mut">' + (tab === 'primeiro' ? 'Vamos mandar um email para você criar a senha do painel. Só o email do admin é aceito. A senha precisa ter pelo menos ' + MINPASS + ' caracteres. Se você já usa uma senha no painel, é melhor criar a mesma; se criar outra, o painel vai pedir a antiga uma vez.' : 'Vamos mandar um email com o link para criar uma senha nova. Ela precisa ter pelo menos ' + MINPASS + ' caracteres.') + '</p><div class="row"><input id="em" type="email" placeholder="seu email" style="flex:1"></div><div class="row" style="margin-top:10px"><button class="pri" id="go">Enviar email</button></div><p class="mut">O email vem do Firebase (remetente noreply). Se não aparecer, olhe a caixa de spam.</p>') +
+        : '<h3>1. Receber o email</h3><p class="mut">' + (tab === 'primeiro' ? 'Vamos mandar um email para você criar a senha do painel. Só o email do admin é aceito. A senha precisa ter pelo menos ' + MINPASS + ' caracteres. Se você já usa uma senha no painel, é melhor criar a mesma; se criar outra, o painel vai pedir a antiga uma vez.' : 'Vamos mandar um email com o link para criar uma senha nova. Ela precisa ter pelo menos ' + MINPASS + ' caracteres.') + '</p><div class="row"><input id="em" type="email" placeholder="seu email" style="flex:1"></div><div class="row" style="margin-top:10px"><button class="pri" id="go">Enviar email</button></div><p class="mut">O email vem do Firebase (remetente noreply). Se não aparecer, olhe a caixa de spam.</p>' +
+        '<h3>2. Criar a senha</h3><p class="mut">Não abra o link do email: ele mostra “expirado” por engano. Clique nele com o botão direito, escolha “Copiar endereço do link” e cole aqui.</p>' +
+        '<div class="row"><input id="lk" type="text" placeholder="cole aqui o link do email" style="flex:1" autocomplete="off" spellcheck="false"></div><div class="row" style="margin-top:8px"><input id="n1" type="password" placeholder="senha nova" style="flex:1" autocomplete="new-password"></div><div class="row" style="margin-top:8px"><input id="n2" type="password" placeholder="repita a senha nova" style="flex:1" autocomplete="new-password"></div><div class="row" style="margin-top:10px"><button class="pri" id="mkpw">Criar senha</button></div>') +
       '<div class="msg" id="lm"></div></div>';
     [].forEach.call(app.querySelectorAll('[data-t]'), function (b) { b.onclick = function () { tab = b.getAttribute('data-t'); viewLogin(); }; });
     $('go').onclick = tab === 'entrar' ? doLogin : doFirst;
     var pw = $('pw'); if (pw) pw.onkeydown = function (e) { if (e.key === 'Enter') doLogin(); };
+    var mk = $('mkpw'); if (mk) { mk.onclick = criarSenha; $('n2').onkeydown = function (e) { if (e.key === 'Enter') criarSenha(); }; }
   }
-  function allowedEmail() { var em = $('em').value.trim().toLowerCase(); return SUB.digest('SHA-256', enc.encode(em)).then(function (h) { if (ALLOWED.indexOf(hex(h)) < 0) { msg('lm', 'Esse email não tem acesso ao painel.', true); return null; } return em; }); }
+  function emailLiberado(em) { return SUB.digest('SHA-256', enc.encode(em)).then(function (h) { return ALLOWED.indexOf(hex(h)) >= 0; }); }
+  function allowedEmail() { var em = $('em').value.trim().toLowerCase(); return emailLiberado(em).then(function (ok) { if (!ok) { msg('lm', 'Esse email não tem acesso ao painel.', true); return null; } return em; }); }
+  /* o link colado só serve para tirar o oobCode: nunca é aberto nem mostrado. Aceita o link embrulhado em outro (até 3 níveis). */
+  function codigoDoLink(t, nivel) {
+    var u; try { u = new URL(String(t || '').replace(/&amp;/g, '&').trim()); } catch (e) { return ''; }
+    var q = u.searchParams, c = q.get('oobCode'), modo = q.get('mode'), achado = '', n = nivel || 0;
+    if (modo && modo !== 'resetPassword') return '';
+    if (c !== null) return /^[A-Za-z0-9_-]{10,500}$/.test(c) ? c : '';
+    if (n < 3) q.forEach(function (v) { if (!achado) achado = codigoDoLink(v, n + 1); });
+    return achado;
+  }
+  function criarSenha() {
+    var b = $('mkpw'); if (b.disabled) return;
+    var c = codigoDoLink($('lk').value), p = $('n1').value;
+    if (!c) { msg('lm', 'Cole o endereço do link do email de criar a senha (ele tem “oobCode=” no meio).', true); return; }
+    if (p.length < MINPASS) { msg('lm', 'A senha do painel tem pelo menos ' + MINPASS + ' caracteres.', true); return; }
+    if ($('n2').value !== p) { msg('lm', 'As duas senhas não são iguais.', true); return; }
+    b.disabled = true; msg('lm', '⏳ Criando a senha…');
+    idt('resetPassword', { oobCode: c })
+      .then(function (j) { return emailLiberado(String(j.email || '').toLowerCase()); })
+      .then(function (ok) { if (!ok) throw new Error('SEM_ACESSO'); return idt('resetPassword', { oobCode: c, newPassword: p }); })
+      .then(function () { tab = 'entrar'; viewLogin(); msg('lm', '✅ Senha criada! Agora entre com ela.'); },
+        function (e) { b.disabled = false; msg('lm', e.message === 'SEM_ACESSO' ? 'Esse email não tem acesso ao painel.' : authMsg(e), true); });
+  }
   function doFirst() { allowedEmail().then(function (em) { if (em) primeiroAcesso(em); }); }
   function primeiroAcesso(em) {
     var b = $('go'); b.disabled = true; msg('lm', '⏳ Enviando…');
     var pw0 = rid() + rid() + 'Aa1!';
     (tab === 'primeiro' ? idt('signUp', { email: em, password: pw0, returnSecureToken: true }).catch(function (e) { if (/EMAIL_EXISTS/.test(e.message)) return null; throw e; }) : Promise.resolve())
       .then(function () { return idt('sendOobCode', { requestType: 'PASSWORD_RESET', email: em }); })
-      .then(function () { msg('lm', '📧 Pronto! Abra o email que mandamos para ' + esc(em) + ', clique no link e crie a sua senha. Depois volte aqui em “Entrar”.'); },
+      .then(function () { msg('lm', '📧 Pronto! Mandamos um email para ' + esc(em) + '. Não clique no link: copie o endereço dele, cole em “2. Criar a senha”, aqui em cima, e escolha a sua senha.'); },
         function (e) { msg('lm', authMsg(e), true); }).then(function () { b.disabled = false; });
   }
   function doLogin() { allowedEmail().then(function (em) { if (em) entrar(em); }); }
@@ -108,10 +136,10 @@
       if (String(j.email || '').toLowerCase() !== em) throw new Error('email diferente');
       sess = { email: em, id: j.idToken, rt: j.refreshToken, exp: Date.now() + (+j.expiresIn || 3600) * 1000 };
       return idt('lookup', { idToken: j.idToken }).then(function (l) {
-        var u = l.users && l.users[0]; if (!u || !u.emailVerified) { return idt('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken: j.idToken }).then(function () { sess = null; throw new Error('VERIFICAR'); }); }
+        var u = l.users && l.users[0]; if (!u || !u.emailVerified) { sess = null; throw new Error('VERIFICAR'); }
         pass = p; return loadKeys();
       });
-    }).catch(function (e) { b.disabled = false; msg('lm', e.message === 'VERIFICAR' ? '📧 Falta confirmar o email: mandamos um link de confirmação para ' + esc(em) + '. Clique nele e entre de novo.' : authMsg(e), true); });
+    }).catch(function (e) { b.disabled = false; msg('lm', e.message === 'VERIFICAR' ? 'Falta confirmar o email. Use “Esqueci a senha”: criar a senha pelo link também confirma o email.' : authMsg(e), true); });
   }
 
 
