@@ -6270,7 +6270,7 @@
     if (a === 'min') { MINI = !MINI; place(); return; }
     if (a === 'go') {
       var g = el.getAttribute('data-g');
-      if (GAMES[g] && GAMES[g].link) { var wf = window.open(GAMES[g].link + (S.name ? '#nome=' + encodeURIComponent(S.name) : ''), '_blank'); if (!wf) toast('O navegador bloqueou a nova aba. Abra: ' + esc(GAMES[g].link), 0, 4000); return; }
+      if (GAMES[g] && GAMES[g].link) { var wf = window.open(GAMES[g].link + '?v=' + Date.now().toString(36) + (S.name ? '#nome=' + encodeURIComponent(S.name) : ''), '_blank'); if (!wf) toast('O navegador bloqueou a nova aba. Abra: ' + esc(GAMES[g].link), 0, 4000); return; }
       if (g === S.game) return;
       if (inRoom() && !confirm('Sair da sala atual para abrir ' + GAMES[g].name + '?')) return;
       if (inRoom()) cleanup();

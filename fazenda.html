@@ -78,10 +78,13 @@
   @keyframes cLid { 0%,60%,100% { transform: rotate(0); } 72% { transform: rotate(-12deg); } 84% { transform: rotate(-4deg); } }
   .dRow { display: flex; gap: 6px; justify-content: center; margin: 10px 0; flex-wrap: wrap; } .dd { background: #fff; border-radius: 12px; padding: 6px 8px; min-width: 52px; text-align: center; font-size: 12px; border: 2px solid transparent; }
   .dd b { display: block; font-size: 16px; } .dd.pass { opacity: .5; } .dd.now { border-color: #ffb020; background: #fff3c0; transform: scale(1.08); }
+  .ver { position: fixed; left: 8px; bottom: 4px; font: 600 10.5px system-ui, sans-serif; color: #fff; opacity: .45; text-shadow: 0 1px 2px rgba(0,0,0,.5); pointer-events: none; z-index: 3; }
+  .notes h4 { margin: 10px 0 2px; font-size: 13px; } .notes ul { margin: 0 0 6px 18px; padding: 0; font-size: 13px; } .notes li { margin: 2px 0; }
 </style>
 </head>
 <body>
 <canvas id="farm"></canvas>
+<div class="ver" id="ver"></div>
 <div class="top">
   <div class="chip">🪙 <span id="coins">0</span></div>
   <div class="chip lvl">⭐ Nível <span id="lvl">1</span><div class="xp"><i id="xpbar" style="width:0%"></i></div></div>
@@ -109,6 +112,7 @@
     </g>
     <g class="cg"><path d="M86 16 l2 -6 l2 6 l6 2 l-6 2 l-2 6 l-2 -6 l-6 -2 z" fill="#fff6b0" stroke="#d9a020" stroke-width="1"/></g>
   </svg></button>
+<div class="modal" id="mPet"><div class="card" style="width:min(380px,100%);text-align:center"><button class="x" data-close>✕</button><h2 id="petTitle"></h2><p class="mut" id="petSub"></p><div class="row" id="petNameRow" style="justify-content:center;margin-bottom:10px"><input id="petIn" maxlength="16" placeholder="Nome" style="font:inherit;padding:8px 10px;border-radius:10px;border:1px solid #d9c9a6;width:160px"><button id="petSave">✏️ Salvar nome</button></div><div id="petBars" style="margin-bottom:10px"></div><div class="row" id="petCare" style="justify-content:center;margin-bottom:8px"><button id="petWater">💧 Água</button><button id="petFood">🍖 Comida</button><button id="petClean">🧹 Limpar</button></div><button class="on" id="petHug">💗 Dar carinho</button></div></div>
 <div class="modal" id="mDaily"><div class="card" style="width:min(460px,100%);text-align:center"><h2>🧰 Baú diário</h2><div class="dRow" id="dailyRow"></div><p class="mut" id="dailyTxt"></p><button class="on" id="dailyGo">Pegar</button></div></div>
 <div class="modal" id="mInst"><div class="card" style="width:min(400px,100%)"><button class="x" data-close>✕</button><h2>⚡ Terminar agora</h2><div id="instBody"></div><div class="row"><button class="on" id="instGo">Terminar</button><button data-close>Esperar</button></div></div></div>
 <button class="gift" id="gift" title="Você ganhou um presente! Clique para abrir"><svg viewBox="0 0 100 100" aria-hidden="true">
@@ -170,12 +174,22 @@
   <h3>🗺️ Terreno e dinheiro</h3><ol class="rules">
     <li>No começo só parte da terra é sua. Os lotes com borda tracejada estão à venda: clique para comprar (precisa estar encostado num lote seu).</li>
     <li>Venda colheitas e produtos no celeiro. Subir de nível libera sementes, animais e construções.</li>
-    <li>Todo dia tem um 🧰 baú para abrir, maior a cada dia seguido (até o 7º dia).</li><li>Planta crescendo? Clique nela para ⚡ terminar agora: o preço cai conforme ela cresce, com limite de 8 por dia.</li><li>Visitando um amigo, regue e tire mato e praga das plantas dele: a ajuda chega na fazenda dele e você ganha 4 🪙 por ajuda (até 5 por amigo e 15 por dia).</li>
+    <li>Todo dia tem um 🧰 baú para abrir, maior a cada dia seguido (até o 7º dia).</li><li>Planta crescendo? Clique nela para ⚡ terminar agora: o preço cai conforme ela cresce, com limite de 8 por dia.</li><li>Visitando um amigo, regue, tire mato e praga e colha o que estiver pronto (se ele deixar): tudo chega na fazenda dele e você ganha 4 🪙 por ajuda (até 5 por amigo e 15 por dia).</li><li>Árvores frutíferas dão 3 maçãs a cada 36 h.</li><li>Cuide dos bichos: clique no cachorro e no burrinho para dar água, comida, limpar e dar carinho. No cercado, clique nele para encher o bebedouro, clique na sujeira para limpar e clique no bicho para dar carinho. O humor aparece em carinhas: bichos felizes produzem 10% mais rápido, tristes produzem mais devagar.</li>
     <li>As plantas crescem pelo relógio real, mesmo com a página fechada.</li><li>A fazenda é salva na nuvem. No 💾 fica o seu código de recuperação, para abrir a mesma fazenda em outro aparelho.</li></ol>
   <h3>🎒 Inventário e temporadas</h3><ol class="rules"><li>Tudo o que você compra (construções, enfeites e enfeites especiais) é seu para sempre e fica no 🎒 Inventário. Ao remover algo do mapa, ele volta para lá.</li><li>Itens de temporada, como os de 🎄 Natal, só ficam à venda na loja durante a temporada. Quem comprou continua com eles depois.</li></ol>
   <h3>👥 Amigos</h3><ol class="rules"><li>No 👥 Amigos aparece a fazenda de todo mundo. Clique em Visitar para passear por ela (só olhar).</li><li>Sua fazenda aparece lá com o nome que você escolheu e é atualizada sozinha enquanto você joga.</li></ol>
+  <h3>📝 Notas de atualização</h3><div class="notes">
+    <h4>v2026.12.29.9</h4><ul><li>O cachorro e o burrinho ganharam nome: clique neles para trocar o nome e dar carinho. Os amigos veem o nome ao passar o mouse.</li><li>Árvores frutíferas dão maçãs (baratas e demoram mais que as plantações). Remover uma árvore não dá ganho.</li><li>Amigos podem colher suas plantas e maçãs prontas para você (vai para o seu celeiro). Dá para desligar em 👥 Amigos.</li><li>Cuidados com os bichos (água, comida, limpeza e carinho) e humor com carinhas. Bichos felizes produzem mais rápido.</li><li>Número da versão no canto da tela, e o jogo carrega sempre a versão nova.</li></ul>
+    <h4>v2026.12.29.8</h4><ul><li>⚡ Terminar plantio na hora, 🧰 baú diário e prêmios por ajudar amigos (regar, tirar mato e praga).</li></ul>
+    <h4>v2026.12.29.7</h4><ul><li>Lacre no save e no backup, para proteger as moedas.</li><li>Presente animado quando o admin manda algo.</li></ul>
+    <h4>v2026.12.29.6</h4><ul><li>Salvamento na nuvem, código de recuperação e backup em arquivo.</li></ul>
+    <h4>v2026.12.29.5</h4><ul><li>🎒 Inventário e pacote de 🎄 Natal (enfeites, rena, gorros, neve).</li></ul>
+    <h4>v2026.12.29.4</h4><ul><li>Visual novo em cartoon, sua casa e a casinha do cachorro, fazenda mais leve.</li></ul>
+    <h4>v2026.12.29.3</h4><ul><li>👥 Lista de amigos e visitas.</li></ul>
+    <h4>v2026.12.29.2</h4><ul><li>Regras de colheita, lotes à venda, moedas, loja, animais e construções.</li></ul>
+  </div>
   <p class="mut">Desenhos feitos no código da própria fazenda.</p>
 </div></div>
-<script src="fazenda.js"></script>
+<script src="fazenda.js?v=2026.12.29.9"></script>
 </body>
 </html>
