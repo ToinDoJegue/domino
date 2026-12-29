@@ -76,7 +76,7 @@
     var js = new TextDecoder().decode(scramble(b64Bytes(m[1]))), j = JSON.parse(js); return { j: j, ok: sealOf(js) === m[2] }; }
   /* contabilidade das moedas: de onde veio cada moeda (para a auditoria do admin) */
   function stats() { if (!S.stats) S.stats = { base: S.coins || 0, earned: 0, spent: 0, bonus: 0, admin: 0, since: Date.now() }; return S.stats; }
-  function expectedCoins(st) { return st.base + st.earned + st.bonus + st.admin - st.spent; }
+  function expectedCoins(st) { return st.base + st.earned + st.bonus + st.admin + (st.help || 0) - st.spent; }
   function markTamper(j, why) { if (!j.flags) j.flags = {}; j.flags[why] = Date.now(); var st = j.stats; if (st && why === 'lacre') { var e = Math.max(0, expectedCoins(st)); if (j.coins > e) j.coins = e; } }
   function load() { var raw = ''; try { raw = localStorage.getItem(KEY) || ''; if (raw.slice(0, 4) === 'FZ2:') { var u = null; try { u = unpackSave(raw); } catch (e) { u = null; } if (!u) { try { localStorage.setItem(KEY + '.estragado', raw); } catch (e) {} TAMPER = 'quebrado'; return null; } if (u && u.j && u.j.v === 1) { if (!u.ok) { TAMPER = true; markTamper(u.j, 'lacre'); } return u.j; } return null; } var j = JSON.parse(raw || 'null'); if (j && j.v === 1) return j; } catch (e) {} return null; }
   var saveT = null, storeOk = true;
@@ -115,7 +115,8 @@
   function earn(n) { S.coins += n; stats().earned += n; hud(); }
   function invCount() { var n = 0; for (var k in S.inv) n += S.inv[k]; return n; }
   function hud() {
-    $('coins').textContent = S.coins; $('lvl').textContent = S.lvl; $('xpbar').style.width = Math.min(100, S.xp / lvlNeed(S.lvl) * 100) + '%';
+    var Me = MINE || S; /* na visita, o topo mostra as SUAS moedas e nível */
+    $('coins').textContent = Me.coins; $('lvl').textContent = Me.lvl; $('xpbar').style.width = Math.min(100, (Me.xp || 0) / lvlNeed(Me.lvl) * 100) + '%';
     var c = invCount(); $('invc').textContent = c ? '(' + c + ')' : '';
     buildBar();
   }
@@ -1115,7 +1116,7 @@
   function fxAt(x, y, s, c) { fx.push({ k: 'txt', x: x + 0.5, y: y + 0.5, t0: performance.now(), s: s, c: c, d: 1200 }); }
   function ask(msg) { return window.__fzTest ? true : confirm(msg); }
   function tap(x, y) {
-    if (visiting) { toast('Você está visitando a fazenda de ' + esc(visiting.name) + '. Só o dono mexe nela.'); return; }
+    if (visiting) { if (x >= 0 && y >= 0 && x < N && y < N) helpTap(x, y); return; }
     var now = Date.now(); if (x < 0 || y < 0 || x >= N || y >= N) return;
     if (placing) {
       if (!canPlace(placing.t, x, y)) { toast('Não cabe aí: precisa de grama livre no seu terreno'); tone(196, 0.15, 0.04); return; }
@@ -1147,7 +1148,7 @@
     if (withered(p, now)) { p.crop = null; fxAt(x, y, 'murchou…', '#6a5a2a'); tone(200, 0.2, 0.04); save(); return; }
     if (stage(p, now) === 3) { harvest(p, x, y); return; }
     if (needsWater(p, now)) { water(p, now); fx.push({ k: 'drop', x: x + 0.5, y: y + 0.5, t0: performance.now(), d: 700 }); tone(880, 0.06, 0.03); tone(1100, 0.06, 0.03, 'sine', 0.05); save(); return; }
-    toast(CROPS[p.crop].n + ': pronto em ' + fmt(CROPS[p.crop].t - growth(p, now)));
+    askInstant(k);
   }
   function plant(p, id, x, y, now) {
     var c = CROPS[id]; if (S.lvl < c.lv) { toast('🔒 ' + c.n + ' libera no nível ' + c.lv); return; }
@@ -1328,7 +1329,7 @@
     if (o) { var nm = o.t === 'casa' ? 'Sua casa' : o.t === 'casinha' ? 'Casinha do cachorro' : o.t === 'celeiro' ? 'Celeiro' : (BUILD[o.t] || DECO[o.t]).n; var extra = o.t === 'celeiro' ? 'Clique para vender a colheita' : o.t === 'poco' ? 'Clique para regar tudo' : BUILD[o.t] && BUILD[o.t].cap ? S.animals.filter(function (q) { return q.home === o.id; }).length + ' de ' + BUILD[o.t].cap + ' animais' : (BUILD[o.t] ? BUILD[o.t].d : ''); return '<b>' + nm + '</b>' + (extra ? '<br>' + extra : ''); }
     if (p && p.crop) { var c = CROPS[p.crop]; if (withered(p, now)) return '<b>' + c.n + ' murcha</b><br>Clique para limpar o canteiro'; var st2 = stage(p, now), lines = [];
       if (st2 === 3) { lines.push('✨ Pronta! Clique para colher'); lines.push('Murcha em ' + fmt(Math.max(6 * HOUR, c.t) - (now - ripeAt(p, now)))); }
-      else { lines.push(['Semente', 'Broto', 'Crescendo'][st2] + ' · pronta em ' + fmt(c.t - growth(p, now)) + (needsWater(p, now) ? ' (parada)' : '')); if (needsWater(p, now)) lines.push('💧 Precisa de água: clique para regar'); }
+      else { lines.push(['Semente', 'Broto', 'Crescendo'][st2] + ' · pronta em ' + fmt(c.t - growth(p, now)) + (needsWater(p, now) ? ' (parada)' : '')); if (needsWater(p, now)) lines.push('💧 Precisa de água: clique para regar'); else if (!visiting) lines.push('⚡ Clique para terminar agora (' + instantPrice(p, now) + ' 🪙)'); }
       if (p.weed) lines.push('🌿 Erva daninha: −25% (clique para tirar)'); if (p.bug) lines.push('🐞 Praga: −25% (clique para tirar)');
       return '<b>' + c.n + '</b><br>' + lines.join('<br>'); }
     if (p) return '<b>Canteiro vazio</b><br>Clique para plantar ' + CROPS[seedSel].n + ' (' + CROPS[seedSel].cost + ' 🪙)';
@@ -1355,7 +1356,7 @@
     S.animals.forEach(function (a) { var st = animalState(a, now); if (st === 'fome') hungry++; if (st === 'pronto') prod++; });
     var msg = [];
     if (away > 10 * MIN) { if (ready) msg.push('✨ ' + ready + ' planta(s) pronta(s)'); if (thirsty) msg.push('💧 ' + thirsty + ' com sede'); if (wither) msg.push('🥀 ' + wither + ' murcharam'); if (prod) msg.push('🥚 ' + prod + ' produto(s) dos animais'); if (hungry) msg.push('🌾 ' + hungry + ' animal(is) com fome'); }
-    var day = new Date().toDateString(); if (S.daily.day !== day) { var y = new Date(Date.now() - 864e5).toDateString(); S.daily.streak = S.daily.day === y ? Math.min(7, S.daily.streak + 1) : 1; S.daily.day = day; var bonus = 20 * S.daily.streak; S.coins += bonus; stats().bonus += bonus; msg.unshift('🎁 Bônus do dia ' + S.daily.streak + ': +' + bonus + ' 🪙'); }
+    if (dailyState().ready) msg.unshift('🧰 Seu baú diário está esperando: clique nele no canto de cima.');
     if (!S.welcomed) { S.welcomed = 1; msg = ['🌱 Bem-vindo à sua fazenda! Plante rabanetes nos canteiros e regue a cada fase. O ❓ mostra as regras.']; }
     if (msg.length) setTimeout(function () { toast(msg.join('<br>'), 5000); }, 500);
     hud(); save();
@@ -1478,10 +1479,10 @@
     if (!MINE) MINE = S;
     var d = f.farm; visiting = f;
     S = { v: 1, xmas: { owned: {}, on: d.xm || {} }, bag: {}, coins: f.coins, xp: 0, lvl: f.lvl, lots: d.lots || [], plots: d.plots || {}, objs: d.objs || [], animals: d.animals || [], inv: {}, wildGone: d.wildGone || {}, daily: {}, nid: 0 };
-    live = {}; stopPlacing(); closeAll(); $('gift').classList.remove('show'); $('visitbar').classList.add('on'); $('visitName').textContent = f.name; $('bar').style.display = 'none'; hud(); center();
+    live = {}; stopPlacing(); closeAll(); $('gift').classList.remove('show'); $('chest').classList.remove('show'); helpTap.warned = 0; $('visitbar').classList.add('on'); $('visitName').textContent = f.name; $('bar').style.display = 'none'; hud(); center();
     toast('👀 Visitando a fazenda de ' + esc(f.name));
   }
-  function goHome() { if (!MINE) return; S = MINE; MINE = null; visiting = null; live = {}; setTimeout(showGift, 100); $('visitbar').classList.remove('on'); $('bar').style.display = ''; hud(); center(); }
+  function goHome() { if (!MINE) return; S = MINE; MINE = null; visiting = null; live = {}; setTimeout(showGift, 100); setTimeout(showChest, 120); sendHelp(); if (S.helpXp) { S.xp -= S.helpXp; var hx = S.helpXp; S.helpXp = 0; addXp(hx); save(); } $('visitbar').classList.remove('on'); $('bar').style.display = ''; hud(); center(); }
   $('visitHome').onclick = goHome;
   $('bFriends').onclick = function () { $('mFriends').classList.add('open'); fsList(); drawFriends(); };
   function askName() {
@@ -1576,6 +1577,81 @@
       function (e) { toast(/nada salvo|404|NOT_FOUND/i.test(String(e && e.message) + (e && e.status)) ? 'Não achei nenhuma fazenda com esse código' : /OperationError|decrypt/i.test(String(e && e.name) + String(e && e.message)) ? 'Código errado' : 'A nuvem não respondeu. Tente de novo.', 3000); })
       .then(function () { btn.disabled = false; btn.textContent = '📥 Abrir esta fazenda'; });
   };
+  /* ================== extras com limite: terminar na hora, baú diário, ajudar amigos ================== */
+  var LIM = { instDia: 8, ajudaAmigo: 5, ajudaDia: 15, premioAjuda: 4 };
+  function today() { return new Date(window.__fzNow || Date.now()).toDateString(); }
+  function dayCount(obj, key) { var t = today(); if (!obj[key] || obj[key].day !== t) obj[key] = { day: t, n: 0, per: {} }; return obj[key]; }
+  /* --- terminar plantio na hora: custa o valor da colheita proporcional ao tempo que falta (nunca rende mais que esperar) --- */
+  function harvestValue(p) { var c = CROPS[p.crop]; return c.q * Math.round(c.sell * sellBonus()); }
+  function instantPrice(p, now) { var c = CROPS[p.crop], left = Math.max(0, c.t - growth(p, now)) / c.t; return Math.max(5, Math.ceil(harvestValue(p) * left)); }
+  var instK = null;
+  function askInstant(k) {
+    var p = S.plots[k], now = Date.now(); if (!p || !p.crop || stage(p, now) === 3 || withered(p, now)) return;
+    var used = dayCount(S, 'instDay').n, pr = instantPrice(p, now), c = CROPS[p.crop]; instK = k;
+    $('instBody').innerHTML = '<p><b>' + c.n + '</b> fica pronta em ' + fmt(c.t - growth(p, now)) + '.</p><p>Terminar agora custa <b>' + pr + ' 🪙</b>.</p><p class="mut">Você pode usar ' + LIM.instDia + ' vezes por dia (hoje: ' + used + ' de ' + LIM.instDia + '). O preço cai conforme a planta cresce.</p>';
+    $('instGo').disabled = used >= LIM.instDia || S.coins < pr; $('instGo').textContent = used >= LIM.instDia ? 'Limite de hoje atingido' : '⚡ Terminar por ' + pr + ' 🪙';
+    $('mInst').classList.add('open');
+  }
+  $('instGo').onclick = function () {
+    var k = instK, p = S.plots[k], now = Date.now(); if (!p || !p.crop) return; var d = dayCount(S, 'instDay'); if (d.n >= LIM.instDia) return;
+    var pr = instantPrice(p, now); if (!pay(pr)) return; d.n++;
+    settle(p, now); p.g = CROPS[p.crop].t; p.w = 0; p.ripe = now; p.pop = performance.now();
+    var x = k % N, y = Math.floor(k / N); for (var i = 0; i < 10; i++) fx.push({ k: 'spark', x: x + 0.5, y: y + 0.5, t0: performance.now(), a: i / 10 * 6.28, c: '#ffe14a' });
+    [880, 1175, 1568].forEach(function (f, j) { tone(f, 0.12, 0.05, 'triangle', j * 0.05); }); $('mInst').classList.remove('open'); save(); toast('⚡ ' + CROPS[p.crop].n + ' pronta! Clique para colher');
+  };
+  /* --- baú diário: abre uma vez por dia; dias seguidos valem mais (até o 7º) --- */
+  var DAILY = [20, 30, 40, 50, 60, 80, 120];
+  function dailyState() { var d = S.daily || (S.daily = { day: '', streak: 0 }), t = today(), y = new Date(new Date(window.__fzNow || Date.now()).getTime() - 864e5).toDateString();
+    if (d.day === t) return { ready: false, streak: d.streak }; return { ready: true, streak: d.day === y ? Math.min(7, d.streak + 1) : 1 }; }
+  function showChest() { var on = !visiting && dailyState().ready; $('chest').classList.toggle('show', on); }
+  $('chest').onclick = function () {
+    var ds = dailyState(); if (!ds.ready) return;
+    $('dailyRow').innerHTML = DAILY.map(function (v, i) { var cls = i + 1 < ds.streak ? 'pass' : i + 1 === ds.streak ? 'now' : ''; return '<div class="dd ' + cls + '"><small>Dia ' + (i + 1) + '</small><b>' + v + '</b>🪙</div>'; }).join('');
+    $('dailyTxt').textContent = ds.streak > 1 ? ds.streak + ' dias seguidos! Volte amanhã para ganhar mais.' : 'Volte todo dia: cada dia seguido vale mais.';
+    $('dailyGo').textContent = 'Pegar ' + DAILY[ds.streak - 1] + ' 🪙'; $('dailyGo').disabled = false; $('mDaily').classList.add('open');
+  };
+  $('dailyGo').onclick = function () { var ds = dailyState(); if (!ds.ready) return; var v = DAILY[ds.streak - 1]; S.daily.day = today(); S.daily.streak = ds.streak; S.coins += v; stats().bonus += v; hud(); coinSound(); chime(); save(); this.disabled = true; this.textContent = '✔ +' + v + ' 🪙'; showChest(); setTimeout(function () { $('mDaily').classList.remove('open'); }, 900); };
+  /* --- ajudar amigos: regar e limpar na fazenda deles; o dono recebe a ajuda e quem ajudou ganha um pouco (com limite) --- */
+  var helpQ = {}, helpT = null;
+  function helpTap(x, y) {
+    var k = y * N + x, p = S.plots[k], now = Date.now(), act = null;
+    if (p && p.crop && !withered(p, now)) { if (p.weed) act = 'weed'; else if (p.bug) act = 'bug'; else if (needsWater(p, now)) act = 'water'; }
+    if (!act) { toast('Aqui não precisa de ajuda. Procure plantas com 💧, mato ou praga.'); return; }
+    var fid = visiting.id, me = MINE, hd = dayCount(me, 'helpDay'), per = hd.per[fid] || 0;
+    if (act === 'water') { p.w = now; } else if (act === 'weed') p.weed = 0; else p.bug = 0;     /* mostra na hora na visita */
+    (helpQ[fid] = helpQ[fid] || []).push({ k: k, t: act }); clearTimeout(helpT); helpT = setTimeout(sendHelp, 2500);
+    if (act === 'water') fx.push({ k: 'drop', x: x + 0.5, y: y + 0.5, t0: performance.now(), d: 700 }); tone(act === 'water' ? 880 : 600, 0.08, 0.04);
+    if (per >= LIM.ajudaAmigo || hd.n >= LIM.ajudaDia) { fxAt(x, y, act === 'water' ? '💧' : '🌿', '#2f6a1a'); if (!helpTap.warned) { helpTap.warned = 1; toast('Obrigado pela ajuda! O prêmio de hoje já acabou (' + (hd.n >= LIM.ajudaDia ? LIM.ajudaDia + ' ajudas por dia' : LIM.ajudaAmigo + ' por amigo') + '), mas a ajuda chega mesmo assim.', 4000); } return; }
+    hd.per[fid] = per + 1; hd.n++; me.coins += LIM.premioAjuda; if (!me.stats) me.stats = { base: me.coins, earned: 0, spent: 0, bonus: 0, admin: 0, since: Date.now() }; me.stats.help = (me.stats.help || 0) + LIM.premioAjuda; me.xp = (me.xp || 0) + 1; me.helpXp = (me.helpXp || 0) + 1; me.mod = Date.now();
+    try { localStorage.setItem(KEY, packSave(me)); } catch (e) {}
+    fxAt(x, y, '+' + LIM.premioAjuda + ' 🪙', '#7a4a00'); $('coins').textContent = me.coins;
+  }
+  function sendHelp() {
+    var q = helpQ; helpQ = {}; if (!CLOUD || !MINE && !S.me) return; var me = (MINE || S).me;
+    Object.keys(q).forEach(function (fid) {
+      var item = { id: rid(8), from: me.id, name: me.name || 'Um amigo', at: Date.now(), acts: q[fid].slice(0, 40) };
+      fs('GET', 'fazendinha_ajuda/' + fid).then(function (d) { try { return JSON.parse(d.fields.list.stringValue) || []; } catch (e) { return []; } }, function () { return []; })
+        .then(function (list) { list.push(item); if (list.length > 40) list = list.slice(-40); return fs('PATCH', 'fazendinha_ajuda/' + fid, { fields: { list: { stringValue: JSON.stringify(list) } } }); }).catch(function () {});
+    });
+  }
+  var helpChk = 0;
+  function checkHelp(force) {
+    if (!CLOUD || visiting || !S.me) return; if (!force && Date.now() - helpChk < 120000) return; helpChk = Date.now();
+    fs('GET', 'fazendinha_ajuda/' + S.me.id).then(function (d) {
+      var list = []; try { list = JSON.parse(d.fields.list.stringValue) || []; } catch (e) { return; }
+      if (!S.helpsDone) S.helpsDone = []; var now = Date.now(), who = {}, n = 0;
+      list.forEach(function (h) { if (!h || S.helpsDone.indexOf(h.id) >= 0 || h.from === S.me.id) return; S.helpsDone.push(h.id);
+        (h.acts || []).forEach(function (a) { var p = S.plots[a.k]; if (!p || !p.crop || withered(p, now)) return;
+          if (a.t === 'water' && needsWater(p, now)) { settle(p, now); p.w = now; n++; who[h.name] = 1; }
+          else if (a.t === 'weed' && p.weed) { p.weed = 0; n++; who[h.name] = 1; } else if (a.t === 'bug' && p.bug) { p.bug = 0; n++; who[h.name] = 1; } }); });
+      if (S.helpsDone.length > 200) S.helpsDone.splice(0, S.helpsDone.length - 200);
+      if (n) { save(); var names = Object.keys(who).map(esc).join(', '); toast('🤝 ' + names + ' ajudou na sua fazenda: ' + n + ' cuidado(s) com as plantas!', 5000); chime(); }
+      else save();
+    }, function () {});
+  }
+  setTimeout(showChest, 1300);
+  if (CLOUD) { setTimeout(function () { checkHelp(true); }, 5000); setInterval(function () { checkHelp(); }, 5 * 60000); }
+
   /* ================== admin: ajustes assinados e cópia trancada do código ==================
      ADMIN_KEYS é fixado aqui depois que o admin cria as chaves no painel (admin.html).
      - Ajustes (moedas, itens, enfeites) só valem com assinatura da chave do admin.
@@ -1649,5 +1725,5 @@
   if (CLOUD) { setTimeout(cloudSync, 1500); setTimeout(function () { checkGrants(true); escrowCode(); }, 4000); setInterval(function () { if (!visiting) { cloudSaveSoon(0); checkGrants(); } }, 10 * 60000); }
   addEventListener('focus', function () { checkGrants(); });
   addEventListener('pagehide', function () { if (CLOUD && !visiting && cloudInfo.last && (S.mod || 0) > cloudInfo.last) cloudSave(true); });
-  if (window.__fzTest) window.__fz = { S: function () { return S; }, tap: tap, stage: stage, needsWater: needsWater, growth: growth, withered: withered, CROPS: CROPS, rollEvents: rollEvents, feed: feedOrCollect, setTool: function (t, s) { tool = t; if (s) seedSel = s; buildBar(); }, place: function (t, x, y) { var it = BUILD[t] || DECO[t]; if (!canPlace(t, x, y) || !pay(it.cost)) return; S.bag[t] = (S.bag[t] || 0) + 1; startPlacing(t); tap(x, y); stopPlacing(); }, buyItem: buyItem, xmasBuy: function (k) { return xmasBuy(k); }, openBag: openBag, buyAnimal: function (t) { var A = ANIMALS[t], h = S.objs.filter(function (o) { return o.t === A.home; })[0]; if (!h || !pay(A.cost)) return false; S.animals.push({ id: S.nid++, t: t, home: h.id, fed: 0 }); return true; }, sellAll: function () { Object.keys(S.inv).forEach(function (k) { sell(k, S.inv[k], true); }); }, HOUR: HOUR, cam: cam, iso: iso, lotPrice: lotPrice, save: saveNow, packSave: packSave, unpackSave: unpackSave, KEY: KEY, checkGrants: checkGrants, escrowCode: escrowCode, backupText: backupText, backupName: backupName, loadBackupText: loadBackupText, cloudSave: cloudSave, cloudLoad: cloudLoad, cloudSync: cloudSync, fsList: fsList, code: function () { return ensureCode(); }, farms: farms, visit: visit, goHome: goHome, publish: publish, isVisiting: function () { return !!visiting; } };
+  if (window.__fzTest) window.__fz = { S: function () { return S; }, tap: tap, stage: stage, needsWater: needsWater, growth: growth, withered: withered, CROPS: CROPS, rollEvents: rollEvents, feed: feedOrCollect, setTool: function (t, s) { tool = t; if (s) seedSel = s; buildBar(); }, place: function (t, x, y) { var it = BUILD[t] || DECO[t]; if (!canPlace(t, x, y) || !pay(it.cost)) return; S.bag[t] = (S.bag[t] || 0) + 1; startPlacing(t); tap(x, y); stopPlacing(); }, buyItem: buyItem, xmasBuy: function (k) { return xmasBuy(k); }, openBag: openBag, buyAnimal: function (t) { var A = ANIMALS[t], h = S.objs.filter(function (o) { return o.t === A.home; })[0]; if (!h || !pay(A.cost)) return false; S.animals.push({ id: S.nid++, t: t, home: h.id, fed: 0 }); return true; }, sellAll: function () { Object.keys(S.inv).forEach(function (k) { sell(k, S.inv[k], true); }); }, HOUR: HOUR, cam: cam, iso: iso, lotPrice: lotPrice, save: saveNow, askInstant: askInstant, instantPrice: instantPrice, checkHelp: checkHelp, sendHelp: sendHelp, dailyState: dailyState, packSave: packSave, unpackSave: unpackSave, KEY: KEY, checkGrants: checkGrants, escrowCode: escrowCode, backupText: backupText, backupName: backupName, loadBackupText: loadBackupText, cloudSave: cloudSave, cloudLoad: cloudLoad, cloudSync: cloudSync, fsList: fsList, code: function () { return ensureCode(); }, farms: farms, visit: visit, goHome: goHome, publish: publish, isVisiting: function () { return !!visiting; } };
 })();

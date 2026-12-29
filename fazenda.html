@@ -68,6 +68,16 @@
   .giftList { list-style: none; padding: 0; margin: 10px 0 14px; font-size: 16px; font-weight: 700; } .giftList li { margin: 6px 0; animation: gPop .5s backwards; }
   @keyframes gPop { 0% { transform: scale(.3); opacity: 0; } 80% { transform: scale(1.08); } 100% { transform: scale(1); opacity: 1; } }
   .giftNote { background: #fff; border-radius: 12px; padding: 8px 12px; font-style: italic; margin-bottom: 12px; }
+
+  /* baú diário (arte própria) */
+  .chest { position: fixed; left: 12px; top: 56px; z-index: 7; display: none; background: none !important; border: 0; box-shadow: none !important; padding: 0; cursor: pointer; filter: none !important; }
+  .chest.show { display: block; } .chest svg { width: 58px; height: 58px; overflow: visible; filter: drop-shadow(0 4px 4px rgba(40,30,10,.3)); }
+  .chest .cb { transform-origin: 50px 92px; animation: cWob 2.4s ease-in-out infinite; } .chest .cl { transform-origin: 20px 46px; animation: cLid 2.4s ease-in-out infinite; }
+  .chest .cg { animation: gTw 1.4s ease-in-out infinite; }
+  @keyframes cWob { 0%,60%,100% { transform: rotate(0); } 70% { transform: rotate(-6deg); } 80% { transform: rotate(5deg); } 90% { transform: rotate(-3deg); } }
+  @keyframes cLid { 0%,60%,100% { transform: rotate(0); } 72% { transform: rotate(-12deg); } 84% { transform: rotate(-4deg); } }
+  .dRow { display: flex; gap: 6px; justify-content: center; margin: 10px 0; flex-wrap: wrap; } .dd { background: #fff; border-radius: 12px; padding: 6px 8px; min-width: 52px; text-align: center; font-size: 12px; border: 2px solid transparent; }
+  .dd b { display: block; font-size: 16px; } .dd.pass { opacity: .5; } .dd.now { border-color: #ffb020; background: #fff3c0; transform: scale(1.08); }
 </style>
 </head>
 <body>
@@ -83,6 +93,24 @@
   <button id="bSave" title="Backup da fazenda">💾</button>
   <button id="bHelp" title="Regras">❓</button>
 </div>
+<button class="chest" id="chest" title="Baú diário: clique para abrir"><svg viewBox="0 0 100 100" aria-hidden="true">
+    <ellipse cx="50" cy="94" rx="34" ry="5" fill="#2a3a1a" opacity=".3"/>
+    <g class="cb">
+      <defs><linearGradient id="cWood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d9924e"/><stop offset="1" stop-color="#8a4f22"/></linearGradient>
+        <linearGradient id="cGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe680"/><stop offset="1" stop-color="#d99a1a"/></linearGradient></defs>
+      <rect x="14" y="46" width="72" height="44" rx="6" fill="url(#cWood)" stroke="#3a2014" stroke-width="3.2"/>
+      <path d="M18 60 H82 M18 74 H82" stroke="#6e3d18" stroke-width="2" opacity=".55"/>
+      <rect x="22" y="46" width="9" height="44" fill="url(#cGold)" stroke="#3a2014" stroke-width="2.2"/><rect x="69" y="46" width="9" height="44" fill="url(#cGold)" stroke="#3a2014" stroke-width="2.2"/>
+      <g class="cl"><path d="M14 48 V36 Q14 20 50 20 Q86 20 86 36 V48 Z" fill="url(#cWood)" stroke="#3a2014" stroke-width="3.2" stroke-linejoin="round"/>
+        <path d="M22 47 V34 Q22 24 26 22 M78 47 V34 Q78 24 74 22" stroke="#3a2014" stroke-width="2" fill="none"/>
+        <path d="M22 47 V34 Q23 25 27 22 L31 21 V47 Z M78 47 V34 Q77 25 73 22 L69 21 V47 Z" fill="url(#cGold)" stroke="#3a2014" stroke-width="2.2"/>
+        <path d="M24 30 q8 -6 18 -6" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round" opacity=".5"/></g>
+      <rect x="42" y="42" width="16" height="18" rx="3" fill="url(#cGold)" stroke="#3a2014" stroke-width="2.6"/><circle cx="50" cy="50" r="2.6" fill="#3a2014"/><rect x="49" y="51" width="2" height="5" fill="#3a2014"/>
+    </g>
+    <g class="cg"><path d="M86 16 l2 -6 l2 6 l6 2 l-6 2 l-2 6 l-2 -6 l-6 -2 z" fill="#fff6b0" stroke="#d9a020" stroke-width="1"/></g>
+  </svg></button>
+<div class="modal" id="mDaily"><div class="card" style="width:min(460px,100%);text-align:center"><h2>🧰 Baú diário</h2><div class="dRow" id="dailyRow"></div><p class="mut" id="dailyTxt"></p><button class="on" id="dailyGo">Pegar</button></div></div>
+<div class="modal" id="mInst"><div class="card" style="width:min(400px,100%)"><button class="x" data-close>✕</button><h2>⚡ Terminar agora</h2><div id="instBody"></div><div class="row"><button class="on" id="instGo">Terminar</button><button data-close>Esperar</button></div></div></div>
 <button class="gift" id="gift" title="Você ganhou um presente! Clique para abrir"><svg viewBox="0 0 100 100" aria-hidden="true">
     <ellipse class="gsh" cx="50" cy="98" rx="30" ry="5" fill="#2a3a1a" opacity=".35"/>
     <g class="gb">
@@ -107,7 +135,7 @@
       <rect x="81.2" y="8.5" width="5.6" height="12" rx="2.8" fill="#fff"/><circle cx="84" cy="25.2" r="3" fill="#fff"/></g>
   </svg></button>
 <div class="modal giftOpen" id="mGift"><div class="card" style="width:min(420px,100%)"><div id="giftArt"></div><h2>Presente do admin!</h2><div id="giftBody"></div><button class="on" id="giftOk">Que legal!</button></div></div>
-<div class="placebar" id="visitbar" style="background:#bfe6ff;top:auto;bottom:16px">👀 Fazenda de&nbsp;<b id="visitName"></b><button id="visitHome">🏡 Voltar para a minha</button></div>
+<div class="placebar" id="visitbar" style="background:#bfe6ff;top:auto;bottom:16px">👀 Fazenda de&nbsp;<b id="visitName"></b>&nbsp;<span style="font-weight:600;font-size:12px">· regue e limpe para ajudar (+4 🪙)</span><button id="visitHome">🏡 Voltar para a minha</button></div>
 <div class="placebar" id="placebar"><span id="placetxt"></span><button id="placeCancel">Cancelar</button></div>
 <div class="zoom"><button id="zin" title="Aproximar">＋</button><button id="zout" title="Afastar">－</button><button id="zfit" title="Centralizar">⤢</button></div>
 <div class="bar" id="bar"></div>
@@ -142,7 +170,7 @@
   <h3>🗺️ Terreno e dinheiro</h3><ol class="rules">
     <li>No começo só parte da terra é sua. Os lotes com borda tracejada estão à venda: clique para comprar (precisa estar encostado num lote seu).</li>
     <li>Venda colheitas e produtos no celeiro. Subir de nível libera sementes, animais e construções.</li>
-    <li>Todo dia que você volta ganha um bônus, maior a cada dia seguido.</li>
+    <li>Todo dia tem um 🧰 baú para abrir, maior a cada dia seguido (até o 7º dia).</li><li>Planta crescendo? Clique nela para ⚡ terminar agora: o preço cai conforme ela cresce, com limite de 8 por dia.</li><li>Visitando um amigo, regue e tire mato e praga das plantas dele: a ajuda chega na fazenda dele e você ganha 4 🪙 por ajuda (até 5 por amigo e 15 por dia).</li>
     <li>As plantas crescem pelo relógio real, mesmo com a página fechada.</li><li>A fazenda é salva na nuvem. No 💾 fica o seu código de recuperação, para abrir a mesma fazenda em outro aparelho.</li></ol>
   <h3>🎒 Inventário e temporadas</h3><ol class="rules"><li>Tudo o que você compra (construções, enfeites e enfeites especiais) é seu para sempre e fica no 🎒 Inventário. Ao remover algo do mapa, ele volta para lá.</li><li>Itens de temporada, como os de 🎄 Natal, só ficam à venda na loja durante a temporada. Quem comprou continua com eles depois.</li></ol>
   <h3>👥 Amigos</h3><ol class="rules"><li>No 👥 Amigos aparece a fazenda de todo mundo. Clique em Visitar para passear por ela (só olhar).</li><li>Sua fazenda aparece lá com o nome que você escolheu e é atualizada sozinha enquanto você joga.</li></ol>

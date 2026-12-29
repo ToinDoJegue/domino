@@ -221,7 +221,7 @@
     if (fl.lacre) alerts.push('O save foi alterado fora do jogo em ' + new Date(fl.lacre).toLocaleString('pt-BR') + ' (o jogo já desfez as moedas a mais)');
     if (fl.semlacre) info.push('Carregou um backup antigo, sem lacre, em ' + new Date(fl.semlacre).toLocaleString('pt-BR'));
     if (!st || p.coins == null) return { alerts: alerts, info: info.concat(['Ainda sem contabilidade: a fazenda não foi atualizada depois do lacre.']), st: null };
-    var exp = st.base + st.earned + st.bonus + st.admin - st.spent, diff = p.coins - exp, days = Math.max(1, (Date.now() - (st.since || p.born || Date.now())) / 864e5), rate = st.earned / days;
+    var exp = st.base + st.earned + st.bonus + st.admin + (st.help || 0) - st.spent, diff = p.coins - exp, days = Math.max(1, (Date.now() - (st.since || p.born || Date.now())) / 864e5), rate = st.earned / days;
     if (diff > 5) alerts.push('Tem ' + diff + ' moedas a mais do que a contabilidade explica');
     if (diff < -5) info.push('Tem ' + (-diff) + ' moedas a menos do que a contabilidade (pode ser atraso da atualização)');
     if (rate > MAXDIA) alerts.push('Ganho médio de ' + Math.round(rate) + ' moedas por dia, acima do possível jogando (' + MAXDIA + ')');
@@ -267,7 +267,7 @@
     var a = audit(p), st = a.st, h = '<h3>🔎 Auditoria</h3>';
     if (a.alerts.length) h += '<div class="warn">' + a.alerts.map(function (t) { return '⚠️ ' + esc(t); }).join('<br>') + '</div>'; else if (st) h += '<p class="ok">✔ Tudo certo: as moedas batem com o que foi ganho jogando.</p>';
     if (a.info.length) h += '<p class="mut">' + a.info.map(esc).join('<br>') + '</p>';
-    if (st) h += '<table><tr><td>Saldo quando a contabilidade começou</td><td>' + st.base + '</td></tr><tr><td>Ganho jogando (vendas)</td><td>+' + st.earned + '</td></tr><tr><td>Bônus diários</td><td>+' + st.bonus + '</td></tr><tr><td>Vindo do admin (compras e presentes)</td><td>' + (st.admin >= 0 ? '+' : '') + st.admin + '</td></tr><tr><td>Gasto no jogo</td><td>−' + st.spent + '</td></tr><tr><td><b>Esperado</b></td><td><b>' + a.exp + '</b></td></tr><tr><td><b>Atual</b></td><td><b>' + p.coins + '</b></td></tr><tr><td>Ganho médio por dia (' + a.days.toFixed(1) + ' dias)</td><td>' + Math.round(a.rate) + '</td></tr></table>' +
+    if (st) h += '<table><tr><td>Saldo quando a contabilidade começou</td><td>' + st.base + '</td></tr><tr><td>Ganho jogando (vendas)</td><td>+' + st.earned + '</td></tr><tr><td>Bônus diários</td><td>+' + st.bonus + '</td></tr><tr><td>Ajudando amigos</td><td>+' + (st.help || 0) + '</td></tr><tr><td>Vindo do admin (compras e presentes)</td><td>' + (st.admin >= 0 ? '+' : '') + st.admin + '</td></tr><tr><td>Gasto no jogo</td><td>−' + st.spent + '</td></tr><tr><td><b>Esperado</b></td><td><b>' + a.exp + '</b></td></tr><tr><td><b>Atual</b></td><td><b>' + p.coins + '</b></td></tr><tr><td>Ganho médio por dia (' + a.days.toFixed(1) + ' dias)</td><td>' + Math.round(a.rate) + '</td></tr></table>' +
       '<div class="row" style="margin-top:6px">' + (a.diff > 5 ? '<button class="bad" id="fix">Corrigir moedas para ' + Math.max(0, a.exp) + '</button>' : '') + (a.alerts.length || (p.fl && Object.keys(p.fl).length) ? '<button id="clf">Limpar alertas</button>' : '') + '</div>';
     return h;
   }
