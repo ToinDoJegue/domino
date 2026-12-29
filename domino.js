@@ -1,7 +1,7 @@
 /* Jogos entre amigos: Dominó, Damas, Xadrez, Uno (online, por código de sala) e Paciência (solo). */
 (function () {
   if (window.__dominoBR && window.__dominoBR.v >= 3) { window.__dominoBR.show(); return; }
-  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.28l';
+  var PREFIX = 'dmnbr-v1-', VERSION = '2026.12.29';
   /* armazenamento: usa o do navegador; onde ele é bloqueado (ex.: aba about:blank), guarda na memória da aba */
   var MEM = window.__jogosMem = window.__jogosMem || {};
   function lsGet(k) { try { var v = localStorage.getItem(k); if (v != null) return v; } catch (e) {} return Object.prototype.hasOwnProperty.call(MEM, k) ? MEM[k] : null; }
@@ -24,9 +24,10 @@
     paciencia: { name: 'Paciência', icon: '♠', solo: true, desc: '1 jogador' },
     sudoku: { name: 'Sudoku', icon: '🔢', solo: true, desc: '1 jogador — 3 níveis' },
     mina: { name: 'Campo Minado', icon: '💣', solo: true, desc: '1 jogador — 3 níveis' },
+    fazenda: { name: 'Fazendinha', icon: '🌱', solo: true, link: 'https://toindojegue.github.io/domino/fazenda.html', desc: 'abre numa página própria' },
     pintar: { name: 'Pintar', icon: '🎨', solo: true, desc: '1 jogador — pintura por números ou livre' }
   };
-  var ORDER = ['domino', 'damas', 'xadrez', 'sinuca', 'ludo', 'barreira', 'naval', 'bomba', 'poker', 'uno', 'stop', 'desenho', 'paciencia', 'sudoku', 'mina', 'pintar'];
+  var ORDER = ['domino', 'damas', 'xadrez', 'sinuca', 'ludo', 'barreira', 'naval', 'bomba', 'poker', 'uno', 'stop', 'desenho', 'paciencia', 'sudoku', 'mina', 'pintar', 'fazenda'];
 
   var CSS = ':host{all:initial}*{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}' +
     '.wrap{position:absolute;inset:0;background:radial-gradient(circle at 50% 30%,#1f6b45,#0d3a25);color:#f3f1e8;display:flex;flex-direction:column;overflow:hidden;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.18)}' +
@@ -250,6 +251,7 @@
     '.gi:hover .p1,.gi:hover .p2,.gi:hover .p3{animation:icpo .4s ease backwards}.gi:hover .p2{animation-delay:.12s}.gi:hover .p3{animation-delay:.24s}@keyframes icpo{0%{transform:scale(0)}70%{transform:scale(1.4)}100%{transform:none}}' +
     '.gsvg .flag{transform-origin:0 50%}.gi:hover .flag{animation:icg .5s ease-in-out infinite alternate}@keyframes icg{to{transform:skewY(-8deg) scaleX(.9)}}' +
     '.gi:hover .d1,.gi:hover .d2,.gi:hover .d3,.gi:hover .d4{animation:ich .45s ease}.gi:hover .d2{animation-delay:.08s}.gi:hover .d3{animation-delay:.16s}.gi:hover .d4{animation-delay:.24s}' +
+    '.gsvg .grow{transform-origin:50% 100%}.gi:hover .grow{animation:icgr .6s ease}@keyframes icgr{0%{transform:scale(.4)}70%{transform:scale(1.12)}100%{transform:none}}' +
     '@media (prefers-reduced-motion:reduce){.gsvg .ix{animation:none!important;transition:none}}' +
     '.toast{position:absolute;left:50%;top:38%;z-index:45;background:rgba(20,20,24,.92);color:#fff;border:2px solid #e2453c;border-radius:14px;padding:12px 18px;font-size:16px;box-shadow:0 10px 30px rgba(0,0,0,.45);pointer-events:none;white-space:nowrap}' +
     '.sact.spass{background:#e2453c;color:#fff;animation-duration:3.5s}' +
@@ -301,6 +303,7 @@
     sudoku: '<rect x="4" y="4" width="24" height="24" rx="3.5" fill="none" stroke="' + IC_L + '" stroke-width="2"/><path d="M12 4v24M20 4v24M4 12h24M4 20h24" stroke="rgba(243,241,232,.45)" stroke-width="1.2"/>' +
       '<g font-family="system-ui,sans-serif" font-size="7" font-weight="800" text-anchor="middle"><text class="ix p1" x="8" y="10.5" fill="#f2c14e">3</text><text class="ix p2" x="16" y="18.5" fill="' + IC_L + '">7</text><text class="ix p3" x="24" y="26.5" fill="#5cc074">1</text></g>',
     mina: '<rect x="9" y="4" width="2.4" height="23" rx="1.2" fill="' + IC_L + '"/><g class="ix flag"><path d="M11.4 5c4 -1.5 6.5 1.5 10.5 0l2.6-.6v10c-4 1.5-6.5-1.5-10.5 0l-2.6.6z" fill="#e2453c"/></g><rect x="5.5" y="26" width="10" height="3" rx="1.5" fill="' + IC_L + '"/>',
+    fazenda: '<rect x="6" y="22" width="20" height="6" rx="3" fill="#9c6a3f"/><g class="ix grow"><path d="M16 23V13" stroke="#6cc052" stroke-width="2.4" stroke-linecap="round"/><path d="M16 15c-5 0-8-3-8-7 4 0 8 2 8 7z" fill="#7fd25a"/><path d="M16 13c0-5 3-8 8-8 0 5-3 8-8 8z" fill="#5fb847"/></g>',
     pintar: '<path d="M16 4C9 4 4 9 4 15.5S9 27 14 27c2.2 0 2.5-1.6 1.8-3s.1-3.2 2.4-3.2H22c3.3 0 6-2.3 6-6C28 8.6 22.6 4 16 4z" fill="' + IC_L + '"/>' +
       '<circle class="ix d1" cx="10" cy="13" r="2.3" fill="#e2453c"/><circle class="ix d2" cx="15" cy="9" r="2.3" fill="#f2c14e"/><circle class="ix d3" cx="21" cy="10" r="2.3" fill="#5cc074"/><circle class="ix d4" cx="23.5" cy="15.5" r="2.3" fill="#2c7be0"/>'
   };
@@ -6262,7 +6265,9 @@
     if (a === 'snd') { MUTE = !MUTE; store('dominoBR.mute', MUTE ? '1' : '0'); render(); if (!MUTE) sfx('ping'); return; }
     if (a === 'min') { MINI = !MINI; place(); return; }
     if (a === 'go') {
-      var g = el.getAttribute('data-g'); if (g === S.game) return;
+      var g = el.getAttribute('data-g');
+      if (GAMES[g] && GAMES[g].link) { var wf = window.open(GAMES[g].link, '_blank'); if (!wf) toast('O navegador bloqueou a nova aba. Abra: ' + esc(GAMES[g].link), 0, 4000); return; }
+      if (g === S.game) return;
       if (inRoom() && !confirm('Sair da sala atual para abrir ' + GAMES[g].name + '?')) return;
       if (inRoom()) cleanup();
       setGame(g); S.screen = 'menu'; S.err = ''; S.ps = null;
