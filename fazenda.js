@@ -1590,7 +1590,7 @@
       .then(function () { btn.disabled = false; btn.textContent = '📥 Abrir esta fazenda'; });
   };
   /* ================== versão, bichos do pátio, maçãs e colheita por amigos ================== */
-  var VERSION = '2026.12.29.9';
+  var VERSION = '2026.12.29.10';
   (function () { var v = $('ver'); if (v) v.textContent = 'v' + VERSION; })();
   /* --- nomes e carinho no cachorro e no burrinho --- */
   var PETDEF = { cachorro: { n: 'Cachorro', def: 'Totó' }, burro: { n: 'Burrinho', def: 'Pipoca' } };
@@ -1606,10 +1606,10 @@
     drawPetCare(); $('mPet').classList.add('open');
   }
   function cuddle(P) {
-    P.happy = WT; for (var i = 0; i < 7; i++) fx.push({ k: 'heart', x: P.x + (Math.random() - 0.5) * 0.5, y: P.y + (Math.random() - 0.5) * 0.3, t0: performance.now() + i * 140, d: 1500, s: 0.7 + Math.random() * 0.6 });
+    P.happy = WT; if (!visiting && P.t && PETDEF[P.t]) { careOf('pets', P.t).l = Date.now(); save(); } for (var i = 0; i < 7; i++) fx.push({ k: 'heart', x: P.x + (Math.random() - 0.5) * 0.5, y: P.y + (Math.random() - 0.5) * 0.3, t0: performance.now() + i * 140, d: 1500, s: 0.7 + Math.random() * 0.6 });
     [660, 880, 990].forEach(function (f, k) { tone(f, 0.12, 0.045, 'sine', k * 0.08); });
   }
-  $('petHug').onclick = function () { if (petSel) cuddle(petSel); $('mPet').classList.remove('open'); };
+  $('petHug').onclick = function () { if (!petSel) return; cuddle(petSel); drawPetCare(); setTimeout(function () { $('mPet').classList.remove('open'); }, 700); };
   $('petSave').onclick = function () { if (!petSel || visiting) return; var v = $('petIn').value.replace(/[<>]/g, '').trim().slice(0, 16); if (!v) { toast('Escreva um nome'); return; } if (!S.pets) S.pets = {}; S.pets[petSel.t] = { n: v }; save(); pubSoon(1); $('petTitle').textContent = (petSel.t === 'cachorro' ? '🐕 ' : '🫏 ') + v; toast('Agora ele se chama ' + esc(v) + '!'); cuddle(petSel); };
   function drawHeart(x, y, s, a) { ctx.save(); ctx.globalAlpha = 1 - a; ctx.translate(x, y); ctx.scale(s, s); ctx.beginPath(); ctx.moveTo(0, 6); ctx.bezierCurveTo(-12, -2, -8, -12, 0, -6); ctx.bezierCurveTo(8, -12, 12, -2, 0, 6); ctx.closePath(); fillS('#ff4f7a', 1.6); ell(-4, -6, 2, 1.4, -0.5); ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.fill(); ctx.restore(); }
   /* --- maçãs: árvores frutíferas dão poucas maçãs baratas, e demoram mais que qualquer plantação --- */
