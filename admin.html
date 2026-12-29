@@ -194,21 +194,39 @@
     $('q').oninput = drawList;
     loadPlayers();
   }
-  function parseFarm(d) { var id = d.name.split('/').pop(), m, data; try { m = JSON.parse(d.fields.msg.stringValue); data = JSON.parse(m.data); } catch (e) { return null; } return { id: id, name: data.name, at: data.at, lvl: data.lvl, coins: data.coins, bag: data.bag || {}, xo: data.xo || {}, lots: (data.farm && data.farm.lots || []).filter(Boolean).length, animals: (data.farm && data.farm.animals || []).length }; }
+  function parseFarm(d) { var id = d.name.split('/').pop(), m, data; try { m = JSON.parse(d.fields.msg.stringValue); data = JSON.parse(m.data); } catch (e) { return null; } return { id: id, name: data.name, at: data.at, lvl: data.lvl, coins: data.coins, st: data.st || null, fl: data.fl || {}, born: data.born || 0, bag: data.bag || {}, xo: data.xo || {}, lots: (data.farm && data.farm.lots || []).filter(Boolean).length, animals: (data.farm && data.farm.animals || []).length }; }
   function loadPlayers() {
     Promise.all([fsAll('fazendinha'), fsAll('fazendinha_escrow'), fsAll('fazendinha_grants')]).then(function (r) {
       players = r[0].map(parseFarm).filter(Boolean).sort(function (a, b) { return b.at - a.at; });
       escrow = {}; r[1].forEach(function (d) { var f = d.fields || {}, id = d.name.split('/').pop(); escrow[id] = { name: f.name && f.name.stringValue, at: f.at && +f.at.integerValue, fp: f.fp && f.fp.stringValue, epk: f.epk && f.epk.stringValue, iv: f.iv && f.iv.stringValue, ct: f.ct && f.ct.stringValue };
         if (!players.some(function (p) { return p.id === id; })) players.push({ id: id, name: escrow[id].name || '(sem nome)', at: escrow[id].at, hidden: true, bag: {}, xo: {} }); });
       grants = {}; r[2].forEach(function (d) { try { grants[d.name.split('/').pop()] = JSON.parse(d.fields.list.stringValue) || []; } catch (e) {} });
-      drawList(); if (sel) drawDetail();
+      /* confere a assinatura de cada ajuste: os que não foram assinados por este painel aparecem como falsos */
+      return SUB.importKey('jwk', keys.pubs.sig, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']).then(function (vk) {
+        var all = []; Object.keys(grants).forEach(function (id) { grants[id].forEach(function (g) { all.push(SUB.verify({ name: 'ECDSA', hash: 'SHA-256' }, vk, unb64(g.s), enc.encode(g.g)).then(function (ok) { g.ok = ok; }, function () { g.ok = false; })); }); });
+        return Promise.all(all);
+      }).then(function () { drawList(); if (sel) drawDetail(); });
     }, function (e) { $('pls').innerHTML = '<p class="err">Não consegui ler a lista: ' + esc(e.message) + '</p>'; });
   }
   function drawList() {
     var q = ($('q').value || '').toLowerCase(), list = players.filter(function (p) { return !q || String(p.name).toLowerCase().indexOf(q) >= 0 || p.id.indexOf(q) >= 0; });
     $('cnt').textContent = '(' + players.length + ')';
-    $('pls').innerHTML = list.length ? list.map(function (p) { return '<div class="pl' + (sel === p.id ? ' sel' : '') + '" data-id="' + esc(p.id) + '"><b>' + esc(p.name) + '</b>' + (p.hidden ? ' <span class="mut">(fora da lista)</span>' : '') + '<br><span class="mut">' + (p.lvl ? 'Nível ' + p.lvl + ' · ' + p.coins + ' 🪙 · ' : '') + ago(p.at) + (escrow[p.id] ? ' · 🔑' : '') + '</span></div>'; }).join('') : '<p class="mut">Ninguém encontrado.</p>';
+    $('pls').innerHTML = list.length ? list.map(function (p) { return '<div class="pl' + (sel === p.id ? ' sel' : '') + '" data-id="' + esc(p.id) + '"><b>' + esc(p.name) + '</b>' + (p.hidden ? ' <span class="mut">(fora da lista)</span>' : '') + '<br><span class="mut">' + (p.lvl ? 'Nível ' + p.lvl + ' · ' + p.coins + ' 🪙 · ' : '') + ago(p.at) + (escrow[p.id] ? ' · 🔑' : '') + (audit(p).alerts.length ? ' · <b class="err">⚠️ auditoria</b>' : '') + '</span></div>'; }).join('') : '<p class="mut">Ninguém encontrado.</p>';
     [].forEach.call($('pls').querySelectorAll('.pl'), function (el) { el.onclick = function () { sel = el.getAttribute('data-id'); drawList(); drawDetail(); }; });
+  }
+  /* auditoria: confere se as moedas batem com a contabilidade do próprio jogo */
+  var MAXDIA = 15000;
+  function audit(p) {
+    var st = p.st, fl = p.fl || {}, alerts = [], info = [];
+    if (fl.lacre) alerts.push('O save foi alterado fora do jogo em ' + new Date(fl.lacre).toLocaleString('pt-BR') + ' (o jogo já desfez as moedas a mais)');
+    if (fl.semlacre) info.push('Carregou um backup antigo, sem lacre, em ' + new Date(fl.semlacre).toLocaleString('pt-BR'));
+    if (!st || p.coins == null) return { alerts: alerts, info: info.concat(['Ainda sem contabilidade: a fazenda não foi atualizada depois do lacre.']), st: null };
+    var exp = st.base + st.earned + st.bonus + st.admin - st.spent, diff = p.coins - exp, days = Math.max(1, (Date.now() - (st.since || p.born || Date.now())) / 864e5), rate = st.earned / days;
+    if (diff > 5) alerts.push('Tem ' + diff + ' moedas a mais do que a contabilidade explica');
+    if (diff < -5) info.push('Tem ' + (-diff) + ' moedas a menos do que a contabilidade (pode ser atraso da atualização)');
+    if (rate > MAXDIA) alerts.push('Ganho médio de ' + Math.round(rate) + ' moedas por dia, acima do possível jogando (' + MAXDIA + ')');
+    if (st.base > 3000) info.push('A contabilidade começou com ' + st.base + ' moedas que já estavam na fazenda antes do lacre');
+    return { alerts: alerts, info: info, st: st, exp: exp, diff: diff, days: days, rate: rate };
   }
   function opts(cat) { return Object.keys(CAT[cat]).map(function (k) { return '<option value="' + k + '">' + esc(CAT[cat][k]) + '</option>'; }).join(''); }
   function drawDetail() {
@@ -224,8 +242,9 @@
       '<h3>⭐ Nível e nome</h3><div class="row"><input id="lv" type="number" min="1" max="99" value="' + (p.lvl || 1) + '" style="width:80px"><button id="lvGo">Definir nível</button><input id="nm" maxlength="20" placeholder="novo nome" style="width:170px"><button id="nmGo">Trocar nome</button></div>' +
       '<h3>💬 Recado (vai junto com o próximo ajuste)</h3><input id="note" maxlength="80" placeholder="Ex.: Presente de Natal!" style="width:100%">' +
       '<div class="msg" id="dm"></div>' +
-      '<h3>🔑 Recuperar conta</h3>' + (escrow[p.id] ? '<p class="mut">Use quando o jogador perder o navegador ou o código. Mostra o código de recuperação dele; ele digita no 💾 do jogo em “Abrir uma fazenda que já tenho”.</p><button id="rec">Mostrar código de recuperação</button> <span id="recOut"></span>' : '<p class="mut">Ainda não há cópia trancada do código deste jogador. Ela é criada quando ele abre o jogo depois que o selo do admin estiver fixado.</p>') +
-      '<h3>📋 Ajustes enviados (' + pend.length + ')</h3>' + (pend.length ? '<table>' + pend.slice().reverse().slice(0, 15).map(function (g) { var o; try { o = JSON.parse(g.g); } catch (e) { return ''; } return '<tr><td>' + new Date(o.at).toLocaleString('pt-BR') + '</td><td>' + esc(o.ops.map(descOp).join(', ')) + (o.note ? ' · “' + esc(o.note) + '”' : '') + '</td></tr>'; }).join('') + '</table><div class="row" style="margin-top:6px"><button class="bad" id="clr">Apagar histórico</button><span class="mut">Apagar não desfaz o que o jogador já recebeu.</span></div>' : '<p class="mut">Nenhum.</p>') +
+      auditHtml(p) +
+      '<h3>🔑 Recuperar conta</h3>'  + (escrow[p.id] ? '<p class="mut">Use quando o jogador perder o navegador ou o código. Mostra o código de recuperação dele; ele digita no 💾 do jogo em “Abrir uma fazenda que já tenho”.</p><button id="rec">Mostrar código de recuperação</button> <span id="recOut"></span>' : '<p class="mut">Ainda não há cópia trancada do código deste jogador. Ela é criada quando ele abre o jogo depois que o selo do admin estiver fixado.</p>') +
+      '<h3>📋 Ajustes enviados (' + pend.length + ')</h3>' + (pend.length ? '<table>' + pend.slice().reverse().slice(0, 15).map(function (g) { var o; try { o = JSON.parse(g.g); } catch (e) { return ''; } return '<tr' + (g.ok === false ? ' style="background:#ffe0dc"' : '') + '><td>' + new Date(o.at).toLocaleString('pt-BR') + '</td><td>' + (g.ok === false ? '<b class="err">❌ falso, ignorado pelo jogo:</b> ' : '') + esc(o.ops.map(descOp).join(', ')) + (o.note ? ' · “' + esc(o.note) + '”' : '') + '</td></tr>'; }).join('') + '</table><div class="row" style="margin-top:6px"><button class="bad" id="clr">Apagar histórico</button><span class="mut">Apagar não desfaz o que o jogador já recebeu.</span></div>' : '<p class="mut">Nenhum.</p>') +
       (p.hidden ? '' : '<h3>Lista de amigos</h3><button class="bad" id="hide">Tirar da lista de amigos</button>');
     var n = function (id) { return Math.max(0, Math.floor(+$(id).value || 0)); };
     $('cAdd').onclick = function () { send(p, [{ t: 'coins', n: n('cn') }]); };
@@ -239,10 +258,20 @@
     $('lvGo').onclick = function () { send(p, [{ t: 'lvl', n: Math.min(99, Math.max(1, n('lv'))) }]); };
     $('nmGo').onclick = function () { var v = $('nm').value.trim(); if (v) send(p, [{ t: 'name', v: v }]); };
     if ($('rec')) $('rec').onclick = function () { recover(p); };
+    if ($('fix')) $('fix').onclick = function () { send(p, [{ t: 'setcoins', n: Math.max(0, audit(p).exp) }]); };
+    if ($('clf')) $('clf').onclick = function () { send(p, [{ t: 'clearflags' }]); };
     if ($('clr')) $('clr').onclick = function () { if (!confirm('Apagar o histórico de ajustes deste jogador?')) return; fs('DELETE', 'fazendinha_grants/' + p.id).then(function () { delete grants[p.id]; drawDetail(); }); };
     if ($('hide')) $('hide').onclick = function () { if (!confirm('Tirar ' + p.name + ' da lista de amigos? A fazenda dele não é apagada; ela volta para a lista quando ele jogar de novo.')) return; fs('DELETE', 'fazendinha/' + p.id).then(loadPlayers); };
   }
-  function descOp(o) { if (o.t === 'coins') return (o.n >= 0 ? '+' : '') + o.n + ' moedas'; if (o.t === 'setcoins') return 'moedas = ' + o.n; if (o.t === 'item') return (o.n >= 0 ? '+' : '') + o.n + ' ' + (CAT.item[o.k] || o.k); if (o.t === 'inv') return (o.n >= 0 ? '+' : '') + o.n + ' ' + (CAT.inv[o.k] || o.k); if (o.t === 'xmas') return (o.on ? 'dar ' : 'tirar ') + (CAT.xmas[o.k] || o.k); if (o.t === 'lvl') return 'nível ' + o.n; if (o.t === 'name') return 'nome “' + o.v + '”'; return o.t; }
+  function auditHtml(p) {
+    var a = audit(p), st = a.st, h = '<h3>🔎 Auditoria</h3>';
+    if (a.alerts.length) h += '<div class="warn">' + a.alerts.map(function (t) { return '⚠️ ' + esc(t); }).join('<br>') + '</div>'; else if (st) h += '<p class="ok">✔ Tudo certo: as moedas batem com o que foi ganho jogando.</p>';
+    if (a.info.length) h += '<p class="mut">' + a.info.map(esc).join('<br>') + '</p>';
+    if (st) h += '<table><tr><td>Saldo quando a contabilidade começou</td><td>' + st.base + '</td></tr><tr><td>Ganho jogando (vendas)</td><td>+' + st.earned + '</td></tr><tr><td>Bônus diários</td><td>+' + st.bonus + '</td></tr><tr><td>Vindo do admin (compras e presentes)</td><td>' + (st.admin >= 0 ? '+' : '') + st.admin + '</td></tr><tr><td>Gasto no jogo</td><td>−' + st.spent + '</td></tr><tr><td><b>Esperado</b></td><td><b>' + a.exp + '</b></td></tr><tr><td><b>Atual</b></td><td><b>' + p.coins + '</b></td></tr><tr><td>Ganho médio por dia (' + a.days.toFixed(1) + ' dias)</td><td>' + Math.round(a.rate) + '</td></tr></table>' +
+      '<div class="row" style="margin-top:6px">' + (a.diff > 5 ? '<button class="bad" id="fix">Corrigir moedas para ' + Math.max(0, a.exp) + '</button>' : '') + (a.alerts.length || (p.fl && Object.keys(p.fl).length) ? '<button id="clf">Limpar alertas</button>' : '') + '</div>';
+    return h;
+  }
+  function descOp(o) { if (o.t === 'clearflags') return 'limpar alertas'; if (o.t === 'coins') return (o.n >= 0 ? '+' : '') + o.n + ' moedas'; if (o.t === 'setcoins') return 'moedas = ' + o.n; if (o.t === 'item') return (o.n >= 0 ? '+' : '') + o.n + ' ' + (CAT.item[o.k] || o.k); if (o.t === 'inv') return (o.n >= 0 ? '+' : '') + o.n + ' ' + (CAT.inv[o.k] || o.k); if (o.t === 'xmas') return (o.on ? 'dar ' : 'tirar ') + (CAT.xmas[o.k] || o.k); if (o.t === 'lvl') return 'nível ' + o.n; if (o.t === 'name') return 'nome “' + o.v + '”'; return o.t; }
   /* ajuste assinado: o jogo confere a assinatura com a chave fixada e aplica uma única vez */
   function send(p, ops) {
     var note = ($('note').value || '').trim().slice(0, 80), g = JSON.stringify({ id: rid(), to: p.id, at: Date.now(), by: sess.email, ops: ops, note: note || undefined });

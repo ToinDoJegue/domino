@@ -62,13 +62,29 @@
     for (var y = 9; y <= 10; y++) for (var x = 7; x <= 10; x++) s.plots[y * N + x] = { crop: null };
     return s;
   }
-  function load() { try { var j = JSON.parse(localStorage.getItem(KEY) || 'null'); if (j && j.v === 1) return j; } catch (e) {} return null; }
+
+  /* ---------- lacre do save: embaralha e confere uma assinatura; editar à mão quebra o lacre ---------- */
+  var PEP = 'fz~lacre~2026~', TAMPER = false;
+  function h53(str, seed) { var h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed; for (var i = 0, ch; i < str.length; i++) { ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909); return 4294967296 * (2097151 & h2) + (h1 >>> 0); }
+  function sealOf(js) { return h53(PEP + js, 7).toString(36) + '-' + h53(js + PEP + js.length, 1337).toString(36); }
+  function scramble(b) { var s = (0x9E3779B9 ^ b.length) >>> 0, out = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; out[i] = b[i] ^ (s & 255); } return out; }
+  function bytesB64(b) { var s = ''; for (var i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192)); return btoa(s); }
+  function b64Bytes(t) { var r = atob(t), a = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) a[i] = r.charCodeAt(i); return a; }
+  function packSave(obj) { var js = JSON.stringify(obj); return 'FZ2:' + bytesB64(scramble(new TextEncoder().encode(js))) + '.' + sealOf(js); }
+  function unpackSave(str) { var m = /^FZ2:([A-Za-z0-9+/=]+)\.([a-z0-9-]+)$/.exec(String(str || '').replace(/\s+/g, '')); if (!m) return null;
+    var js = new TextDecoder().decode(scramble(b64Bytes(m[1]))), j = JSON.parse(js); return { j: j, ok: sealOf(js) === m[2] }; }
+  /* contabilidade das moedas: de onde veio cada moeda (para a auditoria do admin) */
+  function stats() { if (!S.stats) S.stats = { base: S.coins || 0, earned: 0, spent: 0, bonus: 0, admin: 0, since: Date.now() }; return S.stats; }
+  function expectedCoins(st) { return st.base + st.earned + st.bonus + st.admin - st.spent; }
+  function markTamper(j, why) { if (!j.flags) j.flags = {}; j.flags[why] = Date.now(); var st = j.stats; if (st && why === 'lacre') { var e = Math.max(0, expectedCoins(st)); if (j.coins > e) j.coins = e; } }
+  function load() { var raw = ''; try { raw = localStorage.getItem(KEY) || ''; if (raw.slice(0, 4) === 'FZ2:') { var u = null; try { u = unpackSave(raw); } catch (e) { u = null; } if (!u) { try { localStorage.setItem(KEY + '.estragado', raw); } catch (e) {} TAMPER = 'quebrado'; return null; } if (u && u.j && u.j.v === 1) { if (!u.ok) { TAMPER = true; markTamper(u.j, 'lacre'); } return u.j; } return null; } var j = JSON.parse(raw || 'null'); if (j && j.v === 1) return j; } catch (e) {} return null; }
   var saveT = null, storeOk = true;
   function save() { if (visiting) return; S.mod = Date.now(); clearTimeout(saveT); saveT = setTimeout(saveNow, 600); pubSoon(); cloudSaveSoon(); }
-  function saveNow() { if (visiting) return; S.seen = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { if (storeOk) { storeOk = false; toast('⚠️ Este navegador não deixou salvar. Use o 💾 Backup.'); } } }
+  function saveNow() { if (visiting) return; S.seen = Date.now(); try { localStorage.setItem(KEY, packSave(S)); } catch (e) { if (storeOk) { storeOk = false; toast('⚠️ Este navegador não deixou salvar. Use o 💾 Backup.'); } } }
   addEventListener('visibilitychange', function () { if (document.hidden) saveNow(); });
   addEventListener('pagehide', saveNow);
-  S = load() || fresh(); var BOOTMOD = S.mod || S.seen || 0; if (!S.wildGone) S.wildGone = {}; if (!S.bag) S.bag = {}; if (!S.xmas) S.xmas = { owned: {}, on: {} };
+  S = load() || fresh(); if (!S.born) S.born = Date.now(); stats(); var BOOTMOD = S.mod || S.seen || 0; if (!S.wildGone) S.wildGone = {}; if (!S.bag) S.bag = {}; if (!S.xmas) S.xmas = { owned: {}, on: {} };
 
   /* ================== mapa fixo (o mesmo para todos) ================== */
   function rnd(seed) { var a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) | 0; var t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -95,8 +111,8 @@
   function objAt(x, y) { for (var k = 0; k < S.objs.length; k++) { var o = S.objs[k], d = def(o.t); if (x >= o.x && y >= o.y && x < o.x + d.w && y < o.y + d.h) return o; } return null; }
   function wildAt(x, y) { for (var k = 0; k < WILD.length; k++) if (WILD[k].x === x && WILD[k].y === y && !S.wildGone[x + ',' + y]) return WILD[k]; return null; }
   function addXp(n) { S.xp += n; while (S.xp >= lvlNeed(S.lvl)) { S.xp -= lvlNeed(S.lvl); S.lvl++; fx.push({ k: 'lvl', t0: performance.now() }); toast('⭐ Nível ' + S.lvl + '! Novidades liberadas na loja', 2600); [523, 659, 784, 1047].forEach(function (f, k) { tone(f, 0.3, 0.06, 'triangle', k * 0.1); }); } hud(); }
-  function pay(n) { if (S.coins < n) { toast('Faltam ' + (n - S.coins) + ' 🪙'); tone(196, 0.2, 0.04); return false; } S.coins -= n; hud(); return true; }
-  function earn(n) { S.coins += n; hud(); }
+  function pay(n) { if (S.coins < n) { toast('Faltam ' + (n - S.coins) + ' 🪙'); tone(196, 0.2, 0.04); return false; } S.coins -= n; stats().spent += n; hud(); return true; }
+  function earn(n) { S.coins += n; stats().earned += n; hud(); }
   function invCount() { var n = 0; for (var k in S.inv) n += S.inv[k]; return n; }
   function hud() {
     $('coins').textContent = S.coins; $('lvl').textContent = S.lvl; $('xpbar').style.width = Math.min(100, S.xp / lvlNeed(S.lvl) * 100) + '%';
@@ -1271,16 +1287,19 @@
   /* backup em arquivo: backup_fazenda_NOME_DD-MM-AAAA.txt */
   function backupText() { saveNow(); var d = new Date(), nm = (S.me && S.me.name) || 'minha fazenda';
     return 'Backup da Fazendinha\nFazenda: ' + nm + '\nNível: ' + S.lvl + ' · Moedas: ' + S.coins + '\nFeito em: ' + d.toLocaleString('pt-BR') + '\n' + (S.me && S.me.code ? 'Código de recuperação (nuvem): ' + prettyCode(S.me.code) + '\n' : '') +
-      '\nPara voltar: abra a Fazendinha, clique em 💾 e depois em "Carregar backup".\nNão mude nada abaixo desta linha.\n\nFAZ1:' + btoa(unescape(encodeURIComponent(JSON.stringify(S)))) + '\n'; }
+      '\nPara voltar: abra a Fazendinha, clique em 💾 e depois em "Carregar backup".\nNão mude nada abaixo desta linha: o arquivo tem lacre e deixa de abrir se for alterado.\n\nFAZ2:' + packSave(S) + '\n'; }
   function backupName() { var d = new Date(), p = function (n) { return ('0' + n).slice(-2); }, nm = ((S.me && S.me.name) || 'fazenda').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'fazenda';
     return 'backup_fazenda_' + nm + '_' + p(d.getDate()) + '-' + p(d.getMonth() + 1) + '-' + d.getFullYear() + '.txt'; }
   $('fileSave').onclick = function () { var blob = new Blob([backupText()], { type: 'text/plain;charset=utf-8' }), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = backupName(); document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000); toast('📄 Backup baixado: ' + esc(a.download), 3000); };
   $('fileLoad').onclick = function () { $('fileIn').value = ''; $('fileIn').click(); };
   function loadBackupText(txt) {
-    var m = /FAZ1:([A-Za-z0-9+/=\s]+)/.exec(txt || ''); if (!m) { toast('Esse arquivo não é um backup da Fazendinha'); return false; }
-    try { var j = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/\s+/g, ''))))); if (!j || j.v !== 1) throw 0;
+    var m2 = /FAZ2:(FZ2:[A-Za-z0-9+/=]+\.[a-z0-9-]+)/.exec(String(txt || '').replace(/\s+/g, '')), m = /FAZ1:([A-Za-z0-9+/=\s]+)/.exec(txt || ''), j;
+    if (!m2 && !m) { toast('Esse arquivo não é um backup da Fazendinha'); return false; }
+    try { if (m2) { var u = unpackSave(m2[1]); if (!u) throw 0; if (!u.ok) { toast('⚠️ Este backup foi alterado e não pode ser carregado. Baixe um backup novo pelo jogo.', 5000); return false; } j = u.j; }
+      else { j = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/\s+/g, ''))))); if (j && j.stats) { toast('⚠️ Backup sem lacre não é aceito. Baixe um backup novo pelo jogo.', 5000); return false; } if (j) markTamper(j, 'semlacre'); }
+      if (!j || j.v !== 1) throw 0;
       if (!ask('Carregar a fazenda “' + ((j.me && j.me.name) || 'sem nome') + '” (nível ' + j.lvl + ') do arquivo? A fazenda deste navegador será trocada.')) return false;
-      j.mod = Date.now(); adopt(j); closeAll(); cloudSaveSoon(1000); toast('📂 Fazenda carregada do arquivo'); return true; } catch (e) { toast('O arquivo está danificado'); return false; } }
+      j.mod = Date.now(); adopt(j); closeAll(); cloudSaveSoon(1000); toast('📂 Fazenda carregada do arquivo'); return true; } catch (e) { toast('⚠️ Este backup foi alterado ou está danificado e não pode ser carregado.', 5000); return false; } }
   $('fileIn').onchange = function () { var f = this.files && this.files[0]; if (!f) return; var r = new FileReader(); r.onload = function () { loadBackupText(String(r.result)); }; r.readAsText(f); };
 
   /* ================== controles ================== */
@@ -1327,6 +1346,8 @@
     S.objs.push({ id: S.nid++, t: 'casinha', x: x, y: y, fixed: 1 }); save();
   }
   (function welcome() {
+    if (TAMPER === 'quebrado') { if (!S.flags) S.flags = {}; S.flags.lacre = Date.now(); setTimeout(function () { toast('⚠️ O save deste navegador foi alterado e ficou ilegível. Se a fazenda estiver salva na nuvem, ela volta sozinha; senão, use o código de recuperação.', 8000); }, 900); }
+    else if (TAMPER) setTimeout(function () { toast('⚠️ O save deste navegador foi alterado fora do jogo. As moedas voltaram ao valor certo e o admin foi avisado.', 7000); }, 900);
     ensureDoghouse();
     var now = Date.now(), away = now - (S.seen || now); rollEvents(now);
     var ready = 0, thirsty = 0, wither = 0, hungry = 0, prod = 0;
@@ -1334,7 +1355,7 @@
     S.animals.forEach(function (a) { var st = animalState(a, now); if (st === 'fome') hungry++; if (st === 'pronto') prod++; });
     var msg = [];
     if (away > 10 * MIN) { if (ready) msg.push('✨ ' + ready + ' planta(s) pronta(s)'); if (thirsty) msg.push('💧 ' + thirsty + ' com sede'); if (wither) msg.push('🥀 ' + wither + ' murcharam'); if (prod) msg.push('🥚 ' + prod + ' produto(s) dos animais'); if (hungry) msg.push('🌾 ' + hungry + ' animal(is) com fome'); }
-    var day = new Date().toDateString(); if (S.daily.day !== day) { var y = new Date(Date.now() - 864e5).toDateString(); S.daily.streak = S.daily.day === y ? Math.min(7, S.daily.streak + 1) : 1; S.daily.day = day; var bonus = 20 * S.daily.streak; S.coins += bonus; msg.unshift('🎁 Bônus do dia ' + S.daily.streak + ': +' + bonus + ' 🪙'); }
+    var day = new Date().toDateString(); if (S.daily.day !== day) { var y = new Date(Date.now() - 864e5).toDateString(); S.daily.streak = S.daily.day === y ? Math.min(7, S.daily.streak + 1) : 1; S.daily.day = day; var bonus = 20 * S.daily.streak; S.coins += bonus; stats().bonus += bonus; msg.unshift('🎁 Bônus do dia ' + S.daily.streak + ': +' + bonus + ' 🪙'); }
     if (!S.welcomed) { S.welcomed = 1; msg = ['🌱 Bem-vindo à sua fazenda! Plante rabanetes nos canteiros e regue a cada fase. O ❓ mostra as regras.']; }
     if (msg.length) setTimeout(function () { toast(msg.join('<br>'), 5000); }, 500);
     hud(); save();
@@ -1428,7 +1449,7 @@
   function publish() {
     if (visiting || !S.me || !S.me.name) return;
     var plots = {}; for (var k in S.plots) { var p = S.plots[k]; plots[k] = p.crop ? { crop: p.crop, g: p.g, w: p.w, ripe: p.ripe || 0, weed: p.weed || 0, bug: p.bug || 0 } : { crop: null }; }
-    var data = JSON.stringify({ name: S.me.name, at: Date.now(), lvl: S.lvl, coins: S.coins, bag: S.bag || {}, xo: (S.xmas && S.xmas.owned) || {}, farm: { lots: S.lots, plots: plots, xm: (S.xmas && S.xmas.on) || {}, objs: S.objs, animals: S.animals.map(function (a) { return { id: a.id, t: a.t, home: a.home, fed: a.fed }; }), wildGone: S.wildGone } });
+    var data = JSON.stringify({ name: S.me.name, at: Date.now(), lvl: S.lvl, coins: S.coins, st: stats(), fl: S.flags || {}, born: S.born, bag: S.bag || {}, xo: (S.xmas && S.xmas.owned) || {}, farm: { lots: S.lots, plots: plots, xm: (S.xmas && S.xmas.on) || {}, objs: S.objs, animals: S.animals.map(function (a) { return { id: a.id, t: a.t, home: a.home, fed: a.fed }; }), wildGone: S.wildGone } });
     var send = function (sig) { var msg = JSON.stringify({ v: 1, id: S.me.id, pub: S.me.pub || null, sig: sig || null, data: data }); nets.forEach(function (n) { if (n.ok) n.mq.pubR(FTOPIC + S.me.id, msg); }); fsPublish(S.me.id, msg); onFarm(S.me.id, msg); };
     if (!SUBTLE || !S.me.priv) return send(null);
     SUBTLE.importKey('jwk', S.me.priv, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign'])
@@ -1535,7 +1556,7 @@
       function (e) { if (/nada salvo|404|NOT_FOUND/i.test(String(e && e.message) + (e && e.status))) cloudSaveSoon(1500); else { cloudInfo.err = String(e && e.message || e); drawCloud(); } });
   }
   /* lista de amigos guardada (além da ao vivo) */
-  function fsPublish(id, msg) { if (!CLOUD || Date.now() - lastPubFs < 60000) return; lastPubFs = Date.now(); fs('PATCH', 'fazendinha/' + id, { fields: { msg: { stringValue: msg } } }).catch(function () { lastPubFs = 0; }); }
+  function fsPublish(id, msg) { if (!CLOUD || Date.now() - lastPubFs < 20000) return; lastPubFs = Date.now(); fs('PATCH', 'fazendinha/' + id, { fields: { msg: { stringValue: msg } } }).catch(function () { lastPubFs = 0; }); }
   function fsList() { if (!CLOUD || Date.now() - lastList < 30000) return; lastList = Date.now(); fs('GET', 'fazendinha?pageSize=300').then(function (r) { (r && r.documents || []).forEach(function (d) { var id = d.name.split('/').pop(), m = d.fields && d.fields.msg && d.fields.msg.stringValue; if (m) onFarm(id, m); }); }, function () { lastList = 0; }); }
   function fsHide(id) { if (CLOUD) fs('DELETE', 'fazendinha/' + id).catch(function () {}); }
   /* painel 💾 */
@@ -1579,11 +1600,12 @@
   }
   function applyOp(op) {
     var n = Math.round(+op.n || 0), it;
-    if (op.t === 'coins') { S.coins = Math.max(0, S.coins + n); return (n >= 0 ? '+' : '') + n + ' 🪙'; }
-    if (op.t === 'setcoins') { S.coins = Math.max(0, n); return 'moedas: ' + S.coins + ' 🪙'; }
+    if (op.t === 'coins') { var c0 = S.coins; S.coins = Math.max(0, S.coins + n); stats().admin += S.coins - c0; return (n >= 0 ? '+' : '') + n + ' 🪙'; }
+    if (op.t === 'setcoins') { S.coins = Math.max(0, n); stats().admin += S.coins - expectedCoins(stats()); return 'moedas: ' + S.coins + ' 🪙'; }
     if (op.t === 'item' && (it = BUILD[op.k] || DECO[op.k])) { S.bag[op.k] = Math.max(0, (S.bag[op.k] || 0) + n); if (!S.bag[op.k]) delete S.bag[op.k]; return (n >= 0 ? '+' : '') + n + ' ' + it.n; }
     if (op.t === 'inv' && (CROPS[op.k] || PRODUCTS[op.k])) { S.inv[op.k] = Math.max(0, (S.inv[op.k] || 0) + n); if (!S.inv[op.k]) delete S.inv[op.k]; return (n >= 0 ? '+' : '') + n + ' ' + (CROPS[op.k] ? CROPS[op.k].n : PRODUCTS[op.k].n); }
     if (op.t === 'xmas' && XMAS[op.k]) { var st = xmasState(); if (op.on) { st.owned[op.k] = 1; st.on[op.k] = 1; } else { delete st.owned[op.k]; delete st.on[op.k]; } return (op.on ? '+ ' : '− ') + XMAS[op.k].n; }
+    if (op.t === 'clearflags') { delete S.flags; return 'alertas da auditoria limpos'; }
     if (op.t === 'name' && op.v) { S.me.name = String(op.v).replace(/[<>]/g, '').slice(0, 20); return 'nome: ' + S.me.name; }
     if (op.t === 'lvl' && n >= 1 && n <= 99) { S.lvl = n; S.xp = 0; return 'nível ' + n; }
     return '';
@@ -1627,5 +1649,5 @@
   if (CLOUD) { setTimeout(cloudSync, 1500); setTimeout(function () { checkGrants(true); escrowCode(); }, 4000); setInterval(function () { if (!visiting) { cloudSaveSoon(0); checkGrants(); } }, 10 * 60000); }
   addEventListener('focus', function () { checkGrants(); });
   addEventListener('pagehide', function () { if (CLOUD && !visiting && cloudInfo.last && (S.mod || 0) > cloudInfo.last) cloudSave(true); });
-  if (window.__fzTest) window.__fz = { S: function () { return S; }, tap: tap, stage: stage, needsWater: needsWater, growth: growth, withered: withered, CROPS: CROPS, rollEvents: rollEvents, feed: feedOrCollect, setTool: function (t, s) { tool = t; if (s) seedSel = s; buildBar(); }, place: function (t, x, y) { var it = BUILD[t] || DECO[t]; if (!canPlace(t, x, y) || !pay(it.cost)) return; S.bag[t] = (S.bag[t] || 0) + 1; startPlacing(t); tap(x, y); stopPlacing(); }, buyItem: buyItem, xmasBuy: function (k) { return xmasBuy(k); }, openBag: openBag, buyAnimal: function (t) { var A = ANIMALS[t], h = S.objs.filter(function (o) { return o.t === A.home; })[0]; if (!h || !pay(A.cost)) return false; S.animals.push({ id: S.nid++, t: t, home: h.id, fed: 0 }); return true; }, sellAll: function () { Object.keys(S.inv).forEach(function (k) { sell(k, S.inv[k], true); }); }, HOUR: HOUR, cam: cam, iso: iso, lotPrice: lotPrice, save: saveNow, checkGrants: checkGrants, escrowCode: escrowCode, backupText: backupText, backupName: backupName, loadBackupText: loadBackupText, cloudSave: cloudSave, cloudLoad: cloudLoad, cloudSync: cloudSync, fsList: fsList, code: function () { return ensureCode(); }, farms: farms, visit: visit, goHome: goHome, publish: publish, isVisiting: function () { return !!visiting; } };
+  if (window.__fzTest) window.__fz = { S: function () { return S; }, tap: tap, stage: stage, needsWater: needsWater, growth: growth, withered: withered, CROPS: CROPS, rollEvents: rollEvents, feed: feedOrCollect, setTool: function (t, s) { tool = t; if (s) seedSel = s; buildBar(); }, place: function (t, x, y) { var it = BUILD[t] || DECO[t]; if (!canPlace(t, x, y) || !pay(it.cost)) return; S.bag[t] = (S.bag[t] || 0) + 1; startPlacing(t); tap(x, y); stopPlacing(); }, buyItem: buyItem, xmasBuy: function (k) { return xmasBuy(k); }, openBag: openBag, buyAnimal: function (t) { var A = ANIMALS[t], h = S.objs.filter(function (o) { return o.t === A.home; })[0]; if (!h || !pay(A.cost)) return false; S.animals.push({ id: S.nid++, t: t, home: h.id, fed: 0 }); return true; }, sellAll: function () { Object.keys(S.inv).forEach(function (k) { sell(k, S.inv[k], true); }); }, HOUR: HOUR, cam: cam, iso: iso, lotPrice: lotPrice, save: saveNow, packSave: packSave, unpackSave: unpackSave, KEY: KEY, checkGrants: checkGrants, escrowCode: escrowCode, backupText: backupText, backupName: backupName, loadBackupText: loadBackupText, cloudSave: cloudSave, cloudLoad: cloudLoad, cloudSync: cloudSync, fsList: fsList, code: function () { return ensureCode(); }, farms: farms, visit: visit, goHome: goHome, publish: publish, isVisiting: function () { return !!visiting; } };
 })();
