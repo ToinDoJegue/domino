@@ -17,8 +17,16 @@
 ## Publicar
 - **Minificar:** `npx -y terser@5 domino.js -c -m -o domino.min.js`.
 - **Commit e push:** `git -c user.name="ToinDoJegue" -c user.email="ToinDoJegue@users.noreply.github.com" commit -m "..."` e depois `git -c push.negotiate=true push`.
-- **Versão da Fazendinha:** a cada versão, troque `VERSION` em `fazenda.js` e o `?v=` do `<script src="fazenda.js?v=...">` em `fazenda.html`. Acrescente também uma entrada em **📝 Notas de atualização**, no modal ❓ do `fazenda.html`. Versão atual: **2026.12.30.21**. Ao mudar `admin.js`, troque também o `?v=` em `admin.html`.
+- **Versão da Fazendinha:** a cada versão, troque `VERSION` em `fazenda.js` e o `?v=` do `<script src="fazenda.js?v=...">` em `fazenda.html`. Acrescente também uma entrada em **📝 Notas de atualização**, no modal ❓ do `fazenda.html`. Versão atual: **2026.12.30.22**. Ao mudar `admin.js`, troque também o `?v=` em `admin.html`.
 - **Cache:** o hub abre a fazenda com `?v=<tempo>`, então as atualizações chegam sem precisar limpar o cache.
+
+## Fazendinha com servidor (desde a v2026.12.30.22)
+- `fazenda.html`, `fazenda.js`, `rede.js`, `admin.html` e `admin.js` são **gerados** no repositório privado (`jogo-teste/montar.js`). Mude lá e gere de novo; não edite aqui.
+- Quem calcula moedas, nível, horários e nomes é o servidor (`https://fazendinha-jogo.duckdns.org/v1`). A tela só mostra a previsão e manda ações.
+- O save antigo (`fazendinha.v1` e `fazendinha_saves`) só é lido, uma vez, para passar a fazenda ao servidor. Lista de amigos, ajustes, banidos e fotos do dia ficam no servidor; MQTT saiu.
+- Backup do servidor: na própria máquina e, trancado, em `fazendinha_backup` no Firebase, a cada 30 min quando algo muda.
+- As seções abaixo sobre save, nuvem, painel e conferência no navegador descrevem a versão anterior e valem como histórico.
+- **Voltar atrás:** `git revert` do commit da v2026.12.30.22 traz o jogo antigo, com o save que ficou em cada navegador (o que foi jogado no servidor não volta junto).
 
 ## Fazendinha — arquitetura (`fazenda.js`, um IIFE)
 - **Mapa:** isométrico 20×20 em canvas, com 25 lotes de 4×4. Começa com 4 lotes (índices 6, 7, 11 e 12), e os outros são comprados por lotes vizinhos.
