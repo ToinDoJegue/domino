@@ -17,7 +17,7 @@
 ## Publicar
 - **Minificar:** `npx -y terser@5 domino.js -c -m -o domino.min.js`.
 - **Commit e push:** `git -c user.name="ToinDoJegue" -c user.email="ToinDoJegue@users.noreply.github.com" commit -m "..."` e depois `git -c push.negotiate=true push`.
-- **Versão da Fazendinha:** a cada versão, troque `VERSION` em `fazenda.js` e o `?v=` do `<script src="fazenda.js?v=...">` em `fazenda.html`. Acrescente também uma entrada em **📝 Notas de atualização**, no modal ❓ do `fazenda.html`. Versão atual: **2026.12.29.19**. Ao mudar `admin.js`, troque também o `?v=` em `admin.html`.
+- **Versão da Fazendinha:** a cada versão, troque `VERSION` em `fazenda.js` e o `?v=` do `<script src="fazenda.js?v=...">` em `fazenda.html`. Acrescente também uma entrada em **📝 Notas de atualização**, no modal ❓ do `fazenda.html`. Versão atual: **2026.12.29.20**. Ao mudar `admin.js`, troque também o `?v=` em `admin.html`.
 - **Cache:** o hub abre a fazenda com `?v=<tempo>`, então as atualizações chegam sem precisar limpar o cache.
 
 ## Fazendinha — arquitetura (`fazenda.js`, um IIFE)
@@ -49,6 +49,8 @@
     - `fazendinha_admin/banidos`: lista de banidos, assinada.
   - **Backup em arquivo:** `backup_fazenda_NOME_DD-MM-AAAA.txt`, com o conteúdo `FAZ2:` e lacre.
 - **Chaves do admin fixadas:** `ADMIN_KEYS` em `fazenda.js` e `PINNED_FP = '317e0502efd1e192'` em `admin.js`. Com o selo fixado, o painel não cria chaves novas se `fazendinha_admin/chaves` sumir. Se o admin recriar as chaves, ele manda um selo novo (`FZADMIN1:...`) para fixar de novo.
+
+- **Nome:** obrigatório e único (`exigirNome`, `nomeChave`, `nomesNaNuvem`; sem conseguir conferir a lista, não aceita). "Sair da lista" usa `me.oculto` e mantém o nome.
 
 ## Painel do admin (`admin.html` + `admin.js`)
 - **Entrada:** só o email do admin (lista `ALLOWED` em `admin.js`, com o SHA-256 do email em minúsculas; não grave o email em código nem na nuvem), com a senha do painel, que tranca as chaves. O login Email/Senha do Firebase (`EMAIL_AUTH`) está ligado. A senha é criada colando o link do email no próprio painel: a página padrão do Firebase é recusada pela restrição de origem da chave de API e mostra "expirado".

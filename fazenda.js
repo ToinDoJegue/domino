@@ -235,7 +235,7 @@
 
     if (j.me !== undefined) {
       var me = obj(j.me); if (!idJogador(me.id)) { if (me.id !== undefined) valor(); me = null; }
-      if (me) { me.name = texto(me.name, 20); if (me.code !== undefined && !/^[A-Z0-9]{16}$/.test(me.code)) delete me.code; if (me.esc !== undefined) me.esc = String(me.esc).slice(0, 80); if (!ehObj(me.priv) || !ehObj(me.pub)) { delete me.priv; delete me.pub; } j.me = me; } else delete j.me;
+      if (me) { me.name = texto(me.name, 20); if (me.code !== undefined && !/^[A-Z0-9]{16}$/.test(me.code)) delete me.code; if (me.oculto) me.oculto = 1; else delete me.oculto; if (me.esc !== undefined) me.esc = String(me.esc).slice(0, 80); if (!ehObj(me.priv) || !ehObj(me.pub)) { delete me.priv; delete me.pub; } j.me = me; } else delete j.me;
     }
     if (j.pets !== undefined) { var pets = {}; ['cachorro', 'burro'].forEach(function (t) { var P = obj(j.pets)[t]; if (ehObj(P)) pets[t] = { n: texto(P.n, 16) }; }); j.pets = pets; }
     if (j.opts !== undefined) j.opts = { fh: obj(j.opts).fh !== false };
@@ -1516,26 +1516,31 @@
   function sell(k, n, quiet) { if (visiting || S.ban || !bemConhecido(k)) return; n = Math.min(Math.floor(n), S.inv[k] || 0); if (!(n > 0)) return; S.inv[k] -= n; if (!S.inv[k]) delete S.inv[k]; ledger().sold += n; earn(n * priceOf(k), 'venda'); if (!quiet) { coinSound(); drawBarnPanel(); } save(); }
 
   /* ================== painéis ================== */
-  function closeAll() { [].forEach.call(document.querySelectorAll('.modal'), function (m) { if (m.id !== 'banScr') m.classList.remove('open'); }); }
-  [].forEach.call(document.querySelectorAll('.modal'), function (m) { m.addEventListener('click', function (e) { if (m.id === 'banScr') return; if (e.target === m || e.target.hasAttribute('data-close')) m.classList.remove('open'); }); });
+  function closeAll() { [].forEach.call(document.querySelectorAll('.modal'), function (m) { if (m.id !== 'banScr' && !(m.id === 'mName' && semNome())) m.classList.remove('open'); }); }
+  [].forEach.call(document.querySelectorAll('.modal'), function (m) { m.addEventListener('click', function (e) { if (m.id === 'banScr' || (m.id === 'mName' && semNome())) return; if (e.target === m || e.target.hasAttribute('data-close')) m.classList.remove('open'); }); });
   $('bShop').onclick = function () { if (visiting) return toast('Volte para a sua fazenda para comprar'); openShop(); }; $('bBarn').onclick = function () { if (visiting) return toast('Volte para a sua fazenda para vender'); openBarn(); }; $('bHelp').onclick = function () { $('mHelp').classList.add('open'); };
   $('bSave').onclick = function () { if (visiting) goHome(); saveNow(); ensureCode(); drawCloud(); $('mSave').classList.add('open'); };
   /* backup em arquivo: backup_fazenda_NOME_DD-MM-AAAA.txt */
   function backupText() { saveNow(); var d = new Date(agora()), nm = (S.me && S.me.name) || 'minha fazenda';
     return 'Backup da Fazendinha\nFazenda: ' + nm + '\nNível: ' + S.lvl + ' · Moedas: ' + S.coins + '\nFeito em: ' + d.toLocaleString('pt-BR') + '\n' + (S.me && S.me.code ? 'Código de recuperação (nuvem): ' + prettyCode(S.me.code) + '\n' : '') +
-      '\nPara voltar: abra a Fazendinha, clique em 💾 e depois em "Carregar backup".\nNão mude nada abaixo desta linha: o arquivo tem lacre e deixa de abrir se for alterado.\n\nFAZ2:' + packSave(S) + '\n'; }
+      '\nPara voltar: abra a Fazendinha, clique em 💾 e depois em "Carregar backup". Se o jogo pedir um nome, clique em "Já tenho uma fazenda".\nNão mude nada abaixo desta linha: o arquivo tem lacre e deixa de abrir se for alterado.\n\nFAZ2:' + packSave(S) + '\n'; }
   function backupName() { var d = new Date(agora()), p = function (n) { return ('0' + n).slice(-2); }, nm = ((S.me && S.me.name) || 'fazenda').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'fazenda';
     return 'backup_fazenda_' + nm + '_' + p(d.getDate()) + '-' + p(d.getMonth() + 1) + '-' + d.getFullYear() + '.txt'; }
   $('fileSave').onclick = function () { var blob = new Blob([backupText()], { type: 'text/plain;charset=utf-8' }), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = backupName(); document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000); toast('📄 Backup baixado: ' + esc(a.download), 3000); };
   $('fileLoad').onclick = function () { $('fileIn').value = ''; $('fileIn').click(); };
-  function loadBackupText(txt) {
+  function lerBackup(txt) {
     var m2 = /FAZ2:(FZ2:[A-Za-z0-9+/=]+\.[a-z0-9-]+)/.exec(String(txt || '').replace(/\s+/g, '')), m = /FAZ1:([A-Za-z0-9+/=\s]+)/.exec(txt || ''), j;
-    if (!m2 && !m) { toast('Esse arquivo não é um backup da Fazendinha'); return false; }
-    try { if (m2) { var u = unpackSave(m2[1]); if (!u) throw 0; if (!u.ok) { toast('⚠️ Este backup foi alterado e não pode ser carregado. Baixe um backup novo pelo jogo.', 5000); return false; } j = validarSave(u.j); }
-      else { j = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/\s+/g, ''))))); if (j && j.stats !== undefined) { toast('⚠️ Backup sem lacre não é aceito. Baixe um backup novo pelo jogo.', 5000); return false; } j = validarSave(j, { semlacre: true }); }
+    if (!m2 && !m) { toast('Esse arquivo não é um backup da Fazendinha'); return null; }
+    try { if (m2) { var u = unpackSave(m2[1]); if (!u) throw 0; if (!u.ok) { toast('⚠️ Este backup foi alterado e não pode ser carregado. Baixe um backup novo pelo jogo.', 5000); return null; } j = validarSave(u.j); }
+      else { j = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/\s+/g, ''))))); if (j && j.stats !== undefined) { toast('⚠️ Backup sem lacre não é aceito. Baixe um backup novo pelo jogo.', 5000); return null; } j = validarSave(j, { semlacre: true }); }
       if (!j) throw 0;
+      return j; } catch (e) { backupRuim(); return null; } }
+  function backupRuim() { toast('⚠️ Este backup foi alterado ou está danificado e não pode ser carregado.', 5000); }
+  function loadBackupText(txt) {
+    var j = lerBackup(txt); if (!j) return false;
+    try {
       if (!ask('Carregar a fazenda “' + ((j.me && j.me.name) || 'sem nome') + '” (nível ' + j.lvl + ') do arquivo? A fazenda deste navegador será trocada.')) return false;
-      j.mod = agora(); if (!adopt(j)) throw 0; closeAll(); cloudSaveSoon(1000); toast('📂 Fazenda carregada do arquivo'); return true; } catch (e) { toast('⚠️ Este backup foi alterado ou está danificado e não pode ser carregado.', 5000); return false; } }
+      j.mod = agora(); if (!adopt(j)) throw 0; closeAll(); cloudSaveSoon(1000); toast('📂 Fazenda carregada do arquivo'); return true; } catch (e) { backupRuim(); return false; } }
   $('fileIn').onchange = function () { var f = this.files && this.files[0]; if (!f) return; var r = new FileReader(); r.onload = function () { loadBackupText(String(r.result)); }; r.readAsText(f); };
 
   /* ================== controles ================== */
@@ -1715,10 +1720,10 @@
   }
   function pubSoon(now) { if (visiting) return; clearTimeout(pubT); pubT = setTimeout(publish, now ? 300 : 8000); }
   function publish() {
-    if (visiting || !S.me || !S.me.name || S.ban) return;
+    if (visiting || !S.me || !S.me.name || S.me.oculto || S.ban) return;
     var plots = {}; for (var k in S.plots) { var p = S.plots[k]; plots[k] = p.crop ? { crop: p.crop, g: p.g, w: p.w, ripe: p.ripe || 0, weed: p.weed || 0, bug: p.bug || 0 } : { crop: null }; }
     var data = JSON.stringify({ name: S.me.name, at: agora(), lvl: S.lvl, xp: S.xp || 0, coins: S.coins, inv: S.inv || {}, cps: S.cps || [], st: stats(), fl: S.flags || {}, born: S.born, bag: S.bag || {}, xo: (S.xmas && S.xmas.owned) || {}, farm: { pets: S.pets || {}, opt: { fh: friendsCanHarvest(S) }, lots: S.lots, plots: plots, xm: (S.xmas && S.xmas.on) || {}, objs: S.objs, animals: S.animals.map(function (a) { return { id: a.id, t: a.t, home: a.home, fed: a.fed }; }), wildGone: S.wildGone } });
-    var send = function (sig) { var msg = JSON.stringify({ v: 1, id: S.me.id, pub: S.me.pub || null, sig: sig || null, data: data }); nets.forEach(function (n) { if (n.ok) n.mq.pubR(FTOPIC + S.me.id, msg); }); fsPublish(S.me.id, msg); onFarm(S.me.id, msg); };
+    var send = function (sig) { if (S.me && S.me.oculto) return; var msg = JSON.stringify({ v: 1, id: S.me.id, pub: S.me.pub || null, sig: sig || null, data: data }); nets.forEach(function (n) { if (n.ok) n.mq.pubR(FTOPIC + S.me.id, msg); }); fsPublish(S.me.id, msg); onFarm(S.me.id, msg); };
     if (!SUBTLE || !S.me.priv) return send(null);
     SUBTLE.importKey('jwk', S.me.priv, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign'])
       .then(function (k) { return SUBTLE.sign({ name: 'ECDSA', hash: 'SHA-256' }, k, enc.encode(data)); })
@@ -1734,13 +1739,13 @@
       var me = S.me && f.id === S.me.id || MINE && MINE.me && f.id === MINE.me.id, lots = (f.farm && f.farm.lots || []).filter(Boolean).length;
       return '<tr><td><b>' + esc(f.name) + '</b>' + (me ? ' <span class="mut">(você)</span>' : '') + (f.ok === false ? ' <span title="Não deu para confirmar que é a mesma pessoa de antes">⚠️</span>' : '') + '<br><span class="mut">Nível ' + f.lvl + ' · ' + lots + ' lotes · ' + (f.farm && f.farm.animals ? f.farm.animals.length : 0) + ' animais · ' + ago(f.at) + '</span></td><td>' + (me ? '' : '<button data-visit="' + esc(f.id) + '">👀 Visitar</button>') + '</td></tr>';
     }).join('') + '</table>';
-    h += '<h3>Você</h3><label class="row" style="margin-bottom:8px"><input type="checkbox" id="fzFh"' + (friendsCanHarvest(MINE || S) ? ' checked' : '') + '> Deixar amigos colherem minhas plantas e maçãs prontas (vai para o meu celeiro)</label>'; h += '<div class="row"><span>Aparece como <b>' + esc((MINE || S).me && (MINE || S).me.name || '—') + '</b></span><button id="fzRename">✏️ Trocar nome</button><button id="fzHide">🙈 Sair da lista</button></div>' +
+    h += '<h3>Você</h3><label class="row" style="margin-bottom:8px"><input type="checkbox" id="fzFh"' + (friendsCanHarvest(MINE || S) ? ' checked' : '') + '> Deixar amigos colherem minhas plantas e maçãs prontas (vai para o meu celeiro)</label>'; var fora = !!((MINE || S).me && (MINE || S).me.oculto); h += '<div class="row"><span>' + (fora ? 'Fora da lista. Seu nome: ' : 'Aparece como ') + '<b>' + esc((MINE || S).me && (MINE || S).me.name || '—') + '</b></span>' + (fora ? '<button id="fzRename">🔙 Voltar para a lista</button></div><p class="mut">Enquanto você está fora, outra pessoa pode usar o seu nome.</p>' : '<button id="fzRename">✏️ Trocar nome</button><button id="fzHide">🙈 Sair da lista</button></div>') +
       '<p class="mut">Seu código de jogador: ' + esc((MINE || S).me ? (MINE || S).me.id : '') + '. Ele fica guardado neste navegador. Para usar a mesma fazenda em outro computador, use o 💾 Backup.</p>';
     el.innerHTML = h;
     [].forEach.call(el.querySelectorAll('[data-visit]'), function (b) { b.onclick = function () { visit(b.getAttribute('data-visit')); }; });
     $('fzRename').onclick = function () { if (visiting) goHome(); askName(); };
     $('fzFh').onchange = function () { var me = MINE || S; if (!me.opts) me.opts = {}; me.opts.fh = this.checked; if (MINE) { try { localStorage.setItem(KEY, packSave(MINE)); } catch (e) {} } else { save(); pubSoon(1); } toast(this.checked ? 'Amigos podem colher para você' : 'Só você colhe na sua fazenda'); };
-    $('fzHide').onclick = function () { if (visiting) goHome(); if (!ask('Tirar sua fazenda da lista? Ela continua salva aqui; para voltar, é só trocar o nome.')) return; nets.forEach(function (n) { if (n.ok) n.mq.clearR(FTOPIC + S.me.id); }); fsHide(S.me.id); delete farms[S.me.id]; S.me.name = ''; saveNow(); drawFriends(); toast('Você saiu da lista'); };
+    if (!fora) $('fzHide').onclick = function () { if (visiting) goHome(); if (!ask('Tirar sua fazenda da lista? Ela continua salva aqui, mas fora da lista outra pessoa pode usar o seu nome. Para voltar, use “Voltar para a lista”.')) return; nets.forEach(function (n) { if (n.ok) n.mq.clearR(FTOPIC + S.me.id); }); fsHide(S.me.id); delete farms[S.me.id]; S.me.oculto = 1; save(); saveNow(); clearTimeout(pubT); drawFriends(); toast('Você saiu da lista'); };
   }
   function visit(id) {
     var f = farms[id]; if (!f || !f.farm) return;
@@ -1753,13 +1758,88 @@
   function goHome() { if (!MINE) return; S = MINE; MINE = null; visiting = null; live = {}; yard = {}; setTimeout(showGift, 100); setTimeout(showChest, 120); sendHelp(); if (S.helpXp) { S.xp -= S.helpXp; var hx = S.helpXp; S.helpXp = 0; addXp(hx); save(); } $('visitbar').classList.remove('on'); $('bar').style.display = ''; hud(); center(); }
   $('visitHome').onclick = goHome;
   $('bFriends').onclick = function () { $('mFriends').classList.add('open'); fsList(); drawFriends(); };
-  function askName() {
-    var m = /[#&]nome=([^&]+)/.exec(location.hash), sug = (S.me && S.me.name) || (m ? decodeURIComponent(m[1]) : '');
-    $('nameIn').value = sug.slice(0, 20); $('mName').classList.add('open'); setTimeout(function () { $('nameIn').focus(); }, 50);
+  /* ================== nome obrigatório e único ================== */
+  var NOME_PAGINAS = 20, nomeObrig = false, conferindo = false, entrando = false, etapaNome = 'nome', dupIds = null;
+  function semNome() { var s = MINE || S; return !s.ban && !(s.me && s.me.name); }
+  function exigirNome() {
+    if (semNome()) { if (!nomeObrig) { nomeObrig = true; askName(); } }
+    else if (nomeObrig) { nomeObrig = false; $('mName').classList.remove('open'); }
   }
-  $('nameGo').onclick = function () { var v = $('nameIn').value.replace(/[<>]/g, '').trim().slice(0, 20); if (!v) { toast('Escreva um nome'); return; } S.me.name = v; saveNow(); escrowCode(); $('mName').classList.remove('open'); toast('Pronto, ' + esc(v) + '! Sua fazenda está na lista 👥'); pubSoon(1); drawFriends(); };
+  function limparNome(v) { return String(v || '').replace(/\s+/g, ' ').replace(/[<>\p{Cc}\p{Cf}\u115f\u1160\u2800\u3164\uffa0]/gu, '').replace(/ +/g, ' ').trim().slice(0, 20).replace(/[\ud800-\udbff]$/, '').trim(); }
+  /* chave de comparação: "  JOSÉ " e "jose" são o mesmo nome */
+  function nomeChave(v) { return limparNome(v).normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f\p{Default_Ignorable_Code_Point}]/gu, '').normalize('NFKC').replace(/\s+/g, ' ').trim(); }
+  /* lista inteira e fresca da nuvem; qualquer falha recusa (nunca aceita sem conferir) */
+  function nomesNaNuvem() {
+    var out = [], pags = 0;
+    function pagina(tok) {
+      return fs('GET', 'fazendinha?pageSize=300' + (tok ? '&pageToken=' + encodeURIComponent(tok) : '')).then(function (r) {
+        if (!ehObj(r)) throw new Error('lista ilegível');
+        arr(r.documents).forEach(function (d) { try { var id = d.name.split('/').pop(), nm = JSON.parse(JSON.parse(d.fields.msg.stringValue).data).name; if (idJogador(id) && typeof nm === 'string') out.push({ id: id, name: nm }); } catch (e) {} });
+        if (!r.nextPageToken) return out;
+        if (++pags >= NOME_PAGINAS) throw new Error('lista grande demais');
+        return pagina(r.nextPageToken);
+      });
+    }
+    return pagina('');
+  }
+  function mostrarEtapa(n) { etapaNome = n; ['nome', 'dup', 'entrar'].forEach(function (e) { $(e + 'Step').style.display = e === n ? '' : 'none'; }); }
+  function askName() {
+    var m = /[#&]nome=([^&]+)/.exec(location.hash), tem = S.me && S.me.name, sug = tem || (m ? decodeURIComponent(m[1]) : '');
+    mostrarEtapa('nome'); $('nameIn').value = sug.slice(0, 20); $('nameNo').style.display = tem ? '' : 'none'; $('mName').classList.add('open'); setTimeout(function () { $('nameIn').focus(); }, 50);
+  }
+  function gravarNome(v) {
+    S.me.name = v; delete S.me.oculto; save(); saveNow(); escrowCode(); nomeObrig = false; $('mName').classList.remove('open'); toast('Pronto, ' + esc(v) + '! Sua fazenda está na lista 👥'); lastPubFs = 0; pubSoon(1); drawFriends();
+  }
+  $('nameGo').onclick = function () {
+    if (conferindo || visiting) return;
+    ensureMe();
+    var v = limparNome($('nameIn').value), chave = nomeChave(v), id = S.me.id, btn = this;
+    if (!chave) { toast('Escreva um nome'); return; }
+    if (!S.me.oculto && chave === nomeChave(S.me.name)) { gravarNome(v); return; }   /* já é o meu nome */
+    var fim = function () { conferindo = false; btn.disabled = false; btn.textContent = 'Entrar na lista'; };
+    conferindo = true; btn.disabled = true; btn.textContent = '⏳ Conferindo…';
+    return nomesNaNuvem().then(function (lista) {
+      fim();
+      if (visiting || !S.me || S.me.id !== id || etapaNome !== 'nome' || !$('mName').classList.contains('open')) return;
+      var iguais = lista.concat(Object.keys(farms).map(function (k) { return farms[k]; })).filter(function (f) { return f.id !== id && nomeChave(f.name) === chave; });
+      if (!iguais.length) { gravarNome(v); return; }
+      dupIds = iguais.map(function (f) { return f.id; }); $('dupNome').textContent = iguais[0].name; mostrarEtapa('dup');
+    }, function () { fim(); toast('Não deu para conferir se o nome está livre. Tente de novo.', 4000); });
+  };
   $('nameIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('nameGo').click(); });
-  ensureMe().then(function () { if (!S.me.name) askName(); });
+  /* --- entrar numa fazenda que já existe: código de recuperação ou arquivo de backup --- */
+  function irEntrar(ids) { dupIds = ids; $('entrarIn').value = ''; mostrarEtapa('entrar'); }
+  function serveFazenda(j) { if (!dupIds || (j.me && dupIds.indexOf(j.me.id) >= 0)) return true; toast('Essa é de outra fazenda, não a desse nome. Nada foi trocado.', 4000); return false; }
+  function entrou() { closeAll(); if (semNome()) askName(); }
+  function entrarPorArquivo(txt) {
+    if (entrando) return Promise.resolve(false);
+    var j = lerBackup(txt); if (!j || !serveFazenda(j)) return Promise.resolve(false);
+    var code = j.me && j.me.code, btn = $('entrarArq');
+    entrando = true; btn.disabled = true; btn.textContent = '⏳ Conferindo…';
+    /* o arquivo só prova quem é: se a nuvem tem a fazenda, vale a da nuvem (o backup pode ser velho) */
+    return (code ? Promise.resolve().then(function () { return cloudLoad(code); }).catch(function (e) { if ((e && e.status === 404) || /nada salvo/.test(e && e.message)) return null; throw e; }) : Promise.resolve(null)).then(function (n) {
+      if (n && !(n.me && n.me.id === j.me.id)) { toast('A fazenda desse código na nuvem é outra. Nada foi trocado.', 4000); return false; }
+      var f = n || j;
+      if (!ask('Achei a fazenda “' + ((f.me && f.me.name) || 'sem nome') + '” (nível ' + f.lvl + ')' + (n ? ' na nuvem' : ' no arquivo') + '. Trocar a fazenda deste navegador por ela?')) return false;
+      if (!n) f.mod = agora();
+      if (!adopt(f)) return false;
+      if (!n) cloudSaveSoon(1000);
+      entrou(); toast(n ? '📥 Fazenda carregada da nuvem' : '📂 Fazenda carregada do arquivo'); return true;
+    }, function () { toast('A nuvem não respondeu, então nada foi trocado. Tente de novo.', 4000); return false; }).then(function (ok) { entrando = false; btn.disabled = false; btn.textContent = '📂 Escolher arquivo'; return ok; });
+  }
+  $('nameTenho').onclick = function () { irEntrar(null); };
+  $('dupSim').onclick = function () { irEntrar(dupIds); };
+  $('dupNao').onclick = function () { mostrarEtapa('nome'); $('nameIn').focus(); };
+  $('entrarVoltar').onclick = function () { mostrarEtapa('nome'); };
+  $('entrarGo').onclick = function () {
+    if (entrando) return;
+    entrando = true;
+    return abrirPorCodigo(cleanCode($('entrarIn').value), this, '📥 Entrar', serveFazenda).then(function (ok) { entrando = false; if (ok && semNome()) askName(); return ok; });
+  };
+  $('entrarIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('entrarGo').click(); });
+  $('entrarArq').onclick = function () { $('entrarFile').value = ''; $('entrarFile').click(); };
+  $('entrarFile').onchange = function () { var f = this.files && this.files[0]; if (!f) return; var r = new FileReader(); r.onload = function () { entrarPorArquivo(String(r.result)); }; r.readAsText(f); };
+  ensureMe().then(exigirNome);
   netStart();
   setInterval(function () { if (!visiting) pubSoon(); }, 5 * 60000);
 
@@ -1819,7 +1899,7 @@
   function adopt(j) {
     var ban = S.ban, banAt = S.banAt; delete j.__at; if (!validarSave(j)) return false;
     if (relogio.ok) ajustarFuturo(j, agora()); if (ban && !j.ban) j.ban = ban; if (banAt > (j.banAt || 0)) j.banAt = banAt;
-    S = j; stats(); ledger(); live = {}; yard = {}; gCache = null; saveNow(); hud(); pubSoon(1); setTimeout(function () { checkBans(true); }, 0); return true;
+    S = j; stats(); ledger(); live = {}; yard = {}; gCache = null; saveNow(); hud(); pubSoon(1); setTimeout(function () { checkBans(true); }, 0); if (!S.me) ensureMe(); exigirNome(); return true;
   }
   /* ao abrir: se a nuvem tem uma versão mais nova (jogada em outro computador), usa ela */
   function cloudSync() {
@@ -1883,16 +1963,17 @@
   }
   $('cloudNow').onclick = function () { saveNow(); cloudSave(false); };
   $('recCopy').onclick = function () { var c = prettyCode(ensureCode()), done = function () { toast('📋 Código copiado'); }; try { navigator.clipboard.writeText(c).then(done, function () { prompt('Copie o código:', c); }); } catch (e) { prompt('Copie o código:', c); } };
-  $('recGo').onclick = function () {
-    var c = cleanCode($('recIn').value); if (c.length !== 16) { toast('O código tem 16 letras e números'); return; }
-    if (S.me && c === S.me.code) { toast('Esse já é o código desta fazenda'); return; }
-    var btn = this; btn.disabled = true; btn.textContent = '⏳ Procurando…';
-    cloudLoad(c).then(function (j) { if (!ask('Achei a fazenda “' + ((j.me && j.me.name) || 'sem nome') + '” (nível ' + j.lvl + '). Trocar a fazenda deste navegador por ela?')) return; if (!adopt(j)) return; closeAll(); toast('📥 Fazenda carregada da nuvem'); },
+  function abrirPorCodigo(c, btn, rotulo, aceita) {
+    if (c.length !== 16) { toast('O código tem 16 letras e números'); return Promise.resolve(false); }
+    if (S.me && c === S.me.code) { toast('Esse já é o código desta fazenda'); return Promise.resolve(false); }
+    btn.disabled = true; btn.textContent = '⏳ Procurando…';
+    return cloudLoad(c).then(function (j) { if (aceita && !aceita(j)) return; if (!ask('Achei a fazenda “' + ((j.me && j.me.name) || 'sem nome') + '” (nível ' + j.lvl + '). Trocar a fazenda deste navegador por ela?')) return; if (!adopt(j)) return; closeAll(); toast('📥 Fazenda carregada da nuvem'); return true; },
       function (e) { toast(/nada salvo|404|NOT_FOUND/i.test(String(e && e.message) + (e && e.status)) ? 'Não achei nenhuma fazenda com esse código' : /OperationError|decrypt/i.test(String(e && e.name) + String(e && e.message)) ? 'Código errado' : 'A nuvem não respondeu. Tente de novo.', 3000); })
-      .then(function () { btn.disabled = false; btn.textContent = '📥 Abrir esta fazenda'; });
-  };
+      .then(function (ok) { btn.disabled = false; btn.textContent = rotulo; return !!ok; });
+  }
+  $('recGo').onclick = function () { abrirPorCodigo(cleanCode($('recIn').value), this, '📥 Abrir esta fazenda'); };
   /* ================== versão, bichos do pátio, maçãs e colheita por amigos ================== */
-  var VERSION = '2026.12.29.19';
+  var VERSION = '2026.12.29.20';
   (function () { var v = $('ver'); if (v) v.textContent = 'v' + VERSION; })();
   /* --- nomes e carinho no cachorro e no burrinho --- */
   var PETDEF = { cachorro: { n: 'Cachorro', def: 'Totó' }, burro: { n: 'Burrinho', def: 'Pipoca' } };
@@ -2165,6 +2246,7 @@
     if (zi >= 0) { save(); saveNow(); cloudSave(false); pubSoon(1); hud(); showGift(); showChest(); toast('🔄 O admin recomeçou a sua fazenda do zero.', 7000); }
     if (restoreTo) { saveNow(); var dd = restoreTo.split('-'); restoreDay(restoreTo).then(function () { toast('⏪ O admin voltou a sua fazenda para o começo do dia ' + dd[2] + '/' + dd[1] + '.', 7000); }, function () { toast('O admin pediu para voltar a fazenda, mas a foto daquele dia não foi encontrada.', 5000); }); return; }
     if (zi < 0 && msgs.length) { save(); hud(); pubSoon(1); showGift(); }
+    exigirNome();   /* o admin pode ter dado o nome */
   }
   function checkGrants(force) {
     if (!adminReady() || visiting || !S.me) return;
@@ -2183,9 +2265,9 @@
   function banVisto() { var v = 0; try { v = +localStorage.getItem(BANAT_KEY) || 0; } catch (e) {} return Math.max(v, (MINE || S).banAt || 0); }
   function showBan(info) {
     var el = $('banScr'); if (!el) return; $('banWhy').textContent = info && info.motivo ? 'Motivo: ' + info.motivo : '';
-    el.classList.add('open'); closeAll(); el.classList.add('open'); $('bar').style.display = 'none';
+    el.classList.add('open'); nomeObrig = false; $('mName').classList.remove('open'); closeAll(); el.classList.add('open'); $('bar').style.display = 'none';
   }
-  function hideBan() { var el = $('banScr'); if (el && el.classList.contains('open')) { el.classList.remove('open'); $('bar').style.display = ''; } }
+  function hideBan() { var el = $('banScr'); if (el && el.classList.contains('open')) { el.classList.remove('open'); $('bar').style.display = ''; } exigirNome(); }
   function checkBans(force) {
     if (!adminReady()) return; if (!force && Date.now() - banChk < 300000) return; banChk = Date.now();
     var keyP = SUBTLE.importKey('jwk', ADMIN_KEYS.sig, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);

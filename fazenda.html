@@ -160,7 +160,14 @@
   <div class="row"><button id="fileSave">📄 Baixar backup</button><button id="fileLoad">📂 Carregar backup</button><input type="file" id="fileIn" accept=".txt,text/plain" style="display:none"></div>
 </div></div>
 <div class="modal" id="mFriends"><div class="card"><button class="x" data-close>✕</button><h2>👥 Fazendas dos amigos</h2><div id="friendsBody"></div></div></div>
-<div class="modal" id="mName"><div class="card" style="width:min(420px,100%)"><h2>🌱 Como você quer aparecer?</h2><p class="mut">Esse nome aparece na lista de fazendas, para seus amigos visitarem. Use um apelido: a lista é pública para quem abre a Fazendinha.</p><input id="nameIn" maxlength="20" placeholder="Ex.: Ana" style="width:100%;font:inherit;padding:8px 10px;border-radius:10px;border:1px solid #d9c9a6;margin-bottom:10px"><div class="row"><button id="nameGo" class="on">Entrar na lista</button><button data-close>Agora não</button></div></div></div>
+<div class="modal" id="mName" style="z-index:15"><div class="card" style="width:min(420px,100%)">
+  <div id="nomeStep"><h2>🌱 Como você quer aparecer?</h2><p class="mut">Esse nome aparece na lista de fazendas, para seus amigos visitarem. Use um apelido: a lista é pública para quem abre a Fazendinha. Para jogar é preciso ter um nome, e não pode repetir o de outra fazenda.</p><input id="nameIn" maxlength="20" placeholder="Ex.: Ana" style="width:100%;font:inherit;padding:8px 10px;border-radius:10px;border:1px solid #d9c9a6;margin-bottom:10px"><div class="row"><button id="nameGo" class="on">Entrar na lista</button><button id="nameNo" data-close>Agora não</button><button id="nameTenho">Já tenho uma fazenda</button></div></div>
+  <div id="dupStep" style="display:none"><h2>🌱 Esse nome já existe</h2><p>Já existe uma fazenda com o nome “<b id="dupNome"></b>”. Deseja entrar nessa conta?</p><div class="row"><button id="dupSim" class="on">Sim, é a minha</button><button id="dupNao">Não, escolher outro nome</button></div></div>
+  <div id="entrarStep" style="display:none"><h2>🔑 Entrar na minha fazenda</h2><p class="mut">Use um destes dois jeitos.</p>
+    <h3>Código de recuperação</h3><div class="row"><input id="entrarIn" maxlength="24" placeholder="XXXX-XXXX-XXXX-XXXX" style="font:700 16px monospace;padding:8px 10px;border-radius:10px;border:1px solid #d9c9a6;flex:1;min-width:200px;text-transform:uppercase"><button id="entrarGo" class="on">📥 Entrar</button></div>
+    <h3>Arquivo de backup</h3><div class="row"><button id="entrarArq">📂 Escolher arquivo</button><input type="file" id="entrarFile" accept=".txt,text/plain" style="display:none"></div>
+    <p class="mut">Não tem nenhum dos dois? Peça ao admin o seu código de recuperação.</p><button id="entrarVoltar">← Voltar</button></div>
+</div></div>
 <div class="modal" id="mHelp"><div class="card"><button class="x" data-close>✕</button><h2>❓ Como funciona a fazenda</h2>
   <h3>🌱 Plantar e colher</h3><ol class="rules">
     <li>Use o <b>⛏️ Arar</b> na grama para fazer um canteiro (5 🪙).</li>
@@ -179,8 +186,9 @@
     <li>Todo dia tem um 🧰 baú para abrir, maior a cada dia seguido (até o 7º dia).</li><li>Planta crescendo? Clique nela para ⚡ terminar agora: o preço cai conforme ela cresce, com limite de 8 por dia.</li><li>Visitando um amigo, regue, tire mato e praga e colha o que estiver pronto (se ele deixar): tudo chega na fazenda dele e você ganha 4 🪙 por ajuda (até 5 por amigo e 15 por dia).</li><li>Árvores frutíferas dão 3 maçãs a cada 36 h.</li><li>Cuide dos bichos: clique no cachorro e no burrinho para dar água, comida, limpar e dar carinho. No cercado, clique nele para encher o bebedouro, clique na sujeira para limpar e clique no bicho para dar carinho. O humor aparece em carinhas: bichos felizes produzem 10% mais rápido, tristes produzem mais devagar.</li>
     <li>As plantas crescem pelo relógio real, mesmo com a página fechada.</li><li>A fazenda é salva na nuvem. No 💾 fica o seu código de recuperação, para abrir a mesma fazenda em outro aparelho.</li></ol>
   <h3>🎒 Inventário e temporadas</h3><ol class="rules"><li>Tudo o que você compra (construções, enfeites e enfeites especiais) é seu para sempre e fica no 🎒 Inventário. Ao remover algo do mapa, ele volta para lá.</li><li>Itens de temporada, como os de 🎄 Natal, só ficam à venda na loja durante a temporada. Quem comprou continua com eles depois.</li></ol>
-  <h3>👥 Amigos</h3><ol class="rules"><li>No 👥 Amigos aparece a fazenda de todo mundo. Clique em Visitar para passear por ela (só olhar).</li><li>Sua fazenda aparece lá com o nome que você escolheu e é atualizada sozinha enquanto você joga.</li></ol>
+  <h3>👥 Amigos</h3><ol class="rules"><li>No 👥 Amigos aparece a fazenda de todo mundo. Clique em Visitar para passear por ela (só olhar).</li><li>Sua fazenda aparece lá com o nome que você escolheu e é atualizada sozinha enquanto você joga.</li><li>Para jogar é preciso ter um nome, e não pode repetir o de outra fazenda. Se o nome for seu, entre com o código de recuperação ou com o arquivo de backup.</li><li>Em <b>Sair da lista</b> você continua com o nome, mas fora da lista outra pessoa pode usá-lo.</li></ol>
   <h3>📝 Notas de atualização</h3><div class="notes">
+    <h4>v2026.12.29.20</h4><ul><li>Agora é preciso ter um nome para jogar, e ele não pode repetir o de outra fazenda.</li><li>Se o nome já for seu, dá para entrar com o código de recuperação ou com o arquivo de backup.</li><li>Sair da lista não apaga mais o nome.</li></ul>
     <h4>v2026.12.29.19</h4><ul><li>O admin agora pode recomeçar uma fazenda do zero. Antes disso, o jogo guarda a cópia do dia.</li></ul>
     <h4>v2026.12.29.18</h4><ul><li>Correção: a árvore frutífera guardada agora lembra quanto falta para as próximas maçãs.</li></ul>
     <h4>v2026.12.29.17</h4><ul><li>Chaves novas para os ajustes do admin e para a recuperação de contas. Sua fazenda continua igual.</li></ul>
@@ -199,6 +207,6 @@
   </div>
   <p class="mut">Desenhos feitos no código da própria fazenda.</p>
 </div></div>
-<script src="fazenda.js?v=2026.12.29.19"></script>
+<script src="fazenda.js?v=2026.12.29.20"></script>
 </body>
 </html>
