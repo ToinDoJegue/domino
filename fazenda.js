@@ -227,6 +227,7 @@
     ['seen', 'mod', 'born', 'lastRoll', 'banAt'].forEach(function (k2) { if (j[k2] !== undefined) j[k2] = tempo(j[k2], 0); });
     var curtas = function (v, n) { return arr(v).filter(function (s) { return typeof s === 'string' && s.length <= 40; }).slice(-n); };
     if (j.grants !== undefined) j.grants = curtas(j.grants, 300);
+    if (j.zer !== undefined) j.zer = curtas(j.zer, 300);
     if (j.helpsDone !== undefined) j.helpsDone = curtas(j.helpsDone, 200);
     if (j.cps !== undefined) j.cps = arr(j.cps).filter(function (d) { return /^\d{4}-\d\d-\d\d$/.test(d); }).slice(-7);
     if (j.cp !== undefined && !/^\d{4}-\d\d-\d\d$/.test(j.cp)) delete j.cp;
@@ -1833,9 +1834,9 @@
   function dayKey(t) { var d = diaJogo(t); return d.getUTCFullYear() + '-' + doisD(d.getUTCMonth() + 1) + '-' + doisD(d.getUTCDate()); }
   function cpDoc(hash, day) { return 'fazendinha_saves/' + hash + '_' + day.replace(/-/g, ''); }
   function cpSave() {
-    if (!CLOUD || visiting || !SUBTLE || TAMPER) return; var day = dayKey(); if (S.cp === day) return;
+    if (!CLOUD || visiting || !SUBTLE || TAMPER) return Promise.resolve(false); var day = dayKey(); if (S.cp === day) return Promise.resolve(true);
     var code = ensureCode(), plain = enc.encode(JSON.stringify(S)), iv = new Uint8Array(12), lvl0 = S.lvl, c0 = S.coins; crypto.getRandomValues(iv);
-    Promise.all([codeDoc(code), keyFor(code)]).then(function (r) {
+    return Promise.all([codeDoc(code), keyFor(code)]).then(function (r) {
       return SUBTLE.encrypt({ name: 'AES-GCM', iv: iv }, r[1], plain).then(function (ct) {
         return fs('PATCH', cpDoc(r[0], day), { fields: { v: { integerValue: '1' }, day: { stringValue: day }, at: { integerValue: String(agora()) }, coins: { integerValue: String(c0) }, lvl: { integerValue: String(lvl0) }, iv: { stringValue: b64(iv) }, data: { stringValue: b64(ct) } } }).then(function () {
           var list = (S.cps || []).filter(function (d) { return d !== day; }).concat(day).sort(), old = list.length > 7 ? list.slice(0, list.length - 7) : [];
@@ -1843,7 +1844,17 @@
           old.forEach(function (d) { fs('DELETE', cpDoc(r[0], d)).catch(function () {}); });
         });
       });
-    }).catch(function () {});
+    }).then(function () { return true; }, function () { return false; });
+  }
+  /* antes de zerar tem que existir a foto de hoje; a que já está na nuvem (outro aparelho) nunca é sobrescrita */
+  function fotoAntesDeZerar() {
+    var day = dayKey(), code = ensureCode();
+    return codeDoc(code).then(function (hash) {
+      return fs('GET', cpDoc(hash, day)).then(function (doc) {
+        if (!doc || !doc.fields || !doc.fields.data) return false;
+        var s = MINE || S; s.cps = (s.cps || []).filter(function (d) { return d !== day; }).concat(day).sort().slice(-7); s.cp = day; saveNow(); return true;
+      }, function (e) { return e && e.status === 404 ? cpSave() : false; });
+    }).catch(function () { return false; });
   }
   /* o admin manda voltar: carrega a foto daquele dia, mantendo quem é o jogador e o que já foi recebido */
   function restoreDay(day) {
@@ -1853,7 +1864,7 @@
         var f = doc && doc.fields; if (!f || !f.data) throw new Error('sem foto desse dia');
         return SUBTLE.decrypt({ name: 'AES-GCM', iv: unb64(f.iv.stringValue) }, r[1], unb64(f.data.stringValue)).then(function (pt) {
           var j = JSON.parse(new TextDecoder().decode(pt)), keep = S;
-          j.me = keep.me; j.grants = (keep.grants || []).slice(); j.helpsDone = (keep.helpsDone || []).slice(); j.cps = keep.cps; j.cp = keep.cp; j.gifts = keep.gifts; j.mod = agora();
+          j.me = keep.me; j.grants = (keep.grants || []).slice(); j.helpsDone = (keep.helpsDone || []).slice(); j.cps = keep.cps; j.cp = keep.cp; j.zer = (keep.zer || []).slice(); j.gifts = keep.gifts; j.mod = agora();
           if (!adopt(j)) throw new Error('foto ilegível'); cloudSave(false); return true;
         });
       });
@@ -1881,7 +1892,7 @@
       .then(function () { btn.disabled = false; btn.textContent = '📥 Abrir esta fazenda'; });
   };
   /* ================== versão, bichos do pátio, maçãs e colheita por amigos ================== */
-  var VERSION = '2026.12.29.18';
+  var VERSION = '2026.12.29.19';
   (function () { var v = $('ver'); if (v) v.textContent = 'v' + VERSION; })();
   /* --- nomes e carinho no cachorro e no burrinho --- */
   var PETDEF = { cachorro: { n: 'Cachorro', def: 'Totó' }, burro: { n: 'Burrinho', def: 'Pipoca' } };
@@ -2114,26 +2125,56 @@
     save();
   };
   $('giftOk').onclick = function () { $('mGift').classList.remove('open'); };
+  /* --- recomeçar do zero (ajuste do admin). S.zer guarda os já feitos: versão antiga do jogo põe o id em S.grants sem zerar --- */
+  var zerando = false;
+  function ehReset(g) { return arr(g.ops).some(function (op) { return ehObj(op) && op.t === 'reset'; }); }
+  function marcar(nome, id) { var l = S[nome] || (S[nome] = []); if (l.indexOf(id) < 0) l.push(id); if (l.length > 300) l.splice(0, l.length - 300); }
+  function zerarFazenda() {
+    var v = S, n = fresh(), hoje = diaNum(today()), deHoje = function (c) { return c && diaNum(c.day) >= hoje; };
+    ['me', 'ban', 'banAt', 'helpsDone', 'cps', 'cp', 'opts', 'grants', 'zer'].forEach(function (k) { if (v[k] !== undefined) n[k] = v[k]; });
+    ['instDay', 'helpDay', 'helpIn'].forEach(function (k) { if (deHoje(v[k])) n[k] = v[k]; });   /* limites de hoje continuam gastos */
+    if (deHoje(v.daily)) n.daily = { day: v.daily.day, streak: 1 };
+    n.born = n.lastRoll = agora(); n.mod = Math.max(agora(), (v.mod || 0) + 1); n.bag = {}; n.xmas = { owned: {}, on: {} };
+    S = n; stats(); ledger(); live = {}; yard = {}; gCache = null; stopPlacing(); closeAll(); ensureDoghouse();
+  }
+  /* ajustes já conferidos, na ordem da lista; o que veio antes de um recomeço não vale para a fazenda nova */
+  function aplicarAjustes(goods) {
+    if (visiting || zerando) return;
+    var lista = [], zi = -1, msgs = [], restoreTo = null, vistos = Object.create(null);
+    goods.forEach(function (gs) { if (!gs) return; var g; try { g = JSON.parse(gs); } catch (e) { return; }
+      if (!ehObj(g) || g.to !== S.me.id || typeof g.id !== 'string') return;
+      if (ehReset(g) && (S.zer || []).indexOf(g.id) < 0) zi = lista.length;
+      lista.push(g); });
+    if (!S.grants) S.grants = [];
+    if (zi >= 0) {
+      if (TAMPER) return;
+      if (S.cp !== dayKey()) {   /* sem a foto de hoje não zera: fica para a próxima verificação */
+        zerando = true; fotoAntesDeZerar().then(function (ok) { zerando = false; if (ok) aplicarAjustes(goods); }); return;
+      }
+      lista.slice(0, zi + 1).forEach(function (g) { marcar('grants', g.id); if (ehReset(g)) marcar('zer', g.id); vistos[g.id] = 1; });
+      delete vistos[lista[zi].id];
+      zerarFazenda();
+    }
+    lista.forEach(function (g, i) {
+      if (zi >= 0 ? i < zi || vistos[g.id] : S.grants.indexOf(g.id) >= 0) return;
+      if (zi >= 0) vistos[g.id] = 1;
+      var rs = arr(g.ops).filter(ehObj).filter(function (op) { return op.t === 'restore' && /^\d{4}-\d\d-\d\d$/.test(op.day); })[0]; if (rs) { marcar('grants', g.id); restoreTo = rs.day; return; }
+      var got = []; arr(g.ops).filter(ehObj).forEach(function (op) { var m = applyOp(op); if (m) got.push(m); });
+      marcar('grants', g.id);
+      if (got.length || g.note) { if (!S.gifts) S.gifts = []; S.gifts.push({ at: g.at, items: got, note: g.note ? String(g.note).slice(0, 80) : '' }); msgs.push(1); } });
+    if (zi >= 0) { save(); saveNow(); cloudSave(false); pubSoon(1); hud(); showGift(); showChest(); toast('🔄 O admin recomeçou a sua fazenda do zero.', 7000); }
+    if (restoreTo) { saveNow(); var dd = restoreTo.split('-'); restoreDay(restoreTo).then(function () { toast('⏪ O admin voltou a sua fazenda para o começo do dia ' + dd[2] + '/' + dd[1] + '.', 7000); }, function () { toast('O admin pediu para voltar a fazenda, mas a foto daquele dia não foi encontrada.', 5000); }); return; }
+    if (zi < 0 && msgs.length) { save(); hud(); pubSoon(1); showGift(); }
+  }
   function checkGrants(force) {
     if (!adminReady() || visiting || !S.me) return;
     if (!force && Date.now() - grantsT < 120000) return; grantsT = Date.now();
     var keyP = SUBTLE.importKey('jwk', ADMIN_KEYS.sig, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
     fs('GET', 'fazendinha_grants/' + S.me.id).then(function (doc) {
       var list = []; try { list = JSON.parse(doc.fields.list.stringValue) || []; } catch (e) { return; }
-      if (!S.grants) S.grants = [];
       return keyP.then(function (key) {
         return Promise.all(arr(list).filter(function (g) { return ehObj(g) && typeof g.g === 'string' && /^[A-Za-z0-9+/=]+$/.test(g.s); }).map(function (g) { return SUBTLE.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, unb64(g.s), enc.encode(g.g)).then(function (ok) { return ok ? g.g : null; }, function () { return null; }); }));
-      }).then(function (goods) {
-        var msgs = [], restoreTo = null;
-        goods.forEach(function (gs) { if (!gs) return; var g; try { g = JSON.parse(gs); } catch (e) { return; }
-          if (!ehObj(g) || g.to !== S.me.id || typeof g.id !== 'string' || S.grants.indexOf(g.id) >= 0) return;
-          var rs = arr(g.ops).filter(ehObj).filter(function (op) { return op.t === 'restore' && /^\d{4}-\d\d-\d\d$/.test(op.day); })[0]; if (rs) { S.grants.push(g.id); restoreTo = rs.day; return; }
-          var got = []; arr(g.ops).filter(ehObj).forEach(function (op) { var m = applyOp(op); if (m) got.push(m); });
-          S.grants.push(g.id); if (S.grants.length > 300) S.grants.splice(0, S.grants.length - 300);
-          if (got.length || g.note) { if (!S.gifts) S.gifts = []; S.gifts.push({ at: g.at, items: got, note: g.note ? String(g.note).slice(0, 80) : '' }); msgs.push(1); } });
-        if (restoreTo) { saveNow(); var dd = restoreTo.split('-'); restoreDay(restoreTo).then(function () { toast('⏪ O admin voltou a sua fazenda para o começo do dia ' + dd[2] + '/' + dd[1] + '.', 7000); }, function () { toast('O admin pediu para voltar a fazenda, mas a foto daquele dia não foi encontrada.', 5000); }); return; }
-        if (msgs.length) { save(); hud(); pubSoon(1); showGift(); }
-      });
+      }).then(aplicarAjustes);
     }, function () {});
   }
   setTimeout(showGift, 1200);

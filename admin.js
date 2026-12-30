@@ -334,6 +334,7 @@
       '<div class="msg" id="dm"></div>' +
       auditHtml(p) +
       cpHtml(p) +
+      '<h3>🔄 Recomeçar do zero</h3><p class="mut">A fazenda volta a ser como a de um jogador novo, quando ele abrir o jogo. O nome e o código continuam.</p><button class="bad" id="zer">Recomeçar do zero</button>' +
       '<h3>🔑 Recuperar conta</h3>'  + (escrow[p.id] ? '<p class="mut">Use quando o jogador perder o navegador ou o código. Mostra o código de recuperação dele; ele digita no 💾 do jogo em “Abrir uma fazenda que já tenho”.</p><button id="rec">Mostrar código de recuperação</button> <span id="recOut"></span>' : '<p class="mut">Ainda não há cópia trancada do código deste jogador. Ela é criada quando ele abre o jogo depois que o selo do admin estiver fixado.</p>') +
       '<h3>📋 Ajustes enviados (' + pend.length + ')</h3>' + (pend.length ? '<table>' + pend.slice().reverse().slice(0, 15).map(function (g) { var o = lerGrant(g); if (!o) return '<tr style="background:#ffe0dc"><td>—</td><td><b class="err">ajuste ilegível</b></td></tr>'; return '<tr' + (g.ok === false ? ' style="background:#ffe0dc"' : '') + '><td>' + esc(new Date(o.at).toLocaleString('pt-BR')) + '</td><td>' + (g.ok === false ? '<b class="err">❌ falso, ignorado pelo jogo:</b> ' : '') + esc(o.ops.map(descOp).join(', ')) + (o.note ? ' · “' + esc(o.note) + '”' : '') + '</td></tr>'; }).join('') + '</table><div class="row" style="margin-top:6px"><button class="bad" id="clr">Apagar histórico</button><span class="mut">Apagar não desfaz o que o jogador já recebeu.</span></div>' : '<p class="mut">Nenhum.</p>') +
       (p.hidden ? '' : '<h3>Lista de amigos</h3><button class="bad" id="hide">Tirar da lista de amigos</button>') +
@@ -352,6 +353,7 @@
     if ($('rec')) $('rec').onclick = function () { recover(p); };
     [].forEach.call(el.querySelectorAll('[data-cpv]'), function (b) { b.onclick = function () { viewCp(p, b.getAttribute('data-cpv'), b); }; });
     [].forEach.call(el.querySelectorAll('[data-cpr]'), function (b) { b.onclick = function () { var d = b.getAttribute('data-cpr'), dd = d.split('-'); if (!confirm('Voltar a fazenda de ' + p.name + ' para o começo do dia ' + dd[2] + '/' + dd[1] + '? Tudo o que ele fez depois disso (compras, colheitas, moedas) será desfeito.')) return; send(p, [{ t: 'restore', day: d }], true); }; });
+    $('zer').onclick = function () { if (!confirm('Recomeçar do zero a fazenda de ' + p.name + '? Ele perde moedas, nível, lotes, itens, animais e plantas. Dá para desfazer pelo ⏪ Voltar no tempo enquanto a foto do dia existir.')) return; send(p, [{ t: 'reset' }], true); };
     if ($('fix')) $('fix').onclick = function () { send(p, [{ t: 'setcoins', n: Math.max(0, audit(p).exp) }]); };
     if ($('clf')) $('clf').onclick = function () { send(p, [{ t: 'clearflags' }]); };
     if ($('clr')) $('clr').onclick = function () { if (!confirm('Apagar o histórico de ajustes deste jogador?')) return; fs('DELETE', 'fazendinha_grants/' + p.id).then(function () { delete grants[p.id]; drawDetail(); }); };
@@ -398,6 +400,7 @@
   function descOp(o) {
     var n = num(o.n, -1e12, 1e12, 0), nome = function (cat) { return has(cat, o.k) ? cat[o.k] : String(o.k); };
     if (o.t === 'clearflags') return 'limpar alertas';
+    if (o.t === 'reset') return 'recomeçar do zero';
     if (o.t === 'restore') { if (!diaOk(o.day)) return 'voltar no tempo (dia ilegível)'; var dd = o.day.split('-'); return '⏪ voltar para o começo de ' + dd[2] + '/' + dd[1]; }
     if (o.t === 'coins') return (n >= 0 ? '+' : '') + n + ' moedas'; if (o.t === 'setcoins') return 'moedas = ' + n;
     if (o.t === 'item') return (n >= 0 ? '+' : '') + n + ' ' + nome(CAT.item); if (o.t === 'inv') return (n >= 0 ? '+' : '') + n + ' ' + nome(CAT.inv);
