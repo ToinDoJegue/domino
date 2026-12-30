@@ -59,7 +59,7 @@
   - limpar alertas;
   - ⏪ voltar para o começo de um dia;
   - 🔄 recomeçar do zero (`reset`): só depois de existir a foto de hoje; os já feitos ficam em `S.zer`.
-- **Recuperar conta:** abre a cópia trancada do código do jogador.
+- **Recuperar conta:** abre a cópia trancada do código do jogador. Se ela usa chaves antigas, pede a senha antiga e lê `fazendinha_admin/chaves_<selo>`, sem gravar nada.
 - **Auditoria completa** (ver `audit()`), mais 🚫 banir e desbanir.
 
 ## Segurança (tudo no navegador é visível e editável: isto dificulta, não impede)

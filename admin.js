@@ -420,11 +420,57 @@
   }
   function recover(p) {
     var e = escrow[p.id]; if (!e) return;
-    if (e.fp !== keys.fp) { $('recOut').innerHTML = '<span class="err">Essa cópia foi trancada com outras chaves.</span>'; return; }
-    SUB.importKey('jwk', JSON.parse(e.epk), { name: 'ECDH', namedCurve: 'P-256' }, false, []).then(function (pub) { return SUB.deriveKey({ name: 'ECDH', public: pub }, keys.ecdh, { name: 'AES-GCM', length: 256 }, false, ['decrypt']); })
-      .then(function (k) { return SUB.decrypt({ name: 'AES-GCM', iv: unb64(e.iv) }, k, unb64(e.ct)); })
-      .then(function (pt) { var c = prettyCode(dec.decode(pt)); $('recOut').innerHTML = '<span class="code">' + esc(c) + '</span> <button id="rc">📋 Copiar</button>'; $('rc').onclick = function () { navigator.clipboard.writeText(c); }; },
-        function () { $('recOut').innerHTML = '<span class="err">Não consegui abrir a cópia.</span>'; });
+    if (e.fp !== keys.fp) return pedirSenhaAntiga(p, e);
+    abrirCopia(e, keys.ecdh).then(function (code) { mostrarCodigo(p, code); }, function () { $('recOut').innerHTML = '<span class="err">Não consegui abrir a cópia.</span>'; });
+  }
+  function abrirCopia(e, priv) {
+    return new Promise(function (res) { res(JSON.parse(e.epk)); }).then(function (j) { return SUB.importKey('jwk', j, { name: 'ECDH', namedCurve: 'P-256' }, false, []); })
+      .then(function (pub) { return SUB.deriveKey({ name: 'ECDH', public: pub }, priv, { name: 'AES-GCM', length: 256 }, false, ['decrypt']); })
+      .then(function (k) { return SUB.decrypt({ name: 'AES-GCM', iv: unb64(e.iv) }, k, unb64(e.ct)); }).then(function (pt) { return dec.decode(pt); });
+  }
+  function mostrarCodigo(p, code) {
+    if (!keys || sel !== p.id) return;   /* trocou de jogador ou saiu no meio */
+    var c = prettyCode(code); $('recOut').innerHTML = '<span class="code">' + esc(c) + '</span> <button id="rc">📋 Copiar</button>'; $('rc').onclick = function () { navigator.clipboard.writeText(c); };
+  }
+  /* cópia trancada com chaves antigas: abre com a senha antiga, só para ler. Não troca keys/pass/sess nem grava nada */
+  var errosAntiga = 0, antigaAte = 0;
+  function pedirSenhaAntiga(p, e) {
+    $('recOut').innerHTML = '<p class="mut">Este código foi trancado com as chaves antigas. Digite a senha antiga do painel.</p><div class="row"><input id="ap" type="password" placeholder="senha antiga" style="flex:1" autocomplete="off"><button id="ag">Abrir com a senha antiga</button></div><div class="msg" id="am"></div>';
+    $('ag').onclick = function () { abrirComSenhaAntiga(p, e); };
+    $('ap').onkeydown = function (ev) { if (ev.key === 'Enter') abrirComSenhaAntiga(p, e); };
+  }
+  function abrirComSenhaAntiga(p, e) {
+    var b = $('ag'); if (b.disabled) return;
+    var senha = $('ap').value; $('ap').value = '';
+    var falta = Math.ceil((antigaAte - Date.now()) / 1000);
+    if (falta > 0) { msg('am', 'Espere ' + falta + ' s para tentar de novo.', true); return; }
+    if (!senha) { msg('am', 'Digite a senha antiga.', true); return; }
+    var fp = e.fp; if (!/^[0-9a-f]{16}$/.test(fp)) { msg('am', 'O selo desta cópia é inválido.', true); return; }
+    var falha = function (txt) { var x = new Error(txt); x.txt = txt; return x; };
+    var naoConfere = function () { throw falha('O documento das chaves antigas não confere com o selo desta cópia.'); };
+    b.disabled = true; msg('am', '⏳ Abrindo…');
+    fs('GET', 'fazendinha_admin/chaves_' + fp).then(function (d) {
+      var f = d.fields, doc = { salt: f.salt.stringValue, iv: f.iv.stringValue, ct: f.ct.stringValue }, sig = JSON.parse(f.sigPub.stringValue), ecdh = JSON.parse(f.ecdhPub.stringValue);
+      return fpOf(sig, ecdh).then(function (selo) {
+        if (selo !== fp) naoConfere();
+        var aberta = openPriv(doc, senha); senha = '';
+        return aberta.then(null, function (x) {
+          if (x.name !== 'OperationError') throw x;
+          errosAntiga++; var wait = errosAntiga >= 3 ? Math.min(30, errosAntiga * 3) : 0; antigaAte = Date.now() + wait * 1000;
+          var y = falha('Senha antiga errada.' + (wait ? ' Espere ' + wait + ' s para tentar de novo.' : '')); y.wait = wait; throw y;
+        }).then(function (bundle) {
+          var j = bundle.ecdh; if (j.x !== ecdh.x || j.y !== ecdh.y) naoConfere();
+          errosAntiga = 0;
+          return SUB.importKey('jwk', j, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveKey']);
+        }).then(function (priv) { return abrirCopia(e, priv).catch(function () { throw falha('Não consegui abrir a cópia.'); }); });
+      });
+    }, function (x) {
+      throw falha(x.status === 404 ? 'A cópia das chaves antigas não foi encontrada na nuvem.' : x.status === 403 || x.status === 401 ? 'Sem permissão para ler as chaves antigas. Saia e entre de novo com o email do admin.' : x.status ? 'Não consegui ler as chaves antigas: ' + esc(x.message) : 'Falha de rede. Confira a internet e tente de novo.');
+    }).then(function (code) { senha = ''; if ($('ag') === b) mostrarCodigo(p, code); }, function (x) {
+      senha = '';
+      if (x.wait) setTimeout(function () { b.disabled = false; }, x.wait * 1000); else b.disabled = false;
+      if (sel === p.id && $('ag') === b) msg('am', x.txt || 'O documento das chaves antigas está danificado.', true);
+    });
   }
   viewLogin();
 })();
