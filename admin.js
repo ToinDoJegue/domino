@@ -1,4 +1,5 @@
-/* Fazendinha — painel do admin */
+/* Fazendinha — painel do admin (ligado ao servidor do jogo)
+   O Firebase aqui só serve para o login, as chaves trancadas e a cópia de segurança. */
 (function () {
   'use strict';
   /* ---------- configuração ---------- */
@@ -8,6 +9,7 @@
   /* EMAIL_AUTH: login por email e senha do Firebase, ligado (a senha também tranca as chaves).
      Com false, volta a entrada anônima + senha do painel. */
   var EMAIL_AUTH = true, MINPASS = 10;      /* impressão digital das chaves fixadas no jogo */
+  var API = 'https://fazendinha-jogo.duckdns.org/v1/admin/';
   var IDT = 'https://identitytoolkit.googleapis.com/v1/accounts:', FSB = 'https://firestore.googleapis.com/v1/projects/' + FB.projectId + '/databases/(default)/documents/artifacts/' + FB.appId + '/public/data/';
   var SUB = crypto.subtle, enc = new TextEncoder(), dec = new TextDecoder();
   var CAT = {
@@ -15,48 +17,29 @@
     inv: { maca: 'Maçã', rabanete: 'Rabanete', alface: 'Alface', cenoura: 'Cenoura', milho: 'Milho', tomate: 'Tomate', morango: 'Morango', girassol: 'Girassol', abobora: 'Abóbora', ovo: 'Ovo', trufa: 'Trufa', la: 'Lã', leite: 'Leite', sino: 'Sininho dourado' },
     xmas: { casa_guirlanda: 'Guirlanda na porta', neve_telhado: 'Neve nos telhados', pisca_casa: 'Pisca-pisca na casa', pisca_celeiro: 'Pisca-pisca no celeiro', sininhos: 'Coleiras de sininho', cachecois: 'Cachecóis listrados', gorros: 'Gorros de Papai Noel', nariz: 'Nariz brilhante', neve: 'Neve caindo' }
   };
-  var sess = null, pass = null, keys = null, players = [], escrow = Object.create(null), grants = Object.create(null), bans = Object.create(null), bansAt = 0, sel = null;
+  var sess = null, pass = null, keys = null, sel = null;
   var app = document.getElementById('app');
   function $(id) { return document.getElementById(id); }
-  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+  /* nome, motivo e tudo o que vem do jogador é hostil: esc() no HTML, limpo() em confirm() */
+  function mostrar(s) { return s == null ? '' : typeof s === 'object' ? JSON.stringify(s).slice(0, 200) : String(s).slice(0, 4000); }
+  function limpo(s) { return mostrar(s).replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, '').slice(0, 40); }
+  function dataHora(t) { var d = new Date(t); return isNaN(d.getTime()) ? '—' : d.toLocaleString('pt-BR'); }
+  function esc(s) { return mostrar(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
   function b64(buf) { var s = '', a = new Uint8Array(buf); for (var k = 0; k < a.length; k++) s += String.fromCharCode(a[k]); return btoa(s); }
   function unb64(s) { var r = atob(s), a = new Uint8Array(r.length); for (var k = 0; k < r.length; k++) a[k] = r.charCodeAt(k); return a; }
   function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
   function rid() { var a = new Uint8Array(9); crypto.getRandomValues(a); return hex(a); }
-  function ago(t) { if (!t) return '—'; var m = Math.floor((Date.now() - t) / 60000); if (m < 2) return 'agora'; if (m < 60) return 'há ' + m + ' min'; var h = Math.floor(m / 60); if (h < 48) return 'há ' + h + ' h'; return 'há ' + Math.floor(h / 24) + ' dias'; }
+  function ago(t) { if (!t) return '—'; var m = Math.floor((agoraServ() - t) / 60000); if (m < 2) return 'agora'; if (m < 60) return 'há ' + m + ' min'; var h = Math.floor(m / 60); if (h < 48) return 'há ' + h + ' h'; return 'há ' + Math.floor(h / 24) + ' dias'; }
   function prettyCode(c) { return c.replace(/(.{4})(?=.)/g, '$1-'); }
   function msg(id, txt, bad) { var el = $(id); if (el) el.innerHTML = '<span class="' + (bad ? 'err' : 'ok') + '">' + txt + '</span>'; }
 
-  /* ---------- dados da nuvem: qualquer jogador escreve neles, então só entra o que tem o formato certo ---------- */
-  var ANIMAIS = { galinha: 1, porco: 1, ovelha: 1, vaca: 1, rena: 1 }, FIXOS = { casa: 1, celeiro: 1, casinha: 1 };
-  var FLAGS = { lacre: 1, semlacre: 1, valores: 'valores impossíveis', moedas: 'moedas acima da contabilidade', celeiro: 'celeiro acima das colheitas', itens: 'itens sem compra', lotes: 'lotes sem compra', animais: 'animais sem compra', capacidade: 'animais sem vaga', nivel: 'nível ou experiência sem registro (o jogo já baixou o nível)', semconta: 'save sem contabilidade (fazenda muito antiga ou mexida)', relogio: 'relógio da página adiantado ou atrasado (o jogo acertou pela hora da nuvem)' };
+  /* ---------- dados ---------- */
   function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function ehObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
   function obj(v) { return ehObj(v) ? v : {}; }
   function arr(v) { return Array.isArray(v) ? v : []; }
-  function num(v, min, max, d) { return typeof v === 'number' && isFinite(v) ? Math.max(min, Math.min(max, v)) : d; }
-  function inteiro(v, min, max, d) { var n = num(v, min, max, d); return n === null ? n : Math.floor(n); }
-  function texto(v, n) { return typeof v === 'string' ? v.slice(0, n) : ''; }
-  function idOk(v) { return typeof v === 'string' && /^[a-z0-9]{4,24}$/.test(v); }
-  function diaOk(v) { return typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v); }
   function docId(d) { return String(d && d.name || '').split('/').pop(); }
   function campo(f, k, t) { var v = f && f[k] && f[k][t || 'stringValue']; return typeof v === 'string' ? v : ''; }
-  function contas(v, cat) { var out = {}, src = obj(v); Object.keys(src).forEach(function (k) { if (has(cat, k)) out[k] = inteiro(src[k], 0, 1e9, 0); }); return out; }
-  function normLivro(L) {
-    if (!ehObj(L)) return null; var src = obj(L.src), n = function (v) { return num(v, 0, 1e12, 0); };
-    return { acq: contas(L.acq, CAT.item), ani: contas(L.ani, ANIMAIS), xm: contas(L.xm, CAT.xmas), lots: n(L.lots), harv: n(L.harv), sold: n(L.sold), xpTot: n(L.xpTot), xp0: n(L.xp0), since: num(L.since, 0, 1e14, 0), src: { venda: n(src.venda), animal: n(src.animal), outro: n(src.outro) } };
-  }
-  function normStats(s) {
-    if (!ehObj(s)) return null; var n = function (v) { return Math.round(num(v, 0, 1e12, 0)); };
-    return { base: n(s.base), earned: n(s.earned), spent: n(s.spent), bonus: n(s.bonus), help: n(s.help), admin: Math.round(num(s.admin, -1e12, 1e12, 0)), since: num(s.since, 0, 1e14, 0), L: normLivro(s.L) };
-  }
-  function normGrants(v) { return arr(v).filter(function (g) { return ehObj(g) && typeof g.g === 'string' && typeof g.s === 'string'; }).map(function (g) { return { g: g.g, s: g.s }; }); }
-  function normBans(v) { var out = Object.create(null); Object.keys(obj(v)).forEach(function (k) { var b = v[k]; if (idOk(k) && ehObj(b)) out[k] = { at: num(b.at, 0, 1e14, 0), motivo: texto(b.motivo, 120), name: texto(b.name, 20) }; }); return out; }
-  function lerGrant(g) {
-    var o; try { o = JSON.parse(g.g); } catch (e) { return null; }
-    if (!ehObj(o)) return null;
-    return { at: num(o.at, 0, 1e14, 0), note: texto(o.note, 80), ops: arr(o.ops).filter(ehObj) };
-  }
 
   /* ---------- rede ---------- */
   function jfetch(url, opt) { return fetch(url, opt).then(function (r) { return r.text().then(function (t) { var j = null; try { j = JSON.parse(t); } catch (e) {} if (!r.ok) { var e2 = new Error(j && j.error && (j.error.message || j.error.status) || ('HTTP ' + r.status)); e2.status = r.status; throw e2; } return j; }); }); }
@@ -77,7 +60,6 @@
       .then(function (j) { sess.id = j.id_token; sess.rt = j.refresh_token; sess.exp = Date.now() + (+j.expires_in || 3600) * 1000; return sess.id; });
   }
   function fs(method, path, body) { return token().then(function (t) { return jfetch(FSB + path, { method: method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: body ? JSON.stringify(body) : undefined }); }); }
-  function fsAll(col) { return fs('GET', col + '?pageSize=300').then(function (r) { return (r && r.documents) || []; }, function (e) { if (e.status === 404) return []; throw e; }); }
 
   /* ---------- tela de entrada ---------- */
   var tab = 'entrar';
@@ -182,8 +164,10 @@
   function sealPriv(bundle, p) { var salt = new Uint8Array(16), iv = new Uint8Array(12); crypto.getRandomValues(salt); crypto.getRandomValues(iv);
     return passKey(p, salt).then(function (k) { return SUB.encrypt({ name: 'AES-GCM', iv: iv }, k, enc.encode(JSON.stringify(bundle))); }).then(function (ct) { return { salt: b64(salt), iv: b64(iv), ct: b64(ct) }; }); }
   function openPriv(doc, p) { return passKey(p, unb64(doc.salt)).then(function (k) { return SUB.decrypt({ name: 'AES-GCM', iv: unb64(doc.iv) }, k, unb64(doc.ct)); }).then(function (pt) { return JSON.parse(dec.decode(pt)); }); }
+  /* a cópia do Firebase se abre com deriveBits, e a chave guardada só lista deriveKey */
+  function semOps(j) { var c = Object.assign({}, j); delete c.key_ops; return c; }
   function importKeys(b, pubs) {
-    return Promise.all([SUB.importKey('jwk', b.sig, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']), SUB.importKey('jwk', b.ecdh, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveKey'])])
+    return Promise.all([SUB.importKey('jwk', b.sig, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']), SUB.importKey('jwk', semOps(b.ecdh), { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveKey', 'deriveBits'])])
       .then(function (r) { return fpOf(pubs.sig, pubs.ecdh).then(function (fp) { keys = { sign: r[0], ecdh: r[1], pubs: pubs, fp: fp }; }); });
   }
   function loadKeys() {
@@ -237,274 +221,379 @@
   }
   function selo() { return 'FZADMIN1:' + btoa(JSON.stringify({ sig: keys.pubs.sig, ecdh: keys.pubs.ecdh, fp: keys.fp })); }
 
+  /* ---------- servidor do jogo: toda ordem vai assinada; a chave privada nunca sai daqui ---------- */
+  var ERROS = {
+    recusado: 'O servidor não aceitou a assinatura. Confira se as chaves deste painel são as que o servidor conhece.',
+    expirado: 'A ordem passou do prazo. Acerte o relógio do computador e tente de novo.',
+    ja_aplicado: 'Essa ordem já tinha sido aplicada. Atualize antes de repetir.',
+    nome_usado: 'Esse nome já é de outra fazenda. Nada foi mudado: escolha outro.',
+    sem_nome: 'Essa fazenda ainda não tem nome. Dê um nome a ela ou peça para o jogador escolher.',
+    devagar: 'Pedidos demais em pouco tempo. Espere um minuto.',
+    cedo: 'Já houve uma cópia há menos de 10 minutos. Espere um pouco.',
+    sem_copia: 'O backup não está configurado neste servidor.',
+    nao_achei: 'Essa fazenda não existe no servidor.',
+    sem_foto: 'Não há foto desse dia.',
+    importar: 'Essa fazenda ainda não foi trazida pelo jogador: não aceita ajustes.',
+    analise: 'Essa fazenda está em análise: decida a análise antes de ajustar.',
+    nao_esta_em_analise: 'Essa fazenda já não está em análise.',
+    ajuste_recusado: 'O servidor não conseguiu aplicar esse ajuste.',
+    lista_antiga: 'A lista de banidos mudou. Atualize e tente de novo.',
+    formato: 'O servidor não entendeu o pedido.',
+    interno: 'O servidor teve um erro interno. Nada foi mudado.',
+    rede: 'Sem resposta do servidor. Atualize antes de repetir: a ordem pode ter chegado.'
+  };
+  var desvio = 0;   /* hora do servidor menos a do computador */
+  function agoraServ() { return Date.now() + desvio; }
+  function falhaDoServidor(codigo) { var e = new Error(has(ERROS, codigo) ? ERROS[codigo] : 'O servidor recusou o pedido (' + String(codigo).slice(0, 40) + ').'); e.erro = codigo; return e; }
+  function pedir(rota, dados, repetida) {
+    var texto = JSON.stringify(Object.assign({ id: rid(), at: agoraServ() }, dados));
+    return SUB.sign({ name: 'ECDSA', hash: 'SHA-256' }, keys.sign, enc.encode(texto)).then(function (s) {
+      var corpo = rota === 'banidos' ? { data: texto, sig: b64(s) } : { g: texto, s: b64(s) };
+      return fetch(API + rota, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo), cache: 'no-store' })
+        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .catch(function () { throw falhaDoServidor('rede'); })
+        .then(function (r) {
+          if (r.ok) return r.j;
+          /* relógio errado: a recusa traz a hora do servidor; a ordem é refeita uma vez com ela */
+          if (r.j.erro === 'expirado' && typeof r.j.agora === 'number' && !repetida) { desvio = r.j.agora - Date.now(); return pedir(rota, dados, true); }
+          throw falhaDoServidor(r.j.erro);
+        });
+    });
+  }
+
+  /* ---------- um pedido que muda alguma coisa por vez (clique duplo não manda duas ordens) ---------- */
+  var ocupado = false;
+  function aoClicar(el, fn) { if (el) el.onclick = function (ev) { if (ocupado || (ev && ev.detail > 1)) return; fn(el); }; }
+  function mandar(onde, fazer) {
+    ocupado = true; msg(onde, '⏳ Enviando…');
+    var fim = function () { ocupado = false; };
+    return fazer().then(fim, function (e) { fim(); msg(onde, esc(e.message), true); });
+  }
+
   /* ---------- tela principal ---------- */
+  var dados = null, det = null, analises = null, modo = 'lista';
   function viewMain() {
     var pinned = PINNED_FP && PINNED_FP === keys.fp, wrong = PINNED_FP && PINNED_FP !== keys.fp;
-    app.innerHTML = '<div class="card"><div class="row" style="justify-content:space-between"><div>Logado como <b>' + esc(sess.email) + '</b> · chaves <code>' + keys.fp + '</code></div><div class="row"><button id="rf">🔄 Atualizar</button><button id="out">Sair</button></div></div>' +
+    dados = det = analises = null; sel = null; modo = 'lista'; ocupado = false;
+    app.innerHTML = '<div class="card"><div class="row" style="justify-content:space-between"><div>Logado como <b>' + esc(sess.email) + '</b> · chaves <code>' + esc(keys.fp) + '</code></div><div class="row"><button id="rf">🔄 Atualizar</button><button id="out">Sair</button></div></div>' +
       (pinned ? '' :
         '<div class="warn" style="margin-top:10px">' + (wrong ? '⚠️ As chaves desta conta ainda não estão fixadas no jogo. Mande este selo para o Claude fixar. Até lá, os ajustes, os banimentos e a recuperação de contas não funcionam.' : '<b>Falta um passo:</b> mande este selo para o Claude fixar no jogo. Sem ele, os ajustes e a recuperação de contas ainda não funcionam nos jogos.') +
-        '<textarea readonly id="sl" style="margin-top:6px">' + selo() + '</textarea><div class="row" style="margin-top:6px"><button id="slc">📋 Copiar selo</button></div></div>') +
-      '</div><div class="grid"><div class="card"><h2>👥 Jogadores <span class="mut" id="cnt"></span></h2><input id="q" placeholder="Buscar por nome ou código" style="width:100%;margin-bottom:8px"><div class="list" id="pls"><p class="mut">⏳ Carregando…</p></div></div><div class="card" id="det"><p class="mut">Escolha um jogador na lista.</p></div></div>';
-    $('out').onclick = function () { sess = null; pass = null; keys = null; viewLogin(); };
-    $('rf').onclick = loadPlayers;
+        '<textarea readonly id="sl" style="margin-top:6px">' + esc(selo()) + '</textarea><div class="row" style="margin-top:6px"><button id="slc">📋 Copiar selo</button></div></div>') +
+      '<div class="msg" id="tm"></div></div>' +
+      '<div id="topo"></div><div class="card" id="bk"><p class="mut">⏳ Carregando…</p></div>' +
+      '<div class="grid" id="principal"><div class="card"><h2>👥 Fazendas <span class="mut" id="cnt"></span></h2><input id="q" placeholder="Buscar por nome ou código" style="width:100%;margin-bottom:8px"><div class="list" id="pls"><p class="mut">⏳ Carregando…</p></div></div><div class="card" id="det"><p class="mut">Escolha uma fazenda na lista.</p></div></div>' +
+      '<div id="tela"></div>';
+    $('out').onclick = function () { sess = null; pass = null; keys = null; dados = det = analises = null; sel = null; viewLogin(); };
+    $('rf').onclick = function () { atualizar(); };
     if ($('slc')) $('slc').onclick = function () { navigator.clipboard.writeText(selo()).then(function () { $('slc').textContent = '✔ Copiado'; }); };
     $('q').oninput = drawList;
-    loadPlayers();
+    atualizar();
   }
-  function parseFarm(d) {
-    try {
-      var id = docId(d), data = JSON.parse(JSON.parse(d.fields.msg.stringValue).data);
-      if (!idOk(id) || !ehObj(data)) return null;
-      var farm = obj(data.farm), fl = {};
-      Object.keys(obj(data.fl)).forEach(function (k) { if (has(FLAGS, k) && data.fl[k]) fl[k] = num(data.fl[k], 0, 1e14, 1); });
-      var objs = arr(farm.objs).slice(0, 420).filter(function (o) { return ehObj(o) && typeof o.t === 'string' && (has(CAT.item, o.t) || has(FIXOS, o.t)); }).map(function (o) { return { t: o.t, fixed: o.fixed ? 1 : 0, ini: o.ini ? 1 : 0 }; });
-      var anims = arr(farm.animals).slice(0, 500).filter(function (a) { return ehObj(a) && typeof a.t === 'string' && has(ANIMAIS, a.t); }).map(function (a) { return { t: a.t }; });
-      var lotes = arr(farm.lots).slice(0, 25).filter(Boolean).length;
-      return { id: id, name: texto(data.name, 20), at: num(data.at, 0, 1e14, 0), lvl: inteiro(data.lvl, 1, 999, null), coins: inteiro(data.coins, 0, 1e9, null), xp: inteiro(data.xp, 0, 1e9, 0),
-        inv: contas(data.inv, CAT.inv), objs: objs, anims: anims, lotsN: lotes, cps: arr(data.cps).filter(diaOk).slice(-7), st: normStats(data.st), fl: fl, born: num(data.born, 0, 1e14, 0),
-        bag: contas(data.bag, CAT.item), xo: contas(data.xo, CAT.xmas), lots: lotes, animals: anims.length, ut: Date.parse(d.updateTime || '') || 0 };
-    } catch (e) { return null; }
+  function carregarLista() {
+    return pedir('lista', { q: 'lista' }).then(function (r) { dados = r; desvio = r.agora - Date.now(); msg('tm', ''); drawTopo(); drawBackup(); drawList(); });
   }
-  function loadPlayers() {
-    Promise.all([fsAll('fazendinha'), fsAll('fazendinha_escrow'), fsAll('fazendinha_grants'), loadBans()]).then(function (r) {
-      players = r[0].map(parseFarm).filter(Boolean).sort(function (a, b) { return b.at - a.at; });
-      escrow = Object.create(null); r[1].forEach(function (d) { var f = d.fields || {}, id = docId(d); if (!idOk(id)) return; escrow[id] = { name: texto(campo(f, 'name'), 20), at: num(+campo(f, 'at', 'integerValue'), 0, 1e14, 0), fp: campo(f, 'fp'), epk: campo(f, 'epk'), iv: campo(f, 'iv'), ct: campo(f, 'ct') };
-        if (!players.some(function (p) { return p.id === id; })) players.push({ id: id, name: escrow[id].name || '(sem nome)', at: escrow[id].at, hidden: true, bag: {}, xo: {} }); });
-      grants = Object.create(null); r[2].forEach(function (d) { var id = docId(d); if (!idOk(id)) return; try { grants[id] = normGrants(JSON.parse(d.fields.list.stringValue)); } catch (e) {} });
-      /* confere a assinatura de cada ajuste: os que não foram assinados por este painel aparecem como falsos */
-      return SUB.importKey('jwk', keys.pubs.sig, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']).then(function (vk) {
-        var all = []; Object.keys(grants).forEach(function (id) { grants[id].forEach(function (g) { all.push(new Promise(function (res) { res(unb64(g.s)); }).then(function (s) { return SUB.verify({ name: 'ECDSA', hash: 'SHA-256' }, vk, s, enc.encode(g.g)); }).then(function (ok) { g.ok = ok; }, function () { g.ok = false; })); }); });
-        return Promise.all(all);
-      }).then(function () { drawList(); if (sel) drawDetail(); }).catch(function (e) { $('pls').innerHTML = '<p class="err">Não consegui montar a lista: ' + esc(e.message) + '</p>'; });
-    }, function (e) { $('pls').innerHTML = '<p class="err">Não consegui ler a lista: ' + esc(e.message) + '</p>'; });
+  function carregarFazenda() {
+    var id = sel; if (!id) return Promise.resolve();
+    return pedir('fazenda', { q: 'fazenda', to: id }).then(function (r) { if (sel === id) { det = r; drawDetail(); } });
   }
+  function carregarAnalise() { return pedir('analise', { q: 'analise' }).then(function (r) { analises = r; drawAnalise(); }); }
+  function atualizar() {
+    return carregarLista().then(function () { return modo === 'analise' ? carregarAnalise() : carregarFazenda(); })
+      .catch(function (e) { msg('tm', 'Não consegui ler do servidor. ' + esc(e.message), true); });
+  }
+  function ver(novo) {
+    modo = novo; $('principal').style.display = novo === 'lista' ? '' : 'none'; $('tela').innerHTML = novo === 'analise' ? '<div class="card"><p class="mut">⏳ Carregando…</p></div>' : '';
+    drawTopo(); atualizar();
+  }
+  function drawTopo() {
+    var n = dados ? dados.analise : 0;
+    $('topo').innerHTML = modo === 'analise' ? '<p><button id="voltar">← Voltar para as fazendas</button></p>' : n > 0 ? '<p><button class="pri" id="an">🔎 Para analisar (' + esc(n) + ')</button></p>' : '';
+    if ($('an')) $('an').onclick = function () { ver('analise'); };
+    if ($('voltar')) $('voltar').onclick = function () { ver('lista'); };
+  }
+
+  /* ---------- 💾 backup ---------- */
+  var VELHA = 36 * 3600000;
+  function quandoMs(v) { var t = typeof v === 'number' ? v : Date.parse(v); return isFinite(t) && t > 0 ? t : 0; }
+  function linhaCopia(nome, c) {
+    var t = quandoMs(c.ultima), ruim = c.ok === false || !t || agoraServ() - t > VELHA;
+    return '<tr' + (ruim ? ' class="alerta"' : '') + '><td><b>' + nome + '</b></td><td>' + (t ? esc(dataHora(t)) + ' (' + ago(t) + ')' : 'nunca foi feita') + '</td><td>' +
+      (c.ok === false ? '✖ falhou' + (c.erro ? ': ' + esc(c.erro) : '') : !t ? '⚠️ sem cópia' : ruim ? '⚠️ passou de 36 h' : '✔ deu certo') + '</td><td class="mut">' +
+      (c.quantas != null ? esc(c.quantas) + ' guardada(s)' : '') + (c.partes ? ' · ' + esc(c.partes) + ' de 20 partes' : '') + (c.aviso ? ' <b class="err">⚠️ perto do limite: avise o Claude</b>' : '') + (c.reduzida ? ' · sem o histórico de ações' : '') + (c.bytes ? ' · ' + Math.ceil(c.bytes / 1024) + ' KB' : '') + '</td></tr>';
+  }
+  function drawBackup() {
+    var c = dados && dados.copias;
+    $('bk').innerHTML = '<h2>💾 Backup</h2>' + (!c ? '<p class="warn alerta">⚠️ O backup não está configurado neste servidor.</p>' :
+      '<table>' + linhaCopia('Na VM', obj(c.vm)) + (obj(c.firebase).ligado ? linhaCopia('No Firebase', c.firebase) : '<tr class="alerta"><td><b>No Firebase</b></td><td colspan="3">⚠️ desligado: falta a credencial do backup no servidor</td></tr>') + '</table>') +
+      '<div class="row" style="margin-top:8px">' + (c ? '<button id="bkGo">Copiar agora</button>' : '') + '<button id="bkDl">Baixar cópia do Firebase</button></div><div class="msg" id="bm"></div>';
+    aoClicar($('bkGo'), function () {
+      mandar('bm', function () { return pedir('copiar', { q: 'copiar' }).then(function (estado) { dados.copias = estado; drawBackup(); msg('bm', 'Pedido feito. O resultado está na tabela acima.'); }); });
+    });
+    aoClicar($('bkDl'), baixarCopia);
+  }
+  /* cópia trancada: junta as partes, abre com a chave do admin aqui no navegador e entrega o .db */
+  function listarPartes(pagina, soma) {
+    return fs('GET', 'fazendinha_backup?pageSize=300&mask.fieldPaths=parte&mask.fieldPaths=partes' + (pagina ? '&pageToken=' + encodeURIComponent(pagina) : '')).then(function (r) {
+      soma = soma.concat((r && r.documents) || []);
+      return r && r.nextPageToken ? listarPartes(r.nextPageToken, soma) : soma;
+    }, function (e) { if (e.status === 404) return soma; throw e; });
+  }
+  function numeroDoCampo(f, k) { return +(f && f[k] && f[k].integerValue); }
+  function ultimaCompleta(docs) {
+    var grupos = Object.create(null);
+    docs.forEach(function (d) {
+      var m = /^(\d{12})_(\d{1,2})$/.exec(docId(d)); if (!m) return;
+      (grupos[m[1]] = grupos[m[1]] || []).push({ doc: docId(d), parte: numeroDoCampo(d.fields, 'parte'), partes: numeroDoCampo(d.fields, 'partes') });
+    });
+    var ids = Object.keys(grupos).sort().reverse();
+    for (var i = 0; i < ids.length; i++) {
+      var g = grupos[ids[i]].sort(function (a, b) { return a.parte - b.parte; }), n = g[0].partes;
+      if (n >= 1 && n <= 20 && g.length === n && g.every(function (p, k) { return p.partes === n && p.parte === k + 1; })) return { id: ids[i], partes: g };
+    }
+    return null;
+  }
+  /* o formato é o de trancar() em copia.js do servidor */
+  function digital(pub) { return SUB.digest('SHA-256', enc.encode(JSON.stringify(pubOnly(pub)))).then(function (h) { return hex(h).slice(0, 16); }); }
+  function chaveDaCopia(id, epk) {
+    var bytes = unb64(epk);
+    return SUB.importKey('raw', bytes, { name: 'ECDH', namedCurve: 'P-256' }, false, [])
+      .then(function (pub) { return SUB.deriveBits({ name: 'ECDH', public: pub }, keys.ecdh, 256); })
+      .then(function (seg) { return SUB.importKey('raw', seg, 'HKDF', false, ['deriveKey']); })
+      .then(function (k) { return SUB.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: bytes, info: enc.encode('fazendinha-backup|v1|' + id) }, k, { name: 'AES-GCM', length: 256 }, false, ['decrypt']); });
+  }
+  function abrirParte(id, f, chave) {
+    var dado = ['fazendinha-backup', 'v1', id, numeroDoCampo(f, 'parte'), numeroDoCampo(f, 'partes'), campo(f, 'fp'), campo(f, 'sha')].join('|');
+    return SUB.decrypt({ name: 'AES-GCM', iv: unb64(campo(f, 'iv')), additionalData: enc.encode(dado) }, chave, unb64(campo(f, 'ct')));
+  }
+  function abrirCopia(copia) {
+    var pedacos = [], primeira = null, chave = null;
+    return digital(keys.pubs.ecdh).then(function (minha) {
+      return copia.partes.reduce(function (antes, p, n) {
+        return antes.then(function () { msg('bm', '⏳ Baixando parte ' + (n + 1) + ' de ' + copia.partes.length + '…'); return fs('GET', 'fazendinha_backup/' + p.doc); }).then(function (d) {
+          var f = d.fields;
+          if (numeroDoCampo(f, 'v') !== 1 || numeroDoCampo(f, 'parte') !== n + 1 || numeroDoCampo(f, 'partes') !== copia.partes.length) throw new Error('uma parte está fora do formato');
+          if (campo(f, 'fp') !== minha) throw new Error('essa cópia foi trancada com outras chaves');
+          if (primeira && (campo(f, 'sha') !== campo(primeira, 'sha') || campo(f, 'epk') !== campo(primeira, 'epk'))) throw new Error('as partes não combinam');
+          return (primeira ? Promise.resolve(chave) : chaveDaCopia(copia.id, campo(f, 'epk'))).then(function (k) {
+            primeira = primeira || f; chave = k;
+            return abrirParte(copia.id, f, k).catch(function () { throw new Error('a parte ' + (n + 1) + ' não abre: foi alterada ou a chave não é essa'); });
+          }).then(function (b) { pedacos.push(b); });
+        });
+      }, Promise.resolve());
+    }).then(function () {
+      return new Response(new Blob(pedacos).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    }).then(function (db) {
+      return SUB.digest('SHA-256', db).then(function (h) { if (hex(h) !== campo(primeira, 'sha')) throw new Error('a conferência (sha) não bateu'); return db; });
+    });
+  }
+  function baixarCopia() {
+    ocupado = true; msg('bm', '⏳ Procurando a última cópia…');
+    listarPartes('', []).then(function (docs) {
+      var copia = ultimaCompleta(docs);
+      if (!copia) throw new Error('não há nenhuma cópia completa no Firebase');
+      return abrirCopia(copia).then(function (db) {
+        var i = copia.id, nome = 'fazenda-' + i.slice(0, 4) + '-' + i.slice(4, 6) + '-' + i.slice(6, 8) + '-' + i.slice(8) + '.db';
+        var a = document.createElement('a'), url = URL.createObjectURL(new Blob([db], { type: 'application/octet-stream' }));
+        a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+        msg('bm', '✔ Cópia conferida e entregue: ' + esc(nome) + '. Guarde em lugar seguro: o arquivo não é trancado.');
+      });
+    }).then(function () { ocupado = false; }, function (e) { ocupado = false; msg('bm', 'Não deu para baixar: ' + esc(e.message || 'a chave deste painel não abre essa cópia'), true); });
+  }
+
+  /* ---------- lista ---------- */
+  var SITUACAO = { pronta: 'jogando', importar: 'ainda não trouxe a fazenda', analise: 'em análise' };
+  function situacao(c) { return (c.banida ? '<b class="err">🚫 banida</b> · ' : '') + esc(has(SITUACAO, c.situacao) ? SITUACAO[c.situacao] : c.situacao); }
+  function nomeDe(c) { return limpo(c.nome) || '(sem nome)'; }
   function drawList() {
-    var q = ($('q').value || '').toLowerCase(), list = players.filter(function (p) { return !q || String(p.name).toLowerCase().indexOf(q) >= 0 || p.id.indexOf(q) >= 0; });
-    $('cnt').textContent = '(' + players.length + ')';
-    $('pls').innerHTML = list.length ? list.map(function (p) { return '<div class="pl' + (sel === p.id ? ' sel' : '') + '" data-id="' + esc(p.id) + '"><b>' + esc(p.name) + '</b>' + (p.hidden ? ' <span class="mut">(fora da lista)</span>' : '') + '<br><span class="mut">' + (p.lvl ? 'Nível ' + esc(p.lvl) + ' · ' + esc(p.coins) + ' 🪙 · ' : '') + ago(p.at) + (escrow[p.id] ? ' · 🔑' : '') + (audit(p).alerts.length ? ' · <b class="err">⚠️ auditoria</b>' : '') + (bans[p.id] ? ' · <b class="err">🚫 banida</b>' : '') + '</span></div>'; }).join('') : '<p class="mut">Ninguém encontrado.</p>';
-    [].forEach.call($('pls').querySelectorAll('.pl'), function (el) { el.onclick = function () { sel = el.getAttribute('data-id'); drawList(); drawDetail(); }; });
+    if (!dados) return;
+    var q = ($('q').value || '').toLowerCase(), list = dados.contas.filter(function (c) { return !q || String(c.nome).toLowerCase().indexOf(q) >= 0 || c.id.indexOf(q) >= 0; });
+    $('cnt').textContent = '(' + dados.contas.length + ')';
+    $('pls').innerHTML = list.length ? list.map(function (c) {
+      return '<div class="pl' + (sel === c.id ? ' sel' : '') + '" data-id="' + esc(c.id) + '"><b>' + esc(nomeDe(c)) + '</b><br><span class="mut">' + situacao(c) + ' · nível ' + esc(c.nivel) + ' · ' + esc(c.coins) + ' 🪙 · patrimônio ' + esc(c.patrimonio) + ' · ' + ago(c.visto) +
+        (arr(c.marcas).length ? ' · <b class="err">⚠️ ' + esc(arr(c.marcas).join(', ')) + '</b>' : '') + '</span></div>';
+    }).join('') : '<p class="mut">Ninguém encontrado.</p>';
+    [].forEach.call($('pls').querySelectorAll('.pl'), function (el) {
+      el.onclick = function () { sel = el.getAttribute('data-id'); det = null; drawList(); $('det').innerHTML = '<p class="mut">⏳ Carregando…</p>'; carregarFazenda().catch(function (e) { $('det').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; }); };
+    });
   }
-  /* auditoria: confere se as moedas batem com a contabilidade do próprio jogo */
-  var MAXDIA = 15000;
-  function audit(p) {
-    var st = p.st, fl = p.fl || {}, alerts = [], info = [];
-    if (fl.lacre) alerts.push('O save foi alterado fora do jogo em ' + new Date(fl.lacre).toLocaleString('pt-BR') + ' (o jogo já desfez as moedas a mais)');
-    if (fl.semlacre) info.push('Carregou um backup antigo, sem lacre, em ' + new Date(fl.semlacre).toLocaleString('pt-BR'));
-    var outras = Object.keys(fl).filter(function (k) { return k !== 'lacre' && k !== 'semlacre'; });
-    if (outras.length) alerts.push('O jogo encontrou: ' + outras.map(function (k) { return FLAGS[k]; }).join(', '));
-    if (p.ut && p.at > p.ut + 10 * 60000) alerts.push('A fazenda disse que era ' + new Date(p.at).toLocaleString('pt-BR') + ', mas a nuvem gravou em ' + new Date(p.ut).toLocaleString('pt-BR') + ': o relógio da página foi adiantado');
-    if (!st || p.coins == null) return { alerts: alerts, info: info.concat(['Ainda sem contabilidade: a fazenda não foi atualizada depois do lacre.']), st: null };
-    var exp = st.base + st.earned + st.bonus + st.admin + (st.help || 0) - st.spent, diff = p.coins - exp, days = Math.max(1, (Date.now() - (st.since || p.born || Date.now())) / 864e5), rate = st.earned / days;
-    if (diff > 5) alerts.push('Tem ' + diff + ' moedas a mais do que a contabilidade explica');
-    if (diff < -5) info.push('Tem ' + (-diff) + ' moedas a menos do que a contabilidade (pode ser atraso da atualização)');
-    if (rate > MAXDIA) alerts.push('Ganho médio de ' + Math.round(rate) + ' moedas por dia, acima do possível jogando (' + MAXDIA + ')');
-    if (st.base > 3000) info.push('A contabilidade começou com ' + st.base + ' moedas que já estavam na fazenda antes do lacre');
-    var L = st.L, ok = [];
-    if (L) {
-      var src = L.src || {}, srcSum = (src.venda || 0) + (src.animal || 0) + (src.outro || 0), ld = Math.max(1, (Date.now() - (L.since || Date.now())) / 864e5), cum = function (l) { var s = 0; for (var i = 1; i < l; i++) s += 40 + (i - 1) * 70; return s; };
-      if (Math.abs((st.earned || 0) - srcSum) > 5) alerts.push('O “ganho jogando” (' + st.earned + ') não bate com as vendas registradas (' + srcSum + '): o dinheiro esperado foi mexido'); else ok.push('Dinheiro esperado bate com as vendas');
-      /* 260 = sininho, o item mais caro */ if ((src.venda || 0) > (L.sold || 0) * 260 + 5) alerts.push('Vendeu ' + (L.sold || 0) + ' itens mas recebeu ' + src.venda + ' moedas: preço impossível'); else ok.push('Preço das vendas normal');
-      var needXp = cum(p.lvl || 1) + (p.xp || 0); if (needXp > (L.xpTot || 0) + 2) alerts.push('Nível ' + p.lvl + ' precisa de ' + needXp + ' de experiência, mas só ' + Math.round(L.xpTot || 0) + ' foram registrados'); else ok.push('Nível e experiência batem');
-      var xpRate = ((L.xpTot || 0) - (L.xp0 || 0)) / ld; if (xpRate > 5000) alerts.push('Experiência de ' + Math.round(xpRate) + ' por dia, acima do possível');
-      var hold = {}; Object.keys(p.bag || {}).forEach(function (k) { hold[k] = (hold[k] || 0) + p.bag[k]; }); (p.objs || []).forEach(function (o) { if (!o.fixed && !o.ini && CAT.item[o.t]) hold[o.t] = (hold[o.t] || 0) + 1; });
-      var extra = Object.keys(hold).filter(function (k) { return hold[k] > ((L.acq || {})[k] || 0); });
-      if (extra.length) alerts.push('Itens que não foram comprados: ' + extra.map(function (k) { return (CAT.item[k] || k) + ' (+' + (hold[k] - ((L.acq || {})[k] || 0)) + ')'; }).join(', ')); else ok.push('Itens e construções batem com as compras');
-      if ((p.lotsN || 4) - 4 > (L.lots || 0)) alerts.push('Tem ' + ((p.lotsN || 4) - 4 - (L.lots || 0)) + ' lote(s) de terra que não foram comprados'); else ok.push('Lotes batem com as compras');
-      var ac = {}; (p.anims || []).forEach(function (a) { ac[a.t] = (ac[a.t] || 0) + 1; }); var ax = Object.keys(ac).filter(function (k) { return ac[k] > ((L.ani || {})[k] || 0); });
-      if (ax.length) alerts.push('Animais que não foram comprados: ' + ax.map(function (k) { return k + ' (+' + (ac[k] - ((L.ani || {})[k] || 0)) + ')'; }).join(', ')); else ok.push('Animais batem com as compras');
-      var xm = Object.keys(p.xo || {}).filter(function (k) { return !(L.xm || {})[k]; }); if (xm.length) alerts.push('Enfeites especiais sem compra: ' + xm.map(function (k) { return CAT.xmas[k] || k; }).join(', ')); else ok.push('Enfeites especiais batem');
-      var invN = 0; Object.keys(p.inv || {}).forEach(function (k) { invN += p.inv[k]; }); if (invN > (L.harv || 0) - (L.sold || 0) + 2) alerts.push('Celeiro com ' + invN + ' itens, mas só ' + Math.max(0, (L.harv || 0) - (L.sold || 0)) + ' foram colhidos e não vendidos'); else ok.push('Celeiro bate com as colheitas');
-      var bd = Math.max(1, (Date.now() - (st.since || Date.now())) / 864e5); if ((st.bonus || 0) / bd > 150) alerts.push('Bônus diário de ' + Math.round(st.bonus / bd) + ' por dia, acima do máximo');
-      if ((st.help || 0) / bd > 65) alerts.push('Prêmio por ajudar amigos de ' + Math.round(st.help / bd) + ' por dia, acima do limite');
-    } else info.push('O registro de itens, nível e celeiro começa quando o jogador abrir a versão 2026.12.29.12 ou mais nova.');
-    return { alerts: alerts, info: info, ok: ok, st: st, exp: exp, diff: diff, days: days, rate: rate };
-  }
+
+  /* ---------- detalhe ---------- */
+  var ACOES = { nova: 'fazenda criada', importar: 'trouxe a fazenda antiga', ajuste: 'ajuste do admin', 'decidir:aceitar': 'análise: aceita', 'decidir:limitar': 'análise: limitada', 'decidir:recomecar': 'análise: recomeçou', 'admin:codigo': 'admin gerou código novo', 'admin:reset': 'admin recomeçou do zero', ajuda_recebida: 'recebeu ajuda', ajudar: 'ajudou um amigo' };
   function opts(cat) { return Object.keys(CAT[cat]).map(function (k) { return '<option value="' + k + '">' + esc(CAT[cat][k]) + '</option>'; }).join(''); }
-  function drawDetail() {
-    var p = players.filter(function (x) { return x.id === sel; })[0], el = $('det'); if (!p) { el.innerHTML = '<p class="mut">Escolha um jogador na lista.</p>'; return; }
-    var bagK = Object.keys(p.bag || {}).filter(function (k) { return p.bag[k] > 0; }), pend = grants[p.id] || [];
-    el.innerHTML = '<h2>' + esc(p.name) + '</h2><p class="mut">Código do jogador: <code>' + esc(p.id) + '</code> · atualizado ' + ago(p.at) + (p.lvl ? ' · nível ' + esc(p.lvl) + ' · ' + esc(p.lots) + ' lotes · ' + esc(p.animals) + ' animais' : '') + '</p>' +
-      '<p class="mut">Os ajustes chegam quando o jogador abrir ou voltar para o jogo. Os números aqui são os da última vez que a fazenda dele foi atualizada.</p>' +
-      '<h3>🪙 Moedas: ' + (p.coins != null ? esc(p.coins) : '—') + '</h3><div class="row"><input id="cn" type="number" min="0" step="1" value="100" style="width:130px"><button id="cAdd">Dar</button><button id="cSub">Tirar</button><button id="cSet">Definir em</button></div>' +
-      '<h3>🎒 Inventário (guardados)</h3><div class="chips">' + (bagK.length ? bagK.map(function (k) { return '<span>' + esc(CAT.item[k] || k) + ' × ' + esc(p.bag[k]) + '</span>'; }).join('') : '<span class="mut">vazio</span>') + '</div>' +
+  function nomeEm(cat, k) { return has(cat, k) ? cat[k] : String(k); }
+  function chips(mapa, cat) {
+    var m = obj(mapa), ks = Object.keys(m).filter(function (k) { return m[k]; });
+    return ks.length ? ks.map(function (k) { return '<span>' + esc(nomeEm(cat, k)) + ' × ' + esc(m[k]) + '</span>'; }).join('') : '<span class="mut">vazio</span>';
+  }
+  function diaBR(d) { var p = String(d).split('-'); return p[2] + '/' + p[1]; }
+  function ajustesHtml(S) {
+    var xo = obj(obj(S.xmas).owned);
+    return '<h3>🪙 Moedas: ' + esc(S.coins) + '</h3><div class="row"><input id="cn" type="number" min="0" step="1" value="100" style="width:130px"><button id="cAdd">Dar</button><button id="cSub">Tirar</button><button id="cSet">Definir em</button></div>' +
+      '<h3>🎒 Inventário (guardados)</h3><div class="chips">' + chips(S.bag, CAT.item) + '</div>' +
       '<div class="row" style="margin-top:6px"><select id="it">' + opts('item') + '</select><input id="itn" type="number" min="1" value="1" style="width:80px"><button id="iAdd">Dar</button><button id="iSub">Tirar</button></div>' +
-      '<h3>🏚️ Celeiro (colheitas e produtos)</h3><div class="row"><select id="iv">' + opts('inv') + '</select><input id="ivn" type="number" min="1" value="5" style="width:80px"><button id="vAdd">Dar</button><button id="vSub">Tirar</button></div>' +
-      '<h3>🎄 Enfeites especiais</h3><div class="chips">' + Object.keys(CAT.xmas).map(function (k) { var own = p.xo && p.xo[k]; return '<span>' + (own ? '✅ ' : '⬜ ') + esc(CAT.xmas[k]) + ' <button data-x="' + k + '" data-on="' + (own ? 0 : 1) + '" style="padding:2px 8px;font-size:12px">' + (own ? 'Tirar' : 'Dar') + '</button></span>'; }).join('') + '</div>' +
-      '<h3>⭐ Nível e nome</h3><div class="row"><input id="lv" type="number" min="1" max="99" value="' + esc(p.lvl || 1) + '" style="width:80px"><button id="lvGo">Definir nível</button><input id="nm" maxlength="20" placeholder="novo nome" style="width:170px"><button id="nmGo">Trocar nome</button></div>' +
-      '<h3>💬 Recado (vai junto com o próximo ajuste)</h3><input id="note" maxlength="80" placeholder="Ex.: Presente de Natal!" style="width:100%">' +
-      '<div class="msg" id="dm"></div>' +
-      auditHtml(p) + '<div id="fotosAud" class="mut">' + (escrow[p.id] && (p.cps || []).length ? '⏳ Conferindo as fotos do começo do dia (hora da nuvem)…' : 'Sem foto do dia ou sem cópia do código: a conferência pela hora da nuvem não pode ser feita.') + '</div>' +
-      cpHtml(p) +
-      '<h3>🔄 Recomeçar do zero</h3><p class="mut">A fazenda volta a ser como a de um jogador novo, quando ele abrir o jogo. O nome e o código continuam.</p><button class="bad" id="zer">Recomeçar do zero</button>' +
-      '<h3>🔑 Recuperar conta</h3>'  + (escrow[p.id] ? '<p class="mut">Use quando o jogador perder o navegador ou o código. Mostra o código de recuperação dele; ele digita no 💾 do jogo em “Abrir uma fazenda que já tenho”.</p><button id="rec">Mostrar código de recuperação</button> <span id="recOut"></span>' : '<p class="mut">Ainda não há cópia trancada do código deste jogador. Ela é criada quando ele abre o jogo depois que o selo do admin estiver fixado.</p>') +
-      '<h3>📋 Ajustes enviados (' + pend.length + ')</h3>' + (pend.length ? '<table>' + pend.slice().reverse().slice(0, 15).map(function (g) { var o = lerGrant(g); if (!o) return '<tr style="background:#ffe0dc"><td>—</td><td><b class="err">ajuste ilegível</b></td></tr>'; return '<tr' + (g.ok === false ? ' style="background:#ffe0dc"' : '') + '><td>' + esc(new Date(o.at).toLocaleString('pt-BR')) + '</td><td>' + (g.ok === false ? '<b class="err">❌ falso, ignorado pelo jogo:</b> ' : '') + esc(o.ops.map(descOp).join(', ')) + (o.note ? ' · “' + esc(o.note) + '”' : '') + '</td></tr>'; }).join('') + '</table><div class="row" style="margin-top:6px"><button class="bad" id="clr">Apagar histórico</button><span class="mut">Apagar não desfaz o que o jogador já recebeu.</span></div>' : '<p class="mut">Nenhum.</p>') +
-      (p.hidden ? '' : '<h3>Lista de amigos</h3><button class="bad" id="hide">Tirar da lista de amigos</button>') +
-      '<h3>🚫 Banir</h3>' + (bans[p.id] ? '<p class="warn">Banida em ' + esc(new Date(bans[p.id].at).toLocaleString('pt-BR')) + (bans[p.id].motivo ? ' · motivo: ' + esc(bans[p.id].motivo) : '') + '</p><button id="unban">Desbanir</button>' : '<p class="mut">Bloqueia a fazenda: o jogador vê uma tela de bloqueio, não consegue jogar e some da lista de amigos.</p><button class="bad" id="ban">🚫 Banir conta</button>');
-    if (escrow[p.id] && (p.cps || []).length) conferirFotos(p);
-    var n = function (id) { return Math.max(0, Math.floor(+$(id).value || 0)); };
-    $('cAdd').onclick = function () { send(p, [{ t: 'coins', n: n('cn') }]); };
-    $('cSub').onclick = function () { send(p, [{ t: 'coins', n: -n('cn') }]); };
-    $('cSet').onclick = function () { send(p, [{ t: 'setcoins', n: n('cn') }]); };
-    $('iAdd').onclick = function () { send(p, [{ t: 'item', k: $('it').value, n: Math.max(1, n('itn')) }]); };
-    $('iSub').onclick = function () { send(p, [{ t: 'item', k: $('it').value, n: -Math.max(1, n('itn')) }]); };
-    $('vAdd').onclick = function () { send(p, [{ t: 'inv', k: $('iv').value, n: Math.max(1, n('ivn')) }]); };
-    $('vSub').onclick = function () { send(p, [{ t: 'inv', k: $('iv').value, n: -Math.max(1, n('ivn')) }]); };
-    [].forEach.call(el.querySelectorAll('[data-x]'), function (b) { b.onclick = function () { send(p, [{ t: 'xmas', k: b.getAttribute('data-x'), on: b.getAttribute('data-on') === '1' }]); }; });
-    $('lvGo').onclick = function () { send(p, [{ t: 'lvl', n: Math.min(99, Math.max(1, n('lv'))) }]); };
-    $('nmGo').onclick = function () { var v = $('nm').value.trim(); if (v) send(p, [{ t: 'name', v: v }]); };
-    if ($('rec')) $('rec').onclick = function () { recover(p); };
-    [].forEach.call(el.querySelectorAll('[data-cpv]'), function (b) { b.onclick = function () { viewCp(p, b.getAttribute('data-cpv'), b); }; });
-    [].forEach.call(el.querySelectorAll('[data-cpr]'), function (b) { b.onclick = function () { var d = b.getAttribute('data-cpr'), dd = d.split('-'); if (!confirm('Voltar a fazenda de ' + p.name + ' para o começo do dia ' + dd[2] + '/' + dd[1] + '? Tudo o que ele fez depois disso (compras, colheitas, moedas) será desfeito.')) return; send(p, [{ t: 'restore', day: d }], true); }; });
-    $('zer').onclick = function () { if (!confirm('Recomeçar do zero a fazenda de ' + p.name + '? Ele perde moedas, nível, lotes, itens, animais e plantas. Dá para desfazer pelo ⏪ Voltar no tempo enquanto a foto do dia existir.')) return; send(p, [{ t: 'reset' }], true); };
-    if ($('fix')) $('fix').onclick = function () { send(p, [{ t: 'setcoins', n: Math.max(0, audit(p).exp) }]); };
-    if ($('clf')) $('clf').onclick = function () { send(p, [{ t: 'clearflags' }]); };
-    if ($('clr')) $('clr').onclick = function () { if (!confirm('Apagar o histórico de ajustes deste jogador?')) return; fs('DELETE', 'fazendinha_grants/' + p.id).then(function () { delete grants[p.id]; drawDetail(); }); };
-    if ($('ban')) $('ban').onclick = function () { var m = prompt('Motivo do banimento (o jogador vê esse texto):', 'Moedas alteradas'); if (m === null) return; var nb = Object.assign(Object.create(null), bans); nb[p.id] = { at: Date.now(), motivo: String(m).slice(0, 120), name: p.name }; saveBans(nb).then(function () { return fs('DELETE', 'fazendinha/' + p.id).catch(function () {}); }).then(function () { msg('dm', '🚫 ' + esc(p.name) + ' foi banido. Ele vê o bloqueio quando abrir o jogo.'); loadPlayers(); }, function (e) { msg('dm', 'Não deu para banir: ' + esc(e.message), true); }); };
-    if ($('unban')) $('unban').onclick = function () { if (!confirm('Desbanir ' + p.name + '?')) return; var nb = Object.assign(Object.create(null), bans); delete nb[p.id]; saveBans(nb).then(function () { msg('dm', '✔ ' + esc(p.name) + ' foi desbanido.'); loadPlayers(); }, function (e) { msg('dm', 'Não deu: ' + esc(e.message), true); }); };
-    if ($('hide')) $('hide').onclick = function () { if (!confirm('Tirar ' + p.name + ' da lista de amigos? A fazenda dele não é apagada; ela volta para a lista quando ele jogar de novo.')) return; fs('DELETE', 'fazendinha/' + p.id).then(loadPlayers); };
+      '<h3>🏚️ Celeiro (colheitas e produtos)</h3><div class="chips">' + chips(S.inv, CAT.inv) + '</div><div class="row"><select id="iv">' + opts('inv') + '</select><input id="ivn" type="number" min="1" value="5" style="width:80px"><button id="vAdd">Dar</button><button id="vSub">Tirar</button></div>' +
+      '<h3>🎄 Enfeites especiais</h3><div class="chips">' + Object.keys(CAT.xmas).map(function (k) { var own = has(xo, k); return '<span>' + (own ? '✅ ' : '⬜ ') + esc(CAT.xmas[k]) + ' <button data-x="' + k + '" data-on="' + (own ? 0 : 1) + '" style="padding:2px 8px;font-size:12px">' + (own ? 'Tirar' : 'Dar') + '</button></span>'; }).join('') + '</div>' +
+      '<h3>⭐ Nível e nome</h3><div class="row"><input id="lv" type="number" min="1" max="99" value="' + esc(S.lvl) + '" style="width:80px"><button id="lvGo">Definir nível</button><input id="nm" maxlength="20" placeholder="novo nome" style="width:170px"><button id="nmGo">Trocar nome</button></div>' +
+      '<h3>💬 Recado (vai junto com o próximo ajuste)</h3><input id="note" maxlength="80" placeholder="Ex.: Presente de Natal!" style="width:100%">';
   }
-  function auditHtml(p) {
-    var a = audit(p), st = a.st, h = '<h3>🔎 Auditoria</h3>';
-    if (a.alerts.length) h += '<div class="warn">' + a.alerts.map(function (t) { return '⚠️ ' + esc(t); }).join('<br>') + '</div>'; else if (st) h += '<p class="ok">✔ Tudo certo: as moedas batem com o que foi ganho jogando.</p>';
-    if (a.info.length) h += '<p class="mut">' + a.info.map(esc).join('<br>') + '</p>';
-    if (a.ok && a.ok.length) h += '<p class="mut">' + a.ok.map(function (t) { return '✔ ' + esc(t); }).join(' · ') + '</p>';
-    if (st) h += '<table><tr><td>Saldo quando a contabilidade começou</td><td>' + esc(st.base) + '</td></tr><tr><td>Ganho jogando (vendas)</td><td>+' + esc(st.earned) + '</td></tr><tr><td>Bônus diários</td><td>+' + esc(st.bonus) + '</td></tr><tr><td>Ajudando amigos</td><td>+' + esc(st.help || 0) + '</td></tr><tr><td>Vindo do admin (compras e presentes)</td><td>' + (st.admin >= 0 ? '+' : '') + esc(st.admin) + '</td></tr><tr><td>Gasto no jogo</td><td>−' + esc(st.spent) + '</td></tr><tr><td><b>Esperado</b></td><td><b>' + esc(a.exp) + '</b></td></tr><tr><td><b>Atual</b></td><td><b>' + esc(p.coins) + '</b></td></tr><tr><td>Ganho médio por dia (' + a.days.toFixed(1) + ' dias)</td><td>' + Math.round(a.rate) + '</td></tr></table>' +
-      '<div class="row" style="margin-top:6px">' + (a.diff > 5 ? '<button class="bad" id="fix">Corrigir moedas para ' + esc(Math.max(0, a.exp)) + '</button>' : '') + (a.alerts.length || (p.fl && Object.keys(p.fl).length) ? '<button id="clf">Limpar alertas</button>' : '') + '</div>';
-    return h;
-  }
-  /* ---------- fotos do começo do dia (voltar no tempo) ---------- */
-  function cpHtml(p) {
-    var list = (p.cps || []).slice().sort().reverse(), h = '<h3>⏪ Voltar no tempo</h3>';
-    if (!list.length) return h + '<p class="mut">Ainda não há fotos do começo do dia desta fazenda. Elas são criadas quando o jogador abre o jogo (uma por dia, últimos 7 dias).</p>';
-    h += '<p class="mut">Volta a fazenda inteira para como ela estava no começo do dia escolhido. Desfaz compras, colheitas e moedas depois disso. O jogador recebe quando abrir o jogo.</p><table>';
-    list.forEach(function (d) { var dd = d.split('-'); h += '<tr><td>Começo de ' + dd[2] + '/' + dd[1] + '/' + dd[0] + '</td><td id="cpi_' + d + '" class="mut">' + (escrow[p.id] ? '<button data-cpv="' + d + '" style="padding:3px 8px;font-size:12px">Ver</button>' : '') + '</td><td><button class="bad" data-cpr="' + d + '" style="padding:3px 10px;font-size:12px">Voltar para este dia</button></td></tr>'; });
+  /* a foto "antes-" e a linha do registro nascem na mesma hora */
+  function foiRecomeco(quando) { return det.registro.some(function (l) { return l.acao === 'admin:reset' && l.quando === quando; }); }
+  function fotosHtml(fotos, pronta) {
+    var h = '<h3>⏪ Voltar no tempo</h3>';
+    if (!fotos.length) return h + '<p class="mut">Ainda não há fotos desta fazenda. O servidor guarda uma por dia, antes da primeira mudança (últimos 7 dias).</p>';
+    h += '<p class="mut">Volta a fazenda inteira para a foto escolhida. Desfaz compras, colheitas e moedas depois dela.</p><table>';
+    fotos.forEach(function (f) {
+      var antes = String(f.dia).indexOf('antes-') === 0, zerou = antes && foiRecomeco(f.quando);
+      h += '<tr><td>' + (antes ? (zerou ? 'Antes do recomeço feito em ' : 'Antes da volta feita em ') + esc(dataHora(f.quando)) : 'Começo de ' + esc(diaBR(f.dia))) + '</td><td>🪙 ' + esc(f.coins) + ' · nível ' + esc(f.nivel) + '</td><td>' +
+        (pronta ? '<button class="bad" data-cpr="' + esc(f.dia) + '" data-q="' + esc(f.quando) + '" style="padding:3px 10px;font-size:12px">' + (zerou ? 'Desfazer o recomeço' : antes ? 'Desfazer a volta' : 'Voltar para este dia') + '</button>' : '') + '</td></tr>';
+    });
     return h + '</table>';
   }
-  function codeOf(p) { var e = escrow[p.id]; if (!e || e.fp !== keys.fp) return Promise.reject(new Error('sem cópia do código'));
-    return SUB.importKey('jwk', JSON.parse(e.epk), { name: 'ECDH', namedCurve: 'P-256' }, false, []).then(function (pub) { return SUB.deriveKey({ name: 'ECDH', public: pub }, keys.ecdh, { name: 'AES-GCM', length: 256 }, false, ['decrypt']); })
-      .then(function (k) { return SUB.decrypt({ name: 'AES-GCM', iv: unb64(e.iv) }, k, unb64(e.ct)); }).then(function (pt) { return dec.decode(pt); }); }
-  /* abre as fotos do dia: o conteúdo é do jogador, mas a hora em que cada uma foi gravada (updateTime) é da nuvem */
-  function chaveDe(p) {
-    return codeOf(p).then(function (code) {
-      return Promise.all([SUB.digest('SHA-256', enc.encode('fazendinha:' + code)), SUB.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveKey']).then(function (k) { return SUB.deriveKey({ name: 'PBKDF2', salt: enc.encode('fazendinha.v1'), iterations: 120000, hash: 'SHA-256' }, k, { name: 'AES-GCM', length: 256 }, false, ['decrypt']); })]);
-    }).then(function (r) { return { hash: hex(r[0]).slice(0, 40), key: r[1] }; });
+  function drawDetail() {
+    if (!det || det.conta.id !== sel) return;
+    var c = det.conta, S = det.estado, el = $('det'), pronta = c.situacao === 'pronta', marcas = Object.keys(obj(S.flags));
+    el.innerHTML = '<h2>' + esc(nomeDe(c)) + '</h2><p class="mut">Código do jogador: <code>' + esc(c.id) + '</code> · ' + situacao(c) + ' · criada em ' + esc(dataHora(c.criada)) + ' · vista ' + ago(c.visto) + '</p>' +
+      '<p class="mut">Nível ' + esc(S.lvl) + ' · ' + esc(S.xp) + ' de experiência · ' + esc(S.coins) + ' 🪙 · ' + arr(S.lots).filter(Boolean).length + ' lotes · ' + arr(S.animals).length + ' animais · ' + arr(S.objs).length + ' objetos</p>' +
+      (det.problemas.length ? '<p class="warn alerta">⚠️ A conferência do servidor achou: ' + esc(det.problemas.join('; ')) + '</p>' : '<p class="ok">✔ A contabilidade desta fazenda está certa.</p>') +
+      (marcas.length ? '<p class="warn">⚠️ Marcas: ' + esc(marcas.join(', ')) + (pronta ? ' <button id="clf">Limpar alertas</button>' : '') + '</p>' : '') +
+      '<div class="msg" id="dm"></div>' +
+      (pronta ? '<p class="mut">Os ajustes valem na hora no servidor; o jogador vê quando o jogo sincronizar.</p>' + ajustesHtml(S)
+        : c.situacao === 'analise' ? '<p class="warn">Esta fazenda está em análise: os ajustes ficam desligados até você decidir. <button id="irAn">Abrir a análise</button></p>'
+          : '<p class="warn">O jogador ainda não trouxe a fazenda antiga. Se ele perdeu o prazo ou o navegador, dá para começar uma nova. <button class="bad" id="rec0">Recomeçar do zero</button></p>') +
+      fotosHtml(det.fotos, pronta) +
+      (pronta ? '<h3>🔄 Recomeçar do zero</h3><p class="mut">A fazenda volta a ser como a de um jogador novo, na hora no servidor. O nome e o código continuam.</p><button class="bad" id="zer">Recomeçar do zero</button>' : '') +
+      '<h3>📋 Últimas ações</h3>' + (det.registro.length ? '<div class="list" style="max-height:220px"><table>' + det.registro.map(function (l) { return '<tr><td>' + esc(dataHora(l.quando)) + '</td><td>' + esc(nomeEm(ACOES, l.acao)) + '</td><td>' + (l.delta > 0 ? '+' : '') + esc(l.delta) + '</td><td>' + esc(l.saldo) + ' 🪙</td></tr>'; }).join('') + '</table></div>' : '<p class="mut">Nenhuma.</p>') +
+      '<h3>🔑 Recuperar conta</h3><p class="mut">Use quando o jogador perder o navegador ou o código. Gera um código novo, mostrado uma única vez; o antigo deixa de valer e ele é desconectado.</p><button id="rec">Gerar código novo</button> <span id="recOut"></span>' +
+      '<h3>🚫 Banir</h3>' + (c.banida ? '<p class="warn">Conta banida.</p><button id="unban">Desbanir</button>' : '<p class="mut">Bloqueia a fazenda: o jogador não consegue jogar e some da lista de amigos.</p><button class="bad" id="ban">🚫 Banir conta</button>');
+    var n = function (id) { return Math.max(0, Math.floor(+$(id).value || 0)); };
+    var liga = function (id, ops) { aoClicar($(id), function () { send(c, ops()); }); };
+    if (pronta) {
+      liga('cAdd', function () { return [{ t: 'coins', n: n('cn') }]; });
+      liga('cSub', function () { return [{ t: 'coins', n: -n('cn') }]; });
+      liga('cSet', function () { return [{ t: 'setcoins', n: n('cn') }]; });
+      liga('iAdd', function () { return [{ t: 'item', k: $('it').value, n: Math.max(1, n('itn')) }]; });
+      liga('iSub', function () { return [{ t: 'item', k: $('it').value, n: -Math.max(1, n('itn')) }]; });
+      liga('vAdd', function () { return [{ t: 'inv', k: $('iv').value, n: Math.max(1, n('ivn')) }]; });
+      liga('vSub', function () { return [{ t: 'inv', k: $('iv').value, n: -Math.max(1, n('ivn')) }]; });
+      [].forEach.call(el.querySelectorAll('[data-x]'), function (b) { aoClicar(b, function () { send(c, [{ t: 'xmas', k: b.getAttribute('data-x'), on: b.getAttribute('data-on') === '1' }]); }); });
+      liga('lvGo', function () { return [{ t: 'lvl', n: Math.min(99, Math.max(1, n('lv'))) }]; });
+      aoClicar($('nmGo'), function () { var v = $('nm').value.trim(); if (v) send(c, [{ t: 'name', v: v }]); });
+      aoClicar($('zer'), function () { send(c, [{ t: 'reset' }], 'Recomeçar do zero a fazenda de ' + nomeDe(c) + '? Ele perde moedas, nível, lotes, itens, animais e plantas. Dá para desfazer pelo ⏪ Voltar no tempo enquanto a foto do dia existir.'); });
+      if (marcas.length) liga('clf', function () { return [{ t: 'clearflags' }]; });
+      [].forEach.call(el.querySelectorAll('[data-cpr]'), function (b) {
+        aoClicar(b, function () {
+          var d = b.getAttribute('data-cpr'), antes = d.indexOf('antes-') === 0;
+          send(c, [{ t: 'restore', day: d }], antes ? (foiRecomeco(+b.getAttribute('data-q')) ? 'Desfazer o recomeço de ' : 'Desfazer a volta de ') + nomeDe(c) + '? A fazenda fica como estava antes dela (' + dataHora(+b.getAttribute('data-q')) + ').'
+            : 'Voltar a fazenda de ' + nomeDe(c) + ' para o começo do dia ' + diaBR(d) + '? Tudo o que ele fez depois disso (compras, colheitas, moedas) será desfeito.');
+        });
+      });
+    }
+    if (c.situacao === 'analise') aoClicar($('irAn'), function () { ver('analise'); });
+    if (c.situacao === 'importar') aoClicar($('rec0'), function () { decidir(c, 'recomecar', {}, 'dm'); });
+    aoClicar($('rec'), function () { gerarCodigo(c); });
+    aoClicar($('ban'), function () { banir(c, true); });
+    aoClicar($('unban'), function () { banir(c, false); });
   }
-  function diaDe(t) { return new Date(t - 3 * 3600000).toISOString().slice(0, 10); }
-  function conferirFotos(p) {
-    var alvo = p.id, dias = (p.cps || []).slice().sort();
-    chaveDe(p).then(function (k) {
-      return Promise.all(dias.map(function (day) {
-        return fs('GET', 'fazendinha_saves/' + k.hash + '_' + day.replace(/-/g, '')).then(function (d) {
-          var f = d.fields; return SUB.decrypt({ name: 'AES-GCM', iv: unb64(f.iv.stringValue) }, k.key, unb64(f.data.stringValue)).then(function (pt) {
-            var j = obj(JSON.parse(dec.decode(pt))), st = normStats(j.stats); return { day: day, ut: Date.parse(d.updateTime || '') || 0, st: st, born: num(j.born, 0, 1e14, 0), lvl: inteiro(j.lvl, 1, 999, 1) };
-          });
-        }, function () { return null; });
-      }));
-    }).then(function (fotos) {
-      if (sel !== alvo || !$('fotosAud')) return;
-      fotos = fotos.filter(Boolean).sort(function (a, b) { return a.ut - b.ut; });
-      var al = [], br = function (d) { var x = d.split('-'); return x[2] + '/' + x[1]; }, fixo = function (o) { return [o.born, o.st && o.st.since, o.st && o.st.L && o.st.L.since].map(function (v) { return Math.round((v || 0) / 1000); }).join('|'); };
-      fotos.forEach(function (f) { if (f.ut && diaDe(f.ut) !== f.day && diaDe(f.ut - 5 * 60000) !== f.day) al.push('A foto de ' + br(f.day) + ' foi gravada pela nuvem em ' + new Date(f.ut).toLocaleString('pt-BR') + ': relógio da página mexido ou foto reescrita'); });
-      var seq = fotos.concat(p.st ? [{ day: 'agora', ut: p.ut || Date.now(), st: p.st, born: p.born }] : []);
-      for (var i = 1; i < seq.length; i++) {
-        var a = seq[i - 1], b = seq[i]; if (!a.st || !b.st) continue;
-        if (fixo(a) !== fixo(b)) al.push('A data de início da fazenda ou da contabilidade mudou entre ' + (a.day === 'agora' ? 'agora' : br(a.day)) + ' e ' + (b.day === 'agora' ? 'agora' : br(b.day)) + ': o dinheiro esperado foi forjado (a não ser que tenha sido um 🔄 recomeço do zero)');
-        var dias2 = Math.max(1, (b.ut - a.ut) / 864e5), ganho = (b.st.earned || 0) - (a.st.earned || 0), xp = ((b.st.L || {}).xpTot || 0) - ((a.st.L || {}).xpTot || 0);
-        if (ganho > MAXDIA * dias2) al.push('Ganhou ' + ganho + ' moedas jogando entre ' + br(a.day) + ' e ' + (b.day === 'agora' ? 'agora' : br(b.day)) + ' (pela hora da nuvem), acima do possível (' + Math.round(MAXDIA * dias2) + ')');
-        if (xp > 5000 * dias2) al.push('Ganhou ' + Math.round(xp) + ' de experiência entre ' + br(a.day) + ' e ' + (b.day === 'agora' ? 'agora' : br(b.day)) + ', acima do possível');
-      }
-      $('fotosAud').innerHTML = al.length ? '<div class="warn">' + al.map(function (t) { return '⚠️ ' + esc(t); }).join('<br>') + '</div>' : '✔ Fotos do dia conferidas pela hora da nuvem: ' + fotos.length + ' foto(s), sem salto de moedas nem data mexida.';
-    }).catch(function (e) { if (sel === alvo && $('fotosAud')) $('fotosAud').innerHTML = '<span class="err">Não consegui conferir as fotos do dia (' + esc(e.message) + ')</span>'; });
-  }
-  function viewCp(p, day, btn) {
-    btn.disabled = true; btn.textContent = '⏳';
-    codeOf(p).then(function (code) {
-      return Promise.all([SUB.digest('SHA-256', enc.encode('fazendinha:' + code)), SUB.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveKey']).then(function (k) { return SUB.deriveKey({ name: 'PBKDF2', salt: enc.encode('fazendinha.v1'), iterations: 120000, hash: 'SHA-256' }, k, { name: 'AES-GCM', length: 256 }, false, ['decrypt']); })]);
-    }).then(function (r) { return fs('GET', 'fazendinha_saves/' + hex(r[0]).slice(0, 40) + '_' + day.replace(/-/g, '')).then(function (d) { var f = d.fields; return SUB.decrypt({ name: 'AES-GCM', iv: unb64(f.iv.stringValue) }, r[1], unb64(f.data.stringValue)); }); })
-      .then(function (pt) { var j = obj(JSON.parse(dec.decode(pt))), b = contas(j.bag, CAT.item), bag = Object.keys(b).reduce(function (s, k) { return s + b[k]; }, 0); $('cpi_' + day).innerHTML = '🪙 ' + esc(inteiro(j.coins, 0, 1e9, 0)) + ' · nível ' + esc(inteiro(j.lvl, 1, 999, 1)) + ' · ' + arr(j.lots).filter(Boolean).length + ' lotes · ' + arr(j.animals).length + ' animais · ' + arr(j.objs).length + ' objetos · 🎒 ' + esc(bag); },
-        function (e) { $('cpi_' + day).innerHTML = '<span class="err">não consegui abrir (' + esc(e.message) + ')</span>'; });
-  }
-  /* lista de banidos: assinada com a chave do admin (o jogo só aceita a lista assinada) */
-  function loadBans() {
-    return fs('GET', 'fazendinha_admin/banidos').then(function (d) { var data = d.fields.data.stringValue, sig = d.fields.sig.stringValue;
-      return SUB.importKey('jwk', keys.pubs.sig, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']).then(function (k) { return SUB.verify({ name: 'ECDSA', hash: 'SHA-256' }, k, unb64(sig), enc.encode(data)); })
-        .then(function (ok) { var jb = ok ? obj(JSON.parse(data)) : {}; bans = normBans(jb.ids); bansAt = num(jb.at, 0, 1e14, 0); }); }, function (e) { bans = Object.create(null); if (e.status !== 404) throw e; });
-  }
-  function saveBans(nb) { var at = Math.max(Date.now(), bansAt + 1), data = JSON.stringify({ ids: nb, at: at });   /* o jogo recusa lista mais velha que a última vista */
-    return SUB.sign({ name: 'ECDSA', hash: 'SHA-256' }, keys.sign, enc.encode(data)).then(function (s) { return fs('PATCH', 'fazendinha_admin/banidos', { fields: { data: { stringValue: data }, sig: { stringValue: b64(s) } } }); }).then(function () { bans = nb; bansAt = at; }); }
   function descOp(o) {
-    var n = num(o.n, -1e12, 1e12, 0), nome = function (cat) { return has(cat, o.k) ? cat[o.k] : String(o.k); };
+    var n = +o.n || 0;
     if (o.t === 'clearflags') return 'limpar alertas';
     if (o.t === 'reset') return 'recomeçar do zero';
-    if (o.t === 'restore') { if (!diaOk(o.day)) return 'voltar no tempo (dia ilegível)'; var dd = o.day.split('-'); return '⏪ voltar para o começo de ' + dd[2] + '/' + dd[1]; }
+    if (o.t === 'restore') return '⏪ voltar para a foto ' + o.day;
     if (o.t === 'coins') return (n >= 0 ? '+' : '') + n + ' moedas'; if (o.t === 'setcoins') return 'moedas = ' + n;
-    if (o.t === 'item') return (n >= 0 ? '+' : '') + n + ' ' + nome(CAT.item); if (o.t === 'inv') return (n >= 0 ? '+' : '') + n + ' ' + nome(CAT.inv);
-    if (o.t === 'xmas') return (o.on ? 'dar ' : 'tirar ') + nome(CAT.xmas); if (o.t === 'lvl') return 'nível ' + n; if (o.t === 'name') return 'nome “' + texto(o.v, 20) + '”';
+    if (o.t === 'item') return (n >= 0 ? '+' : '') + n + ' ' + nomeEm(CAT.item, o.k); if (o.t === 'inv') return (n >= 0 ? '+' : '') + n + ' ' + nomeEm(CAT.inv, o.k);
+    if (o.t === 'xmas') return (o.on ? 'dar ' : 'tirar ') + nomeEm(CAT.xmas, o.k); if (o.t === 'lvl') return 'nível ' + n; if (o.t === 'name') return 'nome “' + limpo(o.v) + '”';
     return String(o.t).slice(0, 20);
   }
-  /* ajuste assinado: o jogo confere a assinatura com a chave fixada e aplica uma única vez */
-  function send(p, ops, asked) {
-    var note = ($('note').value || '').trim().slice(0, 80), g = JSON.stringify({ id: rid(), to: p.id, at: Date.now(), by: 'admin', ops: ops, note: note || undefined });
-    if (!asked && !confirm('Mandar para ' + p.name + ': ' + ops.map(descOp).join(', ') + (note ? ' · “' + note + '”' : '') + '?')) return;
-    msg('dm', '⏳ Enviando…');
-    SUB.sign({ name: 'ECDSA', hash: 'SHA-256' }, keys.sign, enc.encode(g)).then(function (s) {
-      return fs('GET', 'fazendinha_grants/' + p.id).then(function (d) { try { return normGrants(JSON.parse(d.fields.list.stringValue)); } catch (e) { return []; } }, function () { return []; })
-        .then(function (list) { list.push({ g: g, s: b64(s) }); if (list.length > 60) list = list.slice(-60); return fs('PATCH', 'fazendinha_grants/' + p.id, { fields: { list: { stringValue: JSON.stringify(list) } } }).then(function () { grants[p.id] = list; }); });
-    }).then(function () { $('note').value = ''; drawDetail(); msg('dm', '✔ Enviado: ' + esc(ops.map(descOp).join(', ')) + '. ' + esc(p.name) + ' recebe quando abrir o jogo.'); },
-      function (e) { msg('dm', 'Não deu para enviar: ' + esc(e.message), true); });
+  /* ajuste assinado: o servidor confere a assinatura e aplica uma única vez */
+  function send(c, ops, pergunta) {
+    var note = (($('note') && $('note').value) || '').trim().slice(0, 80);
+    if (!confirm(pergunta || 'Mandar para ' + nomeDe(c) + ': ' + ops.map(descOp).join(', ') + (note ? ' · “' + limpo(note) + '”' : '') + '?')) return;
+    mandar('dm', function () {
+      return pedir('ajuste', { to: c.id, by: 'admin', ops: ops, note: note || undefined }).then(function () { return atualizar(); })
+        .then(function () { msg('dm', '✔ Feito: ' + esc(ops.map(descOp).join(', ')) + ' (' + esc(nomeDe(c)) + ').'); });
+    });
   }
-  function recover(p) {
-    var e = escrow[p.id]; if (!e) return;
-    if (e.fp !== keys.fp) return pedirSenhaAntiga(p, e);
-    abrirCopia(e, keys.ecdh).then(function (code) { mostrarCodigo(p, code); }, function () { $('recOut').innerHTML = '<span class="err">Não consegui abrir a cópia.</span>'; });
-  }
-  function abrirCopia(e, priv) {
-    return new Promise(function (res) { res(JSON.parse(e.epk)); }).then(function (j) { return SUB.importKey('jwk', j, { name: 'ECDH', namedCurve: 'P-256' }, false, []); })
-      .then(function (pub) { return SUB.deriveKey({ name: 'ECDH', public: pub }, priv, { name: 'AES-GCM', length: 256 }, false, ['decrypt']); })
-      .then(function (k) { return SUB.decrypt({ name: 'AES-GCM', iv: unb64(e.iv) }, k, unb64(e.ct)); }).then(function (pt) { return dec.decode(pt); });
-  }
-  function mostrarCodigo(p, code) {
-    if (!keys || sel !== p.id) return;   /* trocou de jogador ou saiu no meio */
-    var c = prettyCode(code); $('recOut').innerHTML = '<span class="code">' + esc(c) + '</span> <button id="rc">📋 Copiar</button>'; $('rc').onclick = function () { navigator.clipboard.writeText(c); };
-  }
-  /* cópia trancada com chaves antigas: abre com a senha antiga, só para ler. Não troca keys/pass/sess nem grava nada */
-  var errosAntiga = 0, antigaAte = 0;
-  function pedirSenhaAntiga(p, e) {
-    $('recOut').innerHTML = '<p class="mut">Este código foi trancado com as chaves antigas. Digite a senha antiga do painel.</p><div class="row"><input id="ap" type="password" placeholder="senha antiga" style="flex:1" autocomplete="off"><button id="ag">Abrir com a senha antiga</button></div><div class="msg" id="am"></div>';
-    $('ag').onclick = function () { abrirComSenhaAntiga(p, e); };
-    $('ap').onkeydown = function (ev) { if (ev.key === 'Enter') abrirComSenhaAntiga(p, e); };
-  }
-  function abrirComSenhaAntiga(p, e) {
-    var b = $('ag'); if (b.disabled) return;
-    var senha = $('ap').value; $('ap').value = '';
-    var falta = Math.ceil((antigaAte - Date.now()) / 1000);
-    if (falta > 0) { msg('am', 'Espere ' + falta + ' s para tentar de novo.', true); return; }
-    if (!senha) { msg('am', 'Digite a senha antiga.', true); return; }
-    var fp = e.fp; if (!/^[0-9a-f]{16}$/.test(fp)) { msg('am', 'O selo desta cópia é inválido.', true); return; }
-    var falha = function (txt) { var x = new Error(txt); x.txt = txt; return x; };
-    var naoConfere = function () { throw falha('O documento das chaves antigas não confere com o selo desta cópia.'); };
-    b.disabled = true; msg('am', '⏳ Abrindo…');
-    fs('GET', 'fazendinha_admin/chaves_' + fp).then(function (d) {
-      var f = d.fields, doc = { salt: f.salt.stringValue, iv: f.iv.stringValue, ct: f.ct.stringValue }, sig = JSON.parse(f.sigPub.stringValue), ecdh = JSON.parse(f.ecdhPub.stringValue);
-      return fpOf(sig, ecdh).then(function (selo) {
-        if (selo !== fp) naoConfere();
-        var aberta = openPriv(doc, senha); senha = '';
-        return aberta.then(null, function (x) {
-          if (x.name !== 'OperationError') throw x;
-          errosAntiga++; var wait = errosAntiga >= 3 ? Math.min(30, errosAntiga * 3) : 0; antigaAte = Date.now() + wait * 1000;
-          var y = falha('Senha antiga errada.' + (wait ? ' Espere ' + wait + ' s para tentar de novo.' : '')); y.wait = wait; throw y;
-        }).then(function (bundle) {
-          var j = bundle.ecdh; if (j.x !== ecdh.x || j.y !== ecdh.y) naoConfere();
-          errosAntiga = 0;
-          return SUB.importKey('jwk', j, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveKey']);
-        }).then(function (priv) { return abrirCopia(e, priv).catch(function () { throw falha('Não consegui abrir a cópia.'); }); });
+  function gerarCodigo(c) {
+    if (!confirm('Gerar um código NOVO para ' + nomeDe(c) + '? O código antigo deixa de valer e ele é desconectado.')) return;
+    mandar('dm', function () {
+      return pedir('codigo', { q: 'codigo', to: c.id }).then(function (r) {
+        msg('dm', '✔ Código novo gerado. Ele só aparece agora.');
+        if (sel !== c.id) return;
+        var codigo = prettyCode(String(r.codigo));
+        $('recOut').innerHTML = '<span class="code">' + esc(codigo) + '</span> <button id="rc">📋 Copiar</button>';
+        $('rc').onclick = function () { navigator.clipboard.writeText(codigo); };
       });
-    }, function (x) {
-      throw falha(x.status === 404 ? 'A cópia das chaves antigas não foi encontrada na nuvem.' : x.status === 403 || x.status === 401 ? 'Sem permissão para ler as chaves antigas. Saia e entre de novo com o email do admin.' : x.status ? 'Não consegui ler as chaves antigas: ' + esc(x.message) : 'Falha de rede. Confira a internet e tente de novo.');
-    }).then(function (code) { senha = ''; if ($('ag') === b) mostrarCodigo(p, code); }, function (x) {
-      senha = '';
-      if (x.wait) setTimeout(function () { b.disabled = false; }, x.wait * 1000); else b.disabled = false;
-      if (sel === p.id && $('ag') === b) msg('am', x.txt || 'O documento das chaves antigas está danificado.', true);
+    });
+  }
+  /* o servidor troca a lista inteira: parte da lista que ele tem agora e muda só esta conta */
+  function banir(c, sim) {
+    if (!confirm(sim ? 'Banir ' + nomeDe(c) + '? Ele não vai conseguir jogar.' : 'Desbanir ' + nomeDe(c) + '?')) return;
+    mandar('dm', function () {
+      return carregarLista().then(function () {
+        var ids = {};
+        dados.banidos.forEach(function (id) { ids[id] = { at: agoraServ() }; });
+        if (sim) ids[c.id] = { at: agoraServ(), name: c.nome }; else delete ids[c.id];
+        return pedir('banidos', { ids: ids });
+      }).then(function () { return atualizar(); }).then(function () { msg('dm', (sim ? '🚫 Banida: ' : '✔ Desbanida: ') + esc(nomeDe(c)) + '.'); });
+    });
+  }
+
+  /* ---------- análise ---------- */
+  var MOTIVOS = {
+    lacre: 'O save foi mexido fora do jogo.', semlacre: 'O save veio sem o lacre de segurança.', valores: 'Há valores impossíveis ou fora do formato.',
+    moedas: 'Há mais moedas do que o registro do jogo explica.', celeiro: 'Há mais coisas no celeiro do que foi colhido.', itens: 'Há itens que não foram comprados.',
+    lotes: 'Há lotes de terra que não foram comprados.', animais: 'Há animais que não foram comprados.', capacidade: 'Há animais sem lugar para ficar.',
+    nivel: 'O nível está acima da experiência registrada.', futuro: 'Há datas no futuro (relógio mexido).', retrato_marcado: 'A fazenda publicada antes já tinha marca de alteração.',
+    teto_patrimonio: 'Tem mais riqueza do que dava para juntar desde a última coleta.', teto_xp: 'Tem mais experiência do que dava para juntar desde a última coleta.',
+    semconta: 'O save não tem a contabilidade do jogo (fazenda muito antiga ou mexida).', relogio: 'O relógio da página estava adiantado ou atrasado.',
+    sem_retrato: 'Não há retrato anterior para comparar.'
+  };
+  var BICHOS = { galinha: 'Galinha', porco: 'Porco', ovelha: 'Ovelha', vaca: 'Vaca', rena: 'Rena' };
+  var LINHAS = [['Moedas', 'coins'], ['Nível', 'lvl'], ['Experiência', 'xp'], ['Lotes', 'lots'], ['Animais', 'animals', BICHOS], ['Construções', 'objs', 'item'], ['Inventário', 'bag', 'item'], ['Celeiro', 'inv', 'inv'], ['Marcas', 'marcas'], ['Data', 'at']];
+  function celula(r, l) {
+    if (!r) return '—';
+    var v = r[l[1]], cat = typeof l[2] === 'string' ? CAT[l[2]] : l[2];
+    if (v == null) return '—';
+    if (cat) return ehObj(v) ? '<div class="chips">' + chips(v, cat) + '</div>' : esc(v);
+    if (l[1] === 'at') return esc(dataHora(v));
+    if (Array.isArray(v)) return esc(v.join(', ') || '—');
+    return esc(v);
+  }
+  function drawAnalise() {
+    if (modo !== 'analise' || !analises) return;
+    var contas = analises.contas;
+    $('tela').innerHTML = '<div class="msg" id="am"></div>' + (contas.length ? (analises.total > contas.length ? '<p class="warn">Mostrando ' + contas.length + ' de ' + esc(analises.total) + '.</p>' : '') + contas.map(function (c, i) {
+      var r = c.retrato;
+      return '<div class="card"><h2>' + esc(nomeDe(c)) + ' <span class="mut"><code>' + esc(c.conta) + '</code> · mandou ' + ago(c.quando) + '</span></h2>' +
+        '<div class="warn">' + arr(c.motivos).map(function (m) { return '⚠️ ' + esc(has(MOTIVOS, m.c) ? MOTIVOS[m.c] : m.txt) + ' <span class="mut">(' + esc(m.txt) + ')</span>'; }).join('<br>') + '</div>' +
+        '<div style="overflow:auto"><table class="comp"><tr><th></th><th>O que o jogador mandou</th><th>Normalizado (o que valeria)</th><th>Último retrato</th></tr>' +
+        LINHAS.map(function (l) { return '<tr><td><b>' + l[0] + '</b></td><td>' + celula(c.original, l) + '</td><td>' + celula(c.normalizado, l) + '</td><td>' + celula(r, l) + '</td></tr>'; }).join('') + '</table></div>' +
+        '<div class="row" style="margin-top:10px"><button class="pri" data-d="aceitar" data-i="' + i + '">Aceitar</button>' +
+        '<label style="display:block;width:100%"><input type="checkbox" id="lp' + i + '" checked> Tirar também itens, celeiro, animais e lotes que não estavam no retrato <span class="mut">(ao limitar; saem também as plantas em andamento e os enfeites que não estavam lá' + (r ? '' : '; sem retrato, fica o de uma fazenda nova') + ')</span></label>' +
+        '<span>moedas <input id="lc' + i + '" type="number" min="0" step="1" style="width:110px" value="' + esc(r ? r.coins : '') + '"> nível <input id="ll' + i + '" type="number" min="1" step="1" style="width:80px" value="' + esc(r ? r.lvl : '') + '"></span><button data-d="limitar" data-i="' + i + '">Limitar</button>' +
+        '<button class="bad" data-d="recomecar" data-i="' + i + '">Recomeçar</button></div></div>';
+    }).join('') : '<div class="card"><p class="ok">✔ Nada para analisar.</p></div>');
+    [].forEach.call($('tela').querySelectorAll('[data-d]'), function (b) {
+      aoClicar(b, function () {
+        var i = b.getAttribute('data-i'), c = contas[+i], d = b.getAttribute('data-d'), extra = {};
+        if (d === 'limitar') {
+          var lc = String($('lc' + i).value).trim(), ll = String($('ll' + i).value).trim();
+          if (lc !== '') extra.coins = Math.max(0, Math.floor(+lc || 0));
+          if (ll !== '') extra.lvl = Math.max(1, Math.floor(+ll || 1));
+          if ($('lp' + i).checked) extra.posses = 'retrato';
+          if (lc === '' && ll === '' && !extra.posses) { msg('am', 'Preencha as moedas ou o nível (ou marque a caixa) para limitar.', true); return; }
+        }
+        decidir({ id: c.conta, nome: c.nome }, d, extra, 'am');
+      });
+    });
+  }
+  function decidir(c, d, extra, onde) {
+    var oque = d === 'aceitar' ? 'Aceitar a fazenda de ' + nomeDe(c) + ' como o servidor normalizou?'
+      : d === 'recomecar' ? 'Recomeçar a fazenda de ' + nomeDe(c) + ' do zero? Ele perde o que tinha.'
+        : 'Aceitar a fazenda de ' + nomeDe(c) + ' limitando' + (extra.coins !== undefined ? ' moedas a ' + extra.coins : '') + (extra.lvl !== undefined ? ' · nível a ' + extra.lvl : '') + (extra.posses ? (extra.coins !== undefined || extra.lvl !== undefined ? ' · ' : ' ') + 'tirando o que não estava no retrato (e as plantas em andamento)' : '') + '? O limite nunca aumenta o que ele tem.';
+    if (!confirm(oque)) return;
+    mandar(onde, function () {
+      return pedir('decidir', Object.assign({ to: c.id, d: d }, extra)).then(function () { return atualizar(); }).then(function () { msg(onde, '✔ Decidido: ' + esc(nomeDe(c)) + '.'); });
     });
   }
   viewLogin();

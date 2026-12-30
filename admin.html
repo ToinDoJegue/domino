@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; base-uri 'none'; object-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src https://fazendinha-jogo.duckdns.org https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; base-uri 'none'; object-src 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>Fazendinha — painel do admin</title>
@@ -29,10 +29,12 @@
   textarea { width: 100%; height: 80px; font: 12px monospace; border-radius: 10px; border: 1px solid #d9c9a6; padding: 8px; }
   .warn { background: #fff0c2; border-radius: 12px; padding: 10px 12px; font-size: 14px; }
   .chips span { display: inline-block; background: #fff; border-radius: 10px; padding: 3px 8px; margin: 2px; font-size: 13px; }
+  .warn.alerta, tr.alerta { background: #ffd2cc; color: #8e2b20; }
+  table.comp th { text-align: left; font-size: 13px; } table.comp td { vertical-align: top; }
 </style>
 </head>
 <body>
 <div class="wrap"><h1>🛠️ Fazendinha — painel do admin</h1><div id="app"></div></div>
-<script src="admin.js?v=2026.12.30.21"></script>
+<script src="admin.js?v=2026.12.30.22"></script>
 </body>
 </html>
