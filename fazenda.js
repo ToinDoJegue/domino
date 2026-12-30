@@ -114,6 +114,7 @@
   function stats() { if (!S.stats) S.stats = { base: S.coins || 0, earned: 0, spent: 0, bonus: 0, admin: 0, since: agora() }; return S.stats; }
 
   /* livro de registros: de onde veio cada coisa (itens, lotes, animais, enfeites, experiência, colheita) */
+  var NIVEL_SEM_LIVRO = 10;   /* save sem registro de experiência não passa disto (todo o conteúdo abre no nível 7) */
   function cumXp(l) { var s = 0; for (var i = 1; i < l; i++) s += lvlNeed(i); return s; }
   function ledger() {
     var st = stats(); if (st.L) return st.L;
@@ -142,7 +143,7 @@
   /* ================== conferência do save ==================
      Passa em tudo o que entra (navegador, backup, nuvem, foto do dia). Tipos e limites são sempre
      corrigidos; o que só parece estranho é anotado em S.flags para o admin olhar, sem tirar nada. */
-  var FLAGS = ['lacre', 'semlacre', 'valores', 'moedas', 'celeiro', 'itens', 'lotes', 'animais', 'capacidade', 'nivel'], FIXOS = { casa: 1, celeiro: 1, casinha: 1 };
+  var FLAGS = ['lacre', 'semlacre', 'valores', 'moedas', 'celeiro', 'itens', 'lotes', 'animais', 'capacidade', 'nivel', 'semconta', 'relogio'], FIXOS = { casa: 1, celeiro: 1, casinha: 1 };
   function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function ehObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
   function obj(v) { return ehObj(v) ? v : {}; }
@@ -251,12 +252,14 @@
 
     if (!temStats) {                       /* sem contabilidade: fazenda antiga, com teto */
       delete j.stats; if (j.coins > 3000) { j.coins = 3000; ruim('moedas'); }
+      if (j.lvl > NIVEL_SEM_LIVRO) { j.lvl = NIVEL_SEM_LIVRO; j.xp = 0; ruim('nivel'); } ruim('semconta');
     } else {
       var st = j.stats; ['base', 'earned', 'spent', 'bonus'].forEach(function (k2) { st[k2] = conf(st[k2], 0, 1e12, 0); });
       st.admin = conf(st.admin, -1e12, 1e12, 0); if (st.help !== undefined) st.help = conf(st.help, 0, 1e12, 0); st.since = tempo(st.since, 0);
       var esperado = expectedCoins(st); if (j.coins > esperado + 5) { j.coins = Math.max(0, esperado); ruim('moedas'); }
       if (st.L !== undefined && !ehObj(st.L)) { delete st.L; valor(); }
       if (st.L) conferirLivro(j, st.L, ruim, valor);
+      else { if (j.lvl > NIVEL_SEM_LIVRO) { j.lvl = NIVEL_SEM_LIVRO; j.xp = 0; ruim('nivel'); } ruim('semconta'); }
     }
 
     if (op.semlacre) {                     /* arquivo sem lacre não prova nada: limites apertados */
@@ -289,7 +292,8 @@
     var ac = {}; j.animals.forEach(function (a) { ac[a.t] = (ac[a.t] || 0) + 1; });
     for (k in ac) if (ac[k] > (L.ani[k] || 0)) ruim('animais');
     for (k in j.xmas.owned) if (!L.xm[k]) ruim('itens');
-    if (cumXp(j.lvl) + j.xp > L.xpTot + 2 + (j.helpXp || 0)) ruim('nivel');
+    var xpOk = L.xpTot + 2 + (j.helpXp || 0);                /* nível sem experiência registrada: volta para o que foi ganho */
+    if (cumXp(j.lvl) + j.xp > xpOk) { ruim('nivel'); var nl = 1; while (nl < j.lvl && cumXp(nl + 1) <= xpOk) nl++; j.lvl = nl; j.xp = Math.max(0, Math.min(Math.floor(xpOk - cumXp(nl)), lvlNeed(nl) - 1)); }
   }
   /* carimbos de hora no futuro (relógio do aparelho adiantado): puxa para agora, sem apagar nada */
   function ajustarFuturo(s, t) {
@@ -1885,8 +1889,14 @@
       return SUBTLE.encrypt({ name: 'AES-GCM', iv: iv }, r[1], plain).then(function (ct) {
         return fs('PATCH', 'fazendinha_saves/' + r[0], { fields: { v: { integerValue: '1' }, at: { integerValue: String(at) }, iv: { stringValue: b64(iv) }, data: { stringValue: b64(ct) } } }, keep && plain.length < 60000);
       });
-    }).then(function () { cloudInfo.last = agora(); cloudInfo.err = ''; cloudInfo.busy = false; drawCloud(); },
+    }).then(function (doc) { conferirHora(doc && doc.updateTime); cloudInfo.last = agora(); cloudInfo.err = ''; cloudInfo.busy = false; drawCloud(); },
       function (e) { cloudInfo.err = String(e && e.message || e); cloudInfo.busy = false; drawCloud(); cloudSaveSoon(120000); });
+  }
+  /* a hora gravada pela nuvem não passa pelo relógio da página: se o nosso estiver longe dela, foi mexido */
+  function conferirHora(ut) {
+    var t = Date.parse(ut || ''); if (!isFinite(t) || !relogio.ok || Math.abs(agora() - t) < 10 * MIN) return;
+    relogio = { t: t, p: performance.now(), ok: true }; guardarRelogio(); ajustarFuturo(S, t);
+    if (!S.flags) S.flags = {}; if (!S.flags.relogio) S.flags.relogio = t; S.mod = t; saveNow(); pubSoon(1); cloudSaveSoon(1500);
   }
   function cloudLoad(code) {
     return Promise.all([codeDoc(code), keyFor(code)]).then(function (r) {
@@ -1895,6 +1905,14 @@
         return SUBTLE.decrypt({ name: 'AES-GCM', iv: unb64(f.iv.stringValue) }, r[1], unb64(f.data.stringValue)).then(function (pt) { var j = validarSave(JSON.parse(new TextDecoder().decode(pt))); if (!j) throw new Error('fazenda ilegível'); j.__at = +f.at.integerValue || 0; return j; });
       });
     });
+  }
+  /* datas que nunca mudam numa fazenda: se o save daqui trocou ou perdeu alguma em relação à nuvem, ele foi mexido */
+  function regrediu(aqui, nuvem) {
+    var sa = aqui.stats, sn = nuvem.stats, novos = function (a, b) { return arr(a).some(function (x) { return arr(b).indexOf(x) < 0; }); };
+    if (!sn || novos(aqui.zer, nuvem.zer) || novos(aqui.grants, nuvem.grants)) return false;   /* ajuste do admin ainda não subiu */
+    if (!sa || (sn.L && !sa.L)) return true;
+    var dif = function (a, b) { return Math.abs((a || 0) - (b || 0)) > 1000; };
+    return dif(aqui.born, nuvem.born) || dif(sa.since, sn.since) || !!(sn.L && (dif(sa.L.since, sn.L.since) || dif(sa.L.xp0, sn.L.xp0)));
   }
   function adopt(j) {
     var ban = S.ban, banAt = S.banAt; delete j.__at; if (!validarSave(j)) return false;
@@ -1906,6 +1924,7 @@
     if (!CLOUD || !SUBTLE) return;
     var code = ensureCode(), mine = Math.min(BOOTMOD, agora());
     cloudLoad(code).then(function (j) {
+      if (!TAMPER && !visiting && !(j.__at > mine + 5000) && regrediu(S, j)) TAMPER = true;   /* nuvem mais nova é adotada de qualquer jeito */
       if (TAMPER && !visiting) { var fl = Object.assign({}, j.flags || {}, S.flags || {}); fl.lacre = (S.flags && S.flags.lacre) || agora(); j.flags = fl; j.mod = agora(); adopt(j); TAMPER = false; toast('⏪ O save deste navegador foi mexido. A fazenda voltou para a última versão boa da nuvem (compras feitas com moedas falsas foram desfeitas).', 8000); }
       else if (j.__at > mine + 5000 && !visiting) { adopt(j); toast('☁️ Fazenda atualizada com a versão da nuvem'); } else cloudSaveSoon(2000); cloudInfo.last = agora(); drawCloud(); setTimeout(cpSave, 3000); },
       function (e) { if (/nada salvo|404|NOT_FOUND/i.test(String(e && e.message) + (e && e.status))) { cloudSaveSoon(1500); setTimeout(cpSave, 3000); } else { cloudInfo.err = String(e && e.message || e); drawCloud(); } });
@@ -1973,7 +1992,7 @@
   }
   $('recGo').onclick = function () { abrirPorCodigo(cleanCode($('recIn').value), this, '📥 Abrir esta fazenda'); };
   /* ================== versão, bichos do pátio, maçãs e colheita por amigos ================== */
-  var VERSION = '2026.12.29.20';
+  var VERSION = '2026.12.30.21';
   (function () { var v = $('ver'); if (v) v.textContent = 'v' + VERSION; })();
   /* --- nomes e carinho no cachorro e no burrinho --- */
   var PETDEF = { cachorro: { n: 'Cachorro', def: 'Totó' }, burro: { n: 'Burrinho', def: 'Pipoca' } };

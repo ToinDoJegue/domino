@@ -17,7 +17,7 @@
 ## Publicar
 - **Minificar:** `npx -y terser@5 domino.js -c -m -o domino.min.js`.
 - **Commit e push:** `git -c user.name="ToinDoJegue" -c user.email="ToinDoJegue@users.noreply.github.com" commit -m "..."` e depois `git -c push.negotiate=true push`.
-- **Versão da Fazendinha:** a cada versão, troque `VERSION` em `fazenda.js` e o `?v=` do `<script src="fazenda.js?v=...">` em `fazenda.html`. Acrescente também uma entrada em **📝 Notas de atualização**, no modal ❓ do `fazenda.html`. Versão atual: **2026.12.29.20**. Ao mudar `admin.js`, troque também o `?v=` em `admin.html`.
+- **Versão da Fazendinha:** a cada versão, troque `VERSION` em `fazenda.js` e o `?v=` do `<script src="fazenda.js?v=...">` em `fazenda.html`. Acrescente também uma entrada em **📝 Notas de atualização**, no modal ❓ do `fazenda.html`. Versão atual: **2026.12.30.21**. Ao mudar `admin.js`, troque também o `?v=` em `admin.html`.
 - **Cache:** o hub abre a fazenda com `?v=<tempo>`, então as atualizações chegam sem precisar limpar o cache.
 
 ## Fazendinha — arquitetura (`fazenda.js`, um IIFE)
@@ -66,6 +66,10 @@
 
 ## Segurança (tudo no navegador é visível e editável: isto dificulta, não impede)
 - **Conferência do save:** `validarSave(j)` roda em tudo o que entra (load, backup, nuvem, foto do dia, `adopt`). Corrige tipos, limites e moedas acima do esperado; o resto só marca em `S.flags`. Campo novo no save precisa entrar nela.
+- **Nível:** `conferirLivro` baixa o nível para o que `L.xpTot` explica. Save sem `stats` ou sem `stats.L` fica com nível até `NIVEL_SEM_LIVRO` (10; o conteúdo todo abre no 7) e é marcado `semconta`.
+- **Comparação com a nuvem:** em `cloudSync`, `regrediu()` confere o que nunca muda (`born`, `stats.since`, `L.since`, `L.xp0`, existência de `stats` e `L`). Se o save daqui trocou algum, vale a cópia da nuvem (como lacre quebrado). Não vale quando a nuvem é mais nova ou há ajuste/recomeço ainda não enviado.
+- **Hora da nuvem:** `conferirHora()` compara `agora()` com o `updateTime` que o Firestore devolve ao salvar; mais de 10 min de diferença acerta o relógio e marca `relogio`.
+- **Painel:** `conferirFotos()` lê as fotos do dia e usa o `updateTime` (hora do servidor): foto gravada em outro dia, datas fixas que mudaram e ganho acima de `MAXDIA` por dia real viram alerta. Também compara o `at` da lista com o `updateTime` do documento.
 - **Relógio:** use sempre `agora()` (hora do servidor da própria página) nas regras. O "dia" é UTC-3 (`diaTexto`, `dayKey`).
 - **Regras dentro da ação:** nível, temporada, vaga, preço e quantidade são conferidos na função, não só no botão.
 - **Dados de outros** (visita, ajudas, painel): sempre normalizados na entrada e escapados na saída.

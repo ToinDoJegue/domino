@@ -29,7 +29,7 @@
 
   /* ---------- dados da nuvem: qualquer jogador escreve neles, então só entra o que tem o formato certo ---------- */
   var ANIMAIS = { galinha: 1, porco: 1, ovelha: 1, vaca: 1, rena: 1 }, FIXOS = { casa: 1, celeiro: 1, casinha: 1 };
-  var FLAGS = { lacre: 1, semlacre: 1, valores: 'valores impossíveis', moedas: 'moedas acima da contabilidade', celeiro: 'celeiro acima das colheitas', itens: 'itens sem compra', lotes: 'lotes sem compra', animais: 'animais sem compra', capacidade: 'animais sem vaga', nivel: 'nível ou experiência sem registro' };
+  var FLAGS = { lacre: 1, semlacre: 1, valores: 'valores impossíveis', moedas: 'moedas acima da contabilidade', celeiro: 'celeiro acima das colheitas', itens: 'itens sem compra', lotes: 'lotes sem compra', animais: 'animais sem compra', capacidade: 'animais sem vaga', nivel: 'nível ou experiência sem registro (o jogo já baixou o nível)', semconta: 'save sem contabilidade (fazenda muito antiga ou mexida)', relogio: 'relógio da página adiantado ou atrasado (o jogo acertou pela hora da nuvem)' };
   function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function ehObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
   function obj(v) { return ehObj(v) ? v : {}; }
@@ -44,7 +44,7 @@
   function contas(v, cat) { var out = {}, src = obj(v); Object.keys(src).forEach(function (k) { if (has(cat, k)) out[k] = inteiro(src[k], 0, 1e9, 0); }); return out; }
   function normLivro(L) {
     if (!ehObj(L)) return null; var src = obj(L.src), n = function (v) { return num(v, 0, 1e12, 0); };
-    return { acq: contas(L.acq, CAT.item), ani: contas(L.ani, ANIMAIS), xm: contas(L.xm, CAT.xmas), lots: n(L.lots), harv: n(L.harv), sold: n(L.sold), xpTot: n(L.xpTot), xp0: n(L.xp0), since: n(L.since), src: { venda: n(src.venda), animal: n(src.animal), outro: n(src.outro) } };
+    return { acq: contas(L.acq, CAT.item), ani: contas(L.ani, ANIMAIS), xm: contas(L.xm, CAT.xmas), lots: n(L.lots), harv: n(L.harv), sold: n(L.sold), xpTot: n(L.xpTot), xp0: n(L.xp0), since: num(L.since, 0, 1e14, 0), src: { venda: n(src.venda), animal: n(src.animal), outro: n(src.outro) } };
   }
   function normStats(s) {
     if (!ehObj(s)) return null; var n = function (v) { return Math.round(num(v, 0, 1e12, 0)); };
@@ -262,7 +262,7 @@
       var lotes = arr(farm.lots).slice(0, 25).filter(Boolean).length;
       return { id: id, name: texto(data.name, 20), at: num(data.at, 0, 1e14, 0), lvl: inteiro(data.lvl, 1, 999, null), coins: inteiro(data.coins, 0, 1e9, null), xp: inteiro(data.xp, 0, 1e9, 0),
         inv: contas(data.inv, CAT.inv), objs: objs, anims: anims, lotsN: lotes, cps: arr(data.cps).filter(diaOk).slice(-7), st: normStats(data.st), fl: fl, born: num(data.born, 0, 1e14, 0),
-        bag: contas(data.bag, CAT.item), xo: contas(data.xo, CAT.xmas), lots: lotes, animals: anims.length };
+        bag: contas(data.bag, CAT.item), xo: contas(data.xo, CAT.xmas), lots: lotes, animals: anims.length, ut: Date.parse(d.updateTime || '') || 0 };
     } catch (e) { return null; }
   }
   function loadPlayers() {
@@ -292,6 +292,7 @@
     if (fl.semlacre) info.push('Carregou um backup antigo, sem lacre, em ' + new Date(fl.semlacre).toLocaleString('pt-BR'));
     var outras = Object.keys(fl).filter(function (k) { return k !== 'lacre' && k !== 'semlacre'; });
     if (outras.length) alerts.push('O jogo encontrou: ' + outras.map(function (k) { return FLAGS[k]; }).join(', '));
+    if (p.ut && p.at > p.ut + 10 * 60000) alerts.push('A fazenda disse que era ' + new Date(p.at).toLocaleString('pt-BR') + ', mas a nuvem gravou em ' + new Date(p.ut).toLocaleString('pt-BR') + ': o relógio da página foi adiantado');
     if (!st || p.coins == null) return { alerts: alerts, info: info.concat(['Ainda sem contabilidade: a fazenda não foi atualizada depois do lacre.']), st: null };
     var exp = st.base + st.earned + st.bonus + st.admin + (st.help || 0) - st.spent, diff = p.coins - exp, days = Math.max(1, (Date.now() - (st.since || p.born || Date.now())) / 864e5), rate = st.earned / days;
     if (diff > 5) alerts.push('Tem ' + diff + ' moedas a mais do que a contabilidade explica');
@@ -332,13 +333,14 @@
       '<h3>⭐ Nível e nome</h3><div class="row"><input id="lv" type="number" min="1" max="99" value="' + esc(p.lvl || 1) + '" style="width:80px"><button id="lvGo">Definir nível</button><input id="nm" maxlength="20" placeholder="novo nome" style="width:170px"><button id="nmGo">Trocar nome</button></div>' +
       '<h3>💬 Recado (vai junto com o próximo ajuste)</h3><input id="note" maxlength="80" placeholder="Ex.: Presente de Natal!" style="width:100%">' +
       '<div class="msg" id="dm"></div>' +
-      auditHtml(p) +
+      auditHtml(p) + '<div id="fotosAud" class="mut">' + (escrow[p.id] && (p.cps || []).length ? '⏳ Conferindo as fotos do começo do dia (hora da nuvem)…' : 'Sem foto do dia ou sem cópia do código: a conferência pela hora da nuvem não pode ser feita.') + '</div>' +
       cpHtml(p) +
       '<h3>🔄 Recomeçar do zero</h3><p class="mut">A fazenda volta a ser como a de um jogador novo, quando ele abrir o jogo. O nome e o código continuam.</p><button class="bad" id="zer">Recomeçar do zero</button>' +
       '<h3>🔑 Recuperar conta</h3>'  + (escrow[p.id] ? '<p class="mut">Use quando o jogador perder o navegador ou o código. Mostra o código de recuperação dele; ele digita no 💾 do jogo em “Abrir uma fazenda que já tenho”.</p><button id="rec">Mostrar código de recuperação</button> <span id="recOut"></span>' : '<p class="mut">Ainda não há cópia trancada do código deste jogador. Ela é criada quando ele abre o jogo depois que o selo do admin estiver fixado.</p>') +
       '<h3>📋 Ajustes enviados (' + pend.length + ')</h3>' + (pend.length ? '<table>' + pend.slice().reverse().slice(0, 15).map(function (g) { var o = lerGrant(g); if (!o) return '<tr style="background:#ffe0dc"><td>—</td><td><b class="err">ajuste ilegível</b></td></tr>'; return '<tr' + (g.ok === false ? ' style="background:#ffe0dc"' : '') + '><td>' + esc(new Date(o.at).toLocaleString('pt-BR')) + '</td><td>' + (g.ok === false ? '<b class="err">❌ falso, ignorado pelo jogo:</b> ' : '') + esc(o.ops.map(descOp).join(', ')) + (o.note ? ' · “' + esc(o.note) + '”' : '') + '</td></tr>'; }).join('') + '</table><div class="row" style="margin-top:6px"><button class="bad" id="clr">Apagar histórico</button><span class="mut">Apagar não desfaz o que o jogador já recebeu.</span></div>' : '<p class="mut">Nenhum.</p>') +
       (p.hidden ? '' : '<h3>Lista de amigos</h3><button class="bad" id="hide">Tirar da lista de amigos</button>') +
       '<h3>🚫 Banir</h3>' + (bans[p.id] ? '<p class="warn">Banida em ' + esc(new Date(bans[p.id].at).toLocaleString('pt-BR')) + (bans[p.id].motivo ? ' · motivo: ' + esc(bans[p.id].motivo) : '') + '</p><button id="unban">Desbanir</button>' : '<p class="mut">Bloqueia a fazenda: o jogador vê uma tela de bloqueio, não consegue jogar e some da lista de amigos.</p><button class="bad" id="ban">🚫 Banir conta</button>');
+    if (escrow[p.id] && (p.cps || []).length) conferirFotos(p);
     var n = function (id) { return Math.max(0, Math.floor(+$(id).value || 0)); };
     $('cAdd').onclick = function () { send(p, [{ t: 'coins', n: n('cn') }]); };
     $('cSub').onclick = function () { send(p, [{ t: 'coins', n: -n('cn') }]); };
@@ -381,6 +383,39 @@
   function codeOf(p) { var e = escrow[p.id]; if (!e || e.fp !== keys.fp) return Promise.reject(new Error('sem cópia do código'));
     return SUB.importKey('jwk', JSON.parse(e.epk), { name: 'ECDH', namedCurve: 'P-256' }, false, []).then(function (pub) { return SUB.deriveKey({ name: 'ECDH', public: pub }, keys.ecdh, { name: 'AES-GCM', length: 256 }, false, ['decrypt']); })
       .then(function (k) { return SUB.decrypt({ name: 'AES-GCM', iv: unb64(e.iv) }, k, unb64(e.ct)); }).then(function (pt) { return dec.decode(pt); }); }
+  /* abre as fotos do dia: o conteúdo é do jogador, mas a hora em que cada uma foi gravada (updateTime) é da nuvem */
+  function chaveDe(p) {
+    return codeOf(p).then(function (code) {
+      return Promise.all([SUB.digest('SHA-256', enc.encode('fazendinha:' + code)), SUB.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveKey']).then(function (k) { return SUB.deriveKey({ name: 'PBKDF2', salt: enc.encode('fazendinha.v1'), iterations: 120000, hash: 'SHA-256' }, k, { name: 'AES-GCM', length: 256 }, false, ['decrypt']); })]);
+    }).then(function (r) { return { hash: hex(r[0]).slice(0, 40), key: r[1] }; });
+  }
+  function diaDe(t) { return new Date(t - 3 * 3600000).toISOString().slice(0, 10); }
+  function conferirFotos(p) {
+    var alvo = p.id, dias = (p.cps || []).slice().sort();
+    chaveDe(p).then(function (k) {
+      return Promise.all(dias.map(function (day) {
+        return fs('GET', 'fazendinha_saves/' + k.hash + '_' + day.replace(/-/g, '')).then(function (d) {
+          var f = d.fields; return SUB.decrypt({ name: 'AES-GCM', iv: unb64(f.iv.stringValue) }, k.key, unb64(f.data.stringValue)).then(function (pt) {
+            var j = obj(JSON.parse(dec.decode(pt))), st = normStats(j.stats); return { day: day, ut: Date.parse(d.updateTime || '') || 0, st: st, born: num(j.born, 0, 1e14, 0), lvl: inteiro(j.lvl, 1, 999, 1) };
+          });
+        }, function () { return null; });
+      }));
+    }).then(function (fotos) {
+      if (sel !== alvo || !$('fotosAud')) return;
+      fotos = fotos.filter(Boolean).sort(function (a, b) { return a.ut - b.ut; });
+      var al = [], br = function (d) { var x = d.split('-'); return x[2] + '/' + x[1]; }, fixo = function (o) { return [o.born, o.st && o.st.since, o.st && o.st.L && o.st.L.since].map(function (v) { return Math.round((v || 0) / 1000); }).join('|'); };
+      fotos.forEach(function (f) { if (f.ut && diaDe(f.ut) !== f.day && diaDe(f.ut - 5 * 60000) !== f.day) al.push('A foto de ' + br(f.day) + ' foi gravada pela nuvem em ' + new Date(f.ut).toLocaleString('pt-BR') + ': relógio da página mexido ou foto reescrita'); });
+      var seq = fotos.concat(p.st ? [{ day: 'agora', ut: p.ut || Date.now(), st: p.st, born: p.born }] : []);
+      for (var i = 1; i < seq.length; i++) {
+        var a = seq[i - 1], b = seq[i]; if (!a.st || !b.st) continue;
+        if (fixo(a) !== fixo(b)) al.push('A data de início da fazenda ou da contabilidade mudou entre ' + (a.day === 'agora' ? 'agora' : br(a.day)) + ' e ' + (b.day === 'agora' ? 'agora' : br(b.day)) + ': o dinheiro esperado foi forjado (a não ser que tenha sido um 🔄 recomeço do zero)');
+        var dias2 = Math.max(1, (b.ut - a.ut) / 864e5), ganho = (b.st.earned || 0) - (a.st.earned || 0), xp = ((b.st.L || {}).xpTot || 0) - ((a.st.L || {}).xpTot || 0);
+        if (ganho > MAXDIA * dias2) al.push('Ganhou ' + ganho + ' moedas jogando entre ' + br(a.day) + ' e ' + (b.day === 'agora' ? 'agora' : br(b.day)) + ' (pela hora da nuvem), acima do possível (' + Math.round(MAXDIA * dias2) + ')');
+        if (xp > 5000 * dias2) al.push('Ganhou ' + Math.round(xp) + ' de experiência entre ' + br(a.day) + ' e ' + (b.day === 'agora' ? 'agora' : br(b.day)) + ', acima do possível');
+      }
+      $('fotosAud').innerHTML = al.length ? '<div class="warn">' + al.map(function (t) { return '⚠️ ' + esc(t); }).join('<br>') + '</div>' : '✔ Fotos do dia conferidas pela hora da nuvem: ' + fotos.length + ' foto(s), sem salto de moedas nem data mexida.';
+    }).catch(function (e) { if (sel === alvo && $('fotosAud')) $('fotosAud').innerHTML = '<span class="err">Não consegui conferir as fotos do dia (' + esc(e.message) + ')</span>'; });
+  }
   function viewCp(p, day, btn) {
     btn.disabled = true; btn.textContent = '⏳';
     codeOf(p).then(function (code) {
