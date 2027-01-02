@@ -160,6 +160,7 @@
 <div class="modal" id="mShop"><div class="card"><button class="x" data-close>✕</button><h2>🛒 Loja</h2><div class="tabs" id="shopTabs"></div><div class="grid" id="shopGrid"></div></div></div>
 <div class="modal" id="mBag"><div class="card"><button class="x" data-close>✕</button><h2>🎒 Inventário</h2><div id="bagBody"></div></div></div>
 <div class="modal" id="mBarn"><div class="card"><button class="x" data-close>✕</button><h2>🏚️ Celeiro</h2><div id="barnBody"></div></div></div>
+<div class="modal" id="mSell"><div class="card" style="width:min(360px,100%);text-align:center"><button class="x" data-close>✕</button><h2>🐾 Vender animal</h2><p id="sellTxt"></p><div class="row" style="justify-content:center;margin-top:12px"><button id="sellNo" class="on">Não, ficar</button><button id="sellYes">Sim, vender</button></div></div></div>
 <div class="modal" id="mSave"><div class="card"><button class="x" data-close>✕</button><h2>💾 Levar a fazenda</h2>
   <p class="mut">A fazenda fica guardada no servidor. Este navegador guarda só a sua chave de entrada.</p>
   <h3>🔑 Seu código de recuperação</h3><p class="mut">Com ele você abre esta mesma fazenda em outro computador ou celular. Um código novo aparece só na hora em que é criado: anote. Não mostre para ninguém: quem tiver o código pode jogar na sua fazenda.</p>
@@ -195,6 +196,7 @@
   <h3>🎒 Inventário e temporadas</h3><ol class="rules"><li>Tudo o que você compra (construções, enfeites e enfeites especiais) é seu para sempre e fica no 🎒 Inventário. Ao remover algo do mapa, ele volta para lá.</li><li>Itens de temporada, como os de 🎄 Natal, só ficam à venda na loja durante a temporada. Quem comprou continua com eles depois.</li></ol>
   <h3>👥 Amigos</h3><ol class="rules"><li>No 👥 Amigos aparece a fazenda de todo mundo. Clique em Visitar para passear por ela (só olhar).</li><li>Sua fazenda aparece lá com o nome que você escolheu e é atualizada sozinha enquanto você joga.</li><li>Para jogar é preciso ter um nome, e não pode repetir o de outra fazenda. Se o nome for seu, entre com o código de recuperação ou com o arquivo de backup.</li></ol>
   <h3>📝 Notas de atualização</h3><div class="notes">
+    <h4>v2027.01.02.23</h4><ul><li>🐾 Vender um animal agora pede confirmação numa janela do jogo.</li><li>🛒 As figuras da loja e do inventário se mexem e não aparecem mais cortadas.</li><li>🫏 O burrinho passeia pela sua fazenda.</li><li>🌳 A árvore passa por cima da cerca e fica transparente quando um bicho está atrás dela.</li></ul>
     <h4>v2026.12.30.22</h4><ul><li>A fazenda agora é guardada e conferida no servidor do jogo.</li><li>Quem já jogava continua de onde parou, com o mesmo código de recuperação.</li></ul>
     <h4>v2026.12.30.21</h4><ul><li>Mais proteção contra trapaça: nível alterado fora do jogo volta para o nível que foi ganho jogando.</li><li>O save deste navegador é comparado com o da nuvem; se foi mexido, a fazenda volta para a versão boa.</li><li>O relógio da página é conferido pela hora da nuvem: adiantar a hora não apressa mais a fazenda.</li></ul>
     <h4>v2026.12.29.20</h4><ul><li>Agora é preciso ter um nome para jogar, e ele não pode repetir o de outra fazenda.</li><li>Se o nome já for seu, dá para entrar com o código de recuperação ou com o arquivo de backup.</li><li>Sair da lista não apaga mais o nome.</li></ul>
@@ -216,7 +218,7 @@
   </div>
   <p class="mut">Desenhos feitos no código da própria fazenda.</p>
 </div></div>
-<script src="rede.js?v=2026.12.30.22"></script>
-<script src="fazenda.js?v=2026.12.30.22"></script>
+<script src="rede.js?v=2027.01.02.23"></script>
+<script src="fazenda.js?v=2027.01.02.23"></script>
 </body>
 </html>

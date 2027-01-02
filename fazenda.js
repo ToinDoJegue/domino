@@ -1043,10 +1043,21 @@
     if (o.t === 'chiqueiro') { var mud = iso(o.x + d.w * 0.55, o.y + d.h * 0.55); ell(mud[0], mud[1], 34, 14); ctx.fillStyle = 'rgba(110,65,30,.6)'; ctx.fill(); }
     if (o.t === 'galinheiro') { var r = rnd(o.id || 3); ctx.fillStyle = 'rgba(240,200,90,.8)'; for (var k = 0; k < 14; k++) { var q = iso(o.x + r() * d.w, o.y + r() * d.h); ctx.save(); ctx.translate(q[0], q[1]); ctx.rotate(r() * 3); ctx.fillRect(-4, -0.8, 8, 1.6); ctx.restore(); } }
   }
-  function drawPenFence(o, d, front) {
-    var A = [o.x, o.y], B = [o.x + d.w, o.y], C = [o.x + d.w, o.y + d.h], D = [o.x, o.y + d.h], seed = (o.id || 1) * 13;
-    function side(P, Q, n) { for (var k = 0; k < n; k++) { var f0 = k / n, f1 = (k + 1) / n, p0 = [P[0] + (Q[0] - P[0]) * f0, P[1] + (Q[1] - P[1]) * f0], p1 = [P[0] + (Q[0] - P[0]) * f1, P[1] + (Q[1] - P[1]) * f1]; railLine(iso(p0[0], p0[1]), iso(p1[0], p1[1]), seed + k); postAt(p0[0], p0[1], seed + k); postAt(p1[0], p1[1], seed + k + 1); seed += 3; } }
+  /* a cerca é uma lista de trechos de 1 casa: assim cada um entra na sua altura da fila de desenho */
+  function penSegs(o, d, front) {
+    var A = [o.x, o.y], B = [o.x + d.w, o.y], C = [o.x + d.w, o.y + d.h], D = [o.x, o.y + d.h], seed = (o.id || 1) * 13, out = [];
+    function side(P, Q, n) { for (var k = 0; k < n; k++) { var f0 = k / n, f1 = (k + 1) / n; out.push({ p0: [P[0] + (Q[0] - P[0]) * f0, P[1] + (Q[1] - P[1]) * f0], p1: [P[0] + (Q[0] - P[0]) * f1, P[1] + (Q[1] - P[1]) * f1], s: seed + k }); seed += 3; } }
     if (front) { side(D, C, d.w); side(C, B, d.h); } else { side(A, B, d.w); side(A, D, d.h); }
+    return out;
+  }
+  function drawSeg(g) { railLine(iso(g.p0[0], g.p0[1]), iso(g.p1[0], g.p1[1]), g.s); postAt(g.p0[0], g.p0[1], g.s); postAt(g.p1[0], g.p1[1], g.s + 1); }
+  function drawPenFence(o, d, front) { penSegs(o, d, front).forEach(drawSeg); }
+  /* altura do trecho na fila: os de trás pela ponta mais distante do olho, os da frente pela mais próxima */
+  function segDepth(o, g, front) {
+    var p = g.p0, q = g.p1;
+    if (o.v) { p = [o.x + (g.p0[1] - o.y), o.y + (g.p0[0] - o.x)]; q = [o.x + (g.p1[1] - o.y), o.y + (g.p1[0] - o.x)]; }
+    var a = p[0] + p[1], b = q[0] + q[1];
+    return (front ? Math.max(a, b) : Math.min(a, b)) - 0.5;
   }
   function drawCoop(x, y) {
     var r = box(x + 0.15, y + 0.12, 0.8, 0.8, 34, null, '#f2d8a0', '#ddbf84');
@@ -1183,13 +1194,62 @@
   }
   /* bichos do pátio: cachorro perto da casinha e burro perto do celeiro (enfeite, não produzem) */
   var yard = {};
+  /* a copa é mais alta que a cerca: a árvore passa por cima dos trechos vizinhos */
+  var ACIMA_DA_CERCA = 1.3;
+  /* há animal (do curral ou do pátio) desenhado antes e coberto pela árvore? */
+  function escondeBicho(it, list) {
+    var o = it.o || it.w, p = iso(o.x + 0.5, o.y + 0.5);
+    return list.some(function (q) {
+      var b = q.a || q.pet; if (!b || q.d >= it.d) return false;
+      var c = iso(b.x, b.y), dx = (c[0] - p[0]) / 44, dy = (c[1] - 14 - (p[1] - 48)) / 54;
+      return dx * dx + dy * dy < 1;
+    });
+  }
+  function andavel(x, y) { return owned(x, y) && G(x, y).k !== 'agua' && !objAt(x, y) && !wildAt(x, y) && !S.plots[y * N + x]; }
+  /* menor caminho entre duas casas livres, andando em cruz; null se não houver */
+  function rota(x0, y0, x1, y1) {
+    var ini = y0 * N + x0, fim = y1 * N + x1, veio = {}, fila = [ini], i = 0, k;
+    veio[ini] = -1;
+    while (i < fila.length) {
+      k = fila[i++]; if (k === fim) break;
+      var x = k % N, y = Math.floor(k / N);
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) { var nx = x + d[0], ny = y + d[1], nk = ny * N + nx; if (veio[nk] === undefined && andavel(nx, ny)) { veio[nk] = k; fila.push(nk); } });
+    }
+    if (veio[fim] === undefined) return null;
+    var out = []; for (k = fim; k !== ini; k = veio[k]) out.unshift([k % N + 0.5, Math.floor(k / N) + 0.5]);
+    return out;
+  }
+  function passear(P, dt) {
+    var tx = Math.floor(P.x), ty = Math.floor(P.y);
+    if (!P.rota.length && Math.hypot(P.tx - P.x, P.ty - P.y) < 0.02) {
+      if (Math.random() < 0.01) {
+        var alvos = [], x, y; for (y = 0; y < N; y++) for (x = 0; x < N; x++) if (andavel(x, y) && (x !== tx || y !== ty)) alvos.push([x, y]);
+        if (alvos.length) { var a = alvos[Math.floor(Math.random() * alvos.length)]; P.rota = rota(tx, ty, a[0], a[1]) || []; }
+      }
+    }
+    if (Math.hypot(P.tx - P.x, P.ty - P.y) < 0.02 && P.rota.length) {
+      var q = P.rota.shift(); if (andavel(Math.floor(q[0]), Math.floor(q[1]))) { P.tx = q[0]; P.ty = q[1]; } else P.rota = [];
+    }
+  }
+  /* a copa é mais alta que a cerca: a árvore passa por cima dos trechos vizinhos */
+  var ACIMA_DA_CERCA = 1.3;
+  /* há animal (do curral ou do pátio) desenhado antes e coberto pela árvore? */
+  function escondeBicho(it, list) {
+    var o = it.o || it.w, p = iso(o.x + 0.5, o.y + 0.5);
+    return list.some(function (q) {
+      var b = q.a || q.pet; if (!b || q.d >= it.d) return false;
+      var c = iso(b.x, b.y), dx = (c[0] - p[0]) / 44, dy = (c[1] - 14 - (p[1] - 48)) / 54;
+      return dx * dx + dy * dy < 1;
+    });
+  }
   function yardPets(list, dt) {
     var dh = S.objs.filter(function (o) { return o.t === 'casinha'; })[0], cel = S.objs.filter(function (o) { return o.t === 'celeiro'; })[0];
-    [[dh, 'cachorro', 901, 0.9, 1.5, 1.2], [cel, 'burro', 902, -0.6, 2.4, 0.35]].forEach(function (c) {
+    [[dh, 'cachorro', 901, 0.9, 1.5, 1.2], [cel, 'burro', 902, -0.6, 2.4, 0.7]].forEach(function (c) {
       if (!c[0]) return; var o = c[0], P = yard[c[2]];
-      if (!P) P = yard[c[2]] = { id: c[2], t: c[1], x: o.x + c[3], y: o.y + c[4], hx: o.x + c[3], hy: o.y + c[4], face: 1 }, P.tx = P.x, P.ty = P.y;
+      if (!P) P = yard[c[2]] = { rota: [], id: c[2], t: c[1], x: o.x + c[3], y: o.y + c[4], hx: o.x + c[3], hy: o.y + c[4], face: 1 }, P.tx = P.x, P.ty = P.y;
       var dist = Math.hypot(P.tx - P.x, P.ty - P.y);
-      if (dist < 0.02) { if (Math.random() < 0.004) { P.tx = P.hx + (Math.random() - 0.5) * 1.6; P.ty = P.hy + (Math.random() - 0.5) * 1.2; } }
+      if (c[1] === 'burro') { passear(P, dt); dist = Math.hypot(P.tx - P.x, P.ty - P.y); }
+      if (dist < 0.02) { if (c[1] !== 'burro' && Math.random() < 0.004) { P.tx = P.hx + (Math.random() - 0.5) * 1.6; P.ty = P.hy + (Math.random() - 0.5) * 1.2; } }
       else { var spd = c[5] * dt, nx = P.x + (P.tx - P.x) / dist * Math.min(dist, spd), ny = P.y + (P.ty - P.y) / dist * Math.min(dist, spd), fc = (nx - P.x) - (ny - P.y); if (Math.abs(fc) > 1e-4) P.face = fc > 0 ? 1 : -1; P.x = nx; P.y = ny; }
       list.push({ d: P.x + P.y - 0.5, pet: P });
     });
@@ -1231,6 +1291,7 @@
   function frame(tnow) {
     requestAnimationFrame(frame);
     var now = agora(), dt = Math.min(0.1, (tnow - lastFrame) / 1000), anim = tnow; lastFrame = tnow; WT = tnow;
+    animarVitrines(tnow);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     var sky = ctx.createRadialGradient(W / 2, H / 2, 50, W / 2, H / 2, Math.max(W, H) * 0.8); sky.addColorStop(0, '#5cb85a'); sky.addColorStop(1, '#2f7d3e'); ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
     ctx.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, dpr * cam.x, dpr * cam.y);
@@ -1249,8 +1310,8 @@
     /* lista por profundidade */
     var list = [], night = isNight(), k;
     for (k in S.plots) { var px = k % N, py = Math.floor(k / N); list.push({ d: px + py - 0.6, soil: +k }); if (S.plots[k].crop) list.push({ d: px + py + 0.4, crop: +k }); }
-    S.objs.forEach(function (o) { var d = def(o.t); if (o.t === 'galinheiro' || o.t === 'chiqueiro' || o.t === 'curral') { list.push({ d: o.x + o.y - 0.9, penBack: o }); list.push({ d: o.x + d.w - 1 + o.y + 0.5, pen: o }); list.push({ d: o.x + d.w - 1 + o.y + d.h - 1 + 0.9, penFront: o }); } else list.push({ d: o.x + d.w - 1 + o.y + d.h - 1 + 0.5, o: o }); });
-    WILD.forEach(function (w) { if (!S.wildGone[w.x + ',' + w.y]) list.push({ d: w.x + w.y + 0.5, w: w }); });
+    S.objs.forEach(function (o) { var d = def(o.t); if (o.t === 'galinheiro' || o.t === 'chiqueiro' || o.t === 'curral') { penSegs(o, d, false).forEach(function (g) { list.push({ d: segDepth(o, g, false), seg: g }); }); list.push({ d: o.x + d.w - 1 + o.y + 0.5, pen: o }); penSegs(o, d, true).forEach(function (g) { list.push({ d: segDepth(o, g, true), seg: g }); }); } else list.push({ d: o.x + d.w - 1 + o.y + d.h - 1 + (o.t === 'arvore' ? ACIMA_DA_CERCA : 0.5), o: o }); });
+    WILD.forEach(function (w) { if (!S.wildGone[w.x + ',' + w.y]) list.push({ d: w.x + w.y + (w.t === 'pinheiro' ? ACIMA_DA_CERCA : 0.5), w: w }); });
     S.animals.forEach(function (a) { var L = liveAnimal(a); if (L) list.push({ d: L.x + L.y - 0.5, a: L, ad: a }); });
     signs.forEach(function (sl) { var sx = (sl % LN) * LOT + 1.5, sy = Math.floor(sl / LN) * LOT + 1.5; if (!wildAt(Math.floor(sx), Math.floor(sy))) list.push({ d: sx + sy, sign: [sx, sy] }); });
     yardPets(list, dt);
@@ -1266,11 +1327,10 @@
         if (st === 3 && !dead) { var gl = 0.5 + 0.5 * Math.sin(anim / 250 + cx); ctx.fillStyle = 'rgba(255,250,200,' + (0.55 * gl) + ')'; ctx.beginPath(); ctx.arc(q[0] + 14, q[1] - 34, 3 + gl * 2, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(q[0] - 16, q[1] - 22, 2 + gl, 0, 7); ctx.fill(); }
         else if (!dead && needsWater(p2, now)) bubble(q[0] + 18, q[1] - 30, '💧', anim, '#e8f6ff');
       }
-      else if (it.o) { var o = it.o; if (o.t === 'casa') drawHouse(o, anim, night); else if (o.t === 'casinha') drawDoghouse(o, anim); else if (o.t === 'celeiro') drawBarn(o, anim); else if (o.t === 'arvore') { var rdy = appleReady(o, now); drawTree(o.x, o.y, o.id, anim, rdy); if (rdy) { var tp = iso(o.x + 0.5, o.y + 0.5), gl2 = 0.5 + 0.5 * Math.sin(anim / 300 + o.id); ctx.fillStyle = 'rgba(255,250,200,' + (0.6 * gl2) + ')'; ctx.beginPath(); ctx.arc(tp[0] + 20, tp[1] - 78, 3 + gl2 * 2, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(tp[0] - 22, tp[1] - 58, 2 + gl2, 0, 7); ctx.fill(); } } else if (o.t === 'flores') drawFlowers(o.x, o.y, o.id, anim); else if (o.t === 'cerca') drawFenceTile(o.x, o.y); else if (o.t === 'banco') drawBench(o.x, o.y); else if (o.t === 'lampiao') drawLamp(o.x, o.y, anim, night); else if (o.t === 'caixa') drawHive(o.x, o.y, anim); else if (o.t === 'espantalho') drawScarecrow(o.x, o.y, anim); else if (o.t === 'poco') drawWell(o.x, o.y, anim); else if (o.t === 'moinho') drawWindmill(o, anim); else drawXmasObj(o, anim, night); }
-      else if (it.penBack) drawPenFence(it.penBack, def(it.penBack.t), false);
+      else if (it.o) { var o = it.o; if (o.t === 'casa') drawHouse(o, anim, night); else if (o.t === 'casinha') drawDoghouse(o, anim); else if (o.t === 'celeiro') drawBarn(o, anim); else if (o.t === 'arvore') { var rdy = appleReady(o, now); var vela = escondeBicho(it, list); if (vela) ctx.globalAlpha = 0.45; drawTree(o.x, o.y, o.id, anim, rdy); ctx.globalAlpha = 1; if (rdy) { var tp = iso(o.x + 0.5, o.y + 0.5), gl2 = 0.5 + 0.5 * Math.sin(anim / 300 + o.id); ctx.fillStyle = 'rgba(255,250,200,' + (0.6 * gl2) + ')'; ctx.beginPath(); ctx.arc(tp[0] + 20, tp[1] - 78, 3 + gl2 * 2, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(tp[0] - 22, tp[1] - 58, 2 + gl2, 0, 7); ctx.fill(); } } else if (o.t === 'flores') drawFlowers(o.x, o.y, o.id, anim); else if (o.t === 'cerca') drawFenceTile(o.x, o.y); else if (o.t === 'banco') drawBench(o.x, o.y); else if (o.t === 'lampiao') drawLamp(o.x, o.y, anim, night); else if (o.t === 'caixa') drawHive(o.x, o.y, anim); else if (o.t === 'espantalho') drawScarecrow(o.x, o.y, anim); else if (o.t === 'poco') drawWell(o.x, o.y, anim); else if (o.t === 'moinho') drawWindmill(o, anim); else drawXmasObj(o, anim, night); }
+      else if (it.seg) drawSeg(it.seg);
       else if (it.pen) { var po = it.pen, pd = def(po.t); if (po.t === 'galinheiro') drawCoop(po.x + 1, po.y); else drawShed(po, pd, po.t === 'chiqueiro' ? '#c89a6a' : '#e8d2a8', po.t === 'chiqueiro' ? '#b0845a' : '#d2b88a', po.t === 'chiqueiro' ? '#8a5a40' : '#c0503a'); drawTrough(po, pd); }
-      else if (it.penFront) drawPenFence(it.penFront, def(it.penFront.t), true);
-      else if (it.w) { if (it.w.t === 'pinheiro') drawPine(it.w.x, it.w.y, it.w.v, anim); else drawRock(it.w.x, it.w.y); }
+      else if (it.w) { if (it.w.t === 'pinheiro') { ctx.globalAlpha = escondeBicho(it, list) ? 0.45 : 1; drawPine(it.w.x, it.w.y, it.w.v, anim); ctx.globalAlpha = 1; } else drawRock(it.w.x, it.w.y); }
       else if (it.a) { var L = it.a, ap = iso(L.x, L.y), mv = Math.hypot(L.tx - L.x, L.ty - L.y) > 0.02; drawAnimalAt(L.t, ap[0], ap[1], anim, mv, L.face, L.id); var stA = animalState(it.ad, now); if (stA === 'fome') bubble(ap[0], ap[1] - (L.t === 'galinha' ? 26 : 40), '🌾', anim); else if (stA === 'pronto') bubble(ap[0], ap[1] - (L.t === 'galinha' ? 26 : 40), PRODUCTS[ANIMALS[L.t].prod].e, anim, '#fff3c0'); else if (!visiting) moodBubble(it.ad, ap[0], ap[1] - (L.t === 'galinha' ? 26 : 40), L.id); }
       else if (it.sign) drawSign(it.sign[0], it.sign[1]);
       else if (it.pet) { drawPet(it.pet); if (!visiting) { var pp = iso(it.pet.x, it.pet.y); moodBubble(petEnt(it.pet.t), pp[0], pp[1] - (it.pet.t === 'burro' ? 62 : 46), it.pet.id); } }
@@ -1413,6 +1473,44 @@
   }
 
   /* ================== loja ================== */
+  /* miniaturas da loja e do inventário: animadas, e encolhidas quando a figura não cabe (nada sai cortado) */
+  var vitrines = [], vitrineEm = 0, FOLGA = 120;
+  function desenharNaFolha(folha, fn) {
+    var keep = ctx, c = folha.getContext('2d'); ctx = c;
+    try { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, folha.width, folha.height); c.translate(FOLGA, FOLGA); fn(); c.setTransform(1, 0, 0, 1, 0, 0); } catch (e) {}
+    PREVX = null; ctx = keep;
+  }
+  /* retângulo ocupado pela figura, em medidas da miniatura de 76 x 76 */
+  function limites(folha, r) {
+    try {
+      var w = folha.width, h = folha.height, a = folha.getContext('2d').getImageData(0, 0, w, h).data, x, y;
+      for (y = 0; y < h; y++) for (x = 0; x < w; x++) if (a[(y * w + x) * 4 + 3] > 20) { r.x0 = Math.min(r.x0, x); r.x1 = Math.max(r.x1, x + 1); r.y0 = Math.min(r.y0, y); r.y1 = Math.max(r.y1, y + 1); }
+    } catch (e) {}
+  }
+  function pintarVitrine(v) {
+    desenharNaFolha(v.folha, v.fn);
+    var g = v.tela.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 152, 152);
+    g.setTransform(2 * v.k, 0, 0, 2 * v.k, 2 * v.dx, 2 * v.dy); g.drawImage(v.folha, -FOLGA, -FOLGA); g.setTransform(1, 0, 0, 1, 0, 0);
+  }
+  function vitrine(fn) {
+    var tela = document.createElement('canvas'), folha = document.createElement('canvas'); tela.width = tela.height = 152; folha.width = folha.height = 76 + 2 * FOLGA;
+    var r = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 }, wt = WT;
+    /* mede em alguns momentos da animação, para a figura não mudar de tamanho enquanto se mexe */
+    [0, 260, 520, 900, 1400].forEach(function (t) { WT = wt + t; desenharNaFolha(folha, fn); limites(folha, r); }); WT = wt;
+    var v = { tela: tela, folha: folha, fn: fn, k: 1, dx: 0, dy: 0 };
+    if (r.x1 > r.x0) {
+      var l = r.x0 - FOLGA, t = r.y0 - FOLGA, bw = r.x1 - r.x0, bh = r.y1 - r.y0;
+      v.k = Math.min(1, 72 / bw, 72 / bh);
+      /* só mexe na posição de quem não cabia onde estava */
+      if (v.k < 1 || l < 0 || t < 0 || l + bw > 76 || t + bh > 76) { v.dx = (76 - bw * v.k) / 2 - l * v.k; v.dy = (76 - bh * v.k) / 2 - t * v.k; }
+    }
+    pintarVitrine(v); vitrines.push(v); return tela;
+  }
+  function animarVitrines(t) {
+    if (t - vitrineEm < 66) return; vitrineEm = t;
+    vitrines = vitrines.filter(function (v) { return v.tela.isConnected; });
+    vitrines.forEach(pintarVitrine);
+  }
   var shopTab = seasonActive('natal') ? 'natal' : 'sementes';
   function openShop() { $('mShop').classList.add('open'); drawShop(); }
   function drawShop() {
@@ -1421,26 +1519,26 @@
     Object.keys(tabs).forEach(function (k) { var b = document.createElement('button'); b.textContent = tabs[k]; if (k === shopTab) b.classList.add('on'); b.onclick = function () { shopTab = k; drawShop(); }; tEl.appendChild(b); });
     var gEl = $('shopGrid'); gEl.innerHTML = '';
     var card = function (pic, name, price, desc, lock, label, fn) { var d = document.createElement('div'); d.className = 'item'; d.appendChild(pic); var b = document.createElement('b'); b.textContent = name; d.appendChild(b); var pp = document.createElement('div'); pp.className = 'p'; pp.textContent = price; d.appendChild(pp); var ds = document.createElement('div'); ds.className = 'd'; ds.textContent = desc; d.appendChild(ds); var bt = document.createElement('button'); bt.textContent = lock ? '🔒 Nível ' + lock : label; bt.disabled = !!lock; bt.onclick = fn; d.appendChild(bt); gEl.appendChild(d); };
-    if (shopTab === 'sementes') CROPIDS.forEach(function (id) { var c = CROPS[id]; card(mini(function () { ctx.scale(1.1, 1.1); drawCrop(id, 3, 34, 58, 0, 0); }), c.n, c.cost + ' 🪙 a semente', 'Pronto em ' + fmt(c.t) + ' · colhe ' + c.q + ' (vende ' + c.sell + ' cada)', S.lvl < c.lv ? c.lv : 0, 'Escolher', function () { tool = 'semente'; seedSel = id; buildBar(); closeAll(); toast('Clique num canteiro para plantar ' + c.n); }); });
+    if (shopTab === 'sementes') CROPIDS.forEach(function (id) { var c = CROPS[id]; card(vitrine(function () { ctx.scale(1.1, 1.1); drawCrop(id, 3, 34, 58, Math.sin(WT / 600) * 0.07, 0); }), c.n, c.cost + ' 🪙 a semente', 'Pronto em ' + fmt(c.t) + ' · colhe ' + c.q + ' (vende ' + c.sell + ' cada)', S.lvl < c.lv ? c.lv : 0, 'Escolher', function () { tool = 'semente'; seedSel = id; buildBar(); closeAll(); toast('Clique num canteiro para plantar ' + c.n); }); });
     if (shopTab === 'animais') Object.keys(ANIMALS).forEach(function (id) { if (ANIMALS[id].season && !seasonActive(ANIMALS[id].season)) return; var A = ANIMALS[id], homes = S.objs.filter(function (o) { return o.t === A.home; }), free = homes.filter(function (h) { return S.animals.filter(function (a) { return a.home === h.id; }).length < BUILD[A.home].cap; });
       var desc = homes.length ? (free.length ? 'Dá ' + PRODUCTS[A.prod].n.toLowerCase() + ' a cada ' + fmt(A.t) + ' · ração ' + A.feed + ' 🪙' : BUILD[A.home].n + ' cheio') : 'Precisa de um ' + BUILD[A.home].n.toLowerCase();
-      card(mini(function () { ctx.scale(1.35, 1.35); drawAnimalAt(id, 28, 48, 0, false, 1, 1); }), A.n, A.cost + ' 🪙', desc, S.lvl < A.lv ? A.lv : 0, 'Comprar', function () {
+      card(vitrine(function () { ctx.scale(1.35, 1.35); drawAnimalAt(id, 28, 48, WT, false, 1, 1); }), A.n, A.cost + ' 🪙', desc, S.lvl < A.lv ? A.lv : 0, 'Comprar', function () {
         if (!buyAnimal(id)) return; toast('🎉 ' + A.n + ' chegou! Dê ração para começar a produzir'); drawShop(); }); });
-    if (shopTab === 'construcoes') Object.keys(BUILD).forEach(function (id) { var B = BUILD[id]; card(mini(function () { var d = def(id), c0 = iso(d.w / 2, d.h / 2); ctx.translate(38, 50); ctx.scale(0.4, 0.4); ctx.translate(-c0[0], -c0[1] + 30); drawThing(id, 0, 0, 0); }), B.n, B.cost + ' 🪙', B.d + (S.bag[id] ? ' · 🎒 ' + S.bag[id] + ' guardado(s)' : ''), S.lvl < B.lv ? B.lv : 0, 'Comprar e construir', function () { buyItem(id); }); });
-    if (shopTab === 'decoracao') Object.keys(DECO).forEach(function (id) { var Dd = DECO[id]; if (Dd.season) return; card(mini(function () { var c0 = iso(0.5, 0.5); ctx.translate(38, 58); ctx.scale(id === 'arvore' ? 0.6 : 0.85, id === 'arvore' ? 0.6 : 0.85); ctx.translate(-c0[0], -c0[1]); drawThing(id, 0, 0, 0); }), Dd.n, Dd.cost + ' 🪙', 'Enfeite' + (S.bag[id] ? ' · 🎒 ' + S.bag[id] + ' guardado(s)' : ''), S.lvl < Dd.lv ? Dd.lv : 0, 'Comprar', function () { buyItem(id); }); });
+    if (shopTab === 'construcoes') Object.keys(BUILD).forEach(function (id) { var B = BUILD[id]; card(vitrine(function () { var d = def(id), c0 = iso(d.w / 2, d.h / 2); ctx.translate(38, 50); ctx.scale(0.4, 0.4); ctx.translate(-c0[0], -c0[1] + 30); drawThing(id, 0, 0, WT); }), B.n, B.cost + ' 🪙', B.d + (S.bag[id] ? ' · 🎒 ' + S.bag[id] + ' guardado(s)' : ''), S.lvl < B.lv ? B.lv : 0, 'Comprar e construir', function () { buyItem(id); }); });
+    if (shopTab === 'decoracao') Object.keys(DECO).forEach(function (id) { var Dd = DECO[id]; if (Dd.season) return; card(vitrine(function () { var c0 = iso(0.5, 0.5); ctx.translate(38, 58); ctx.scale(id === 'arvore' ? 0.6 : 0.85, id === 'arvore' ? 0.6 : 0.85); ctx.translate(-c0[0], -c0[1]); drawThing(id, 0, 0, WT); }), Dd.n, Dd.cost + ' 🪙', 'Enfeite' + (S.bag[id] ? ' · 🎒 ' + S.bag[id] + ' guardado(s)' : ''), S.lvl < Dd.lv ? Dd.lv : 0, 'Comprar', function () { buyItem(id); }); });
     if (shopTab === 'natal') drawXmasShop(card, gEl);
-    if (shopTab === 'terreno') { var n = S.lots.filter(Boolean).length; card(mini(function () { ctx.font = '44px system-ui,"Segoe UI Emoji"'; ctx.textAlign = 'center'; ctx.fillText('🗺️', 38, 52); }), 'Lote de terra 4 × 4', lotPrice() + ' 🪙', 'Você tem ' + n + ' de ' + LN * LN + ' lotes. Os lotes com placa “À venda” ficam ao lado do seu terreno.', 0, 'Ver no mapa', function () { closeAll(); toast('Clique num lote com placa “À venda”'); }); }
+    if (shopTab === 'terreno') { var n = S.lots.filter(Boolean).length; card(vitrine(function () { ctx.font = '44px system-ui,"Segoe UI Emoji"'; ctx.textAlign = 'center'; ctx.fillText('🗺️', 38, 52); }), 'Lote de terra 4 × 4', lotPrice() + ' 🪙', 'Você tem ' + n + ' de ' + LN * LN + ' lotes. Os lotes com placa “À venda” ficam ao lado do seu terreno.', 0, 'Ver no mapa', function () { closeAll(); toast('Clique num lote com placa “À venda”'); }); }
   }
   /* ================== loja de Natal e inventário ================== */
   function xmasBuy(k) { if (!has(XMAS, k)) return false; var X = XMAS[k], st = xmasState(); if (st.owned[k] || !podeAgir()) return false; if (!seasonActive('natal')) { toast('Fora da temporada'); return false; } if (!pay(X.cost)) return false; st.owned[k] = 1; st.on[k] = 1; ledger().xm[k] = 1; addXp(Math.round(X.cost / 20)); coinSound(); chime(); toast('🎄 ' + X.n + ' é seu para sempre'); save({ t: 'comprarNatal', i: k }); return true; }
   function xmasToggle(k) { var st = xmasState(); if (!st.owned[k] || !podeAgir()) return; if (st.on[k]) delete st.on[k]; else st.on[k] = 1; save({ t: 'usarNatal', i: k, v: !!st.on[k] }); }
   function xmasPic(k) {
-    return mini(function () {
+    return vitrine(function () {
       PREVX = {}; PREVX[k] = 1;
-      if (XMAS[k].g === 'casa') { var bn = k === 'pisca_celeiro', c0 = iso(1, 1); ctx.translate(38, 64); ctx.scale(0.36, 0.36); ctx.translate(-c0[0], -c0[1]); if (bn) drawBarn({ x: 0, y: 0 }, 0); else drawHouse({ x: 0, y: 0 }, 0, false); }
-      else if (k === 'nariz') { ctx.scale(1.05, 1.05); drawAnimalAt('rena', 32, 64, 0, false, 1, 1); }
+      if (XMAS[k].g === 'casa') { var bn = k === 'pisca_celeiro', c0 = iso(1, 1); ctx.translate(38, 64); ctx.scale(0.36, 0.36); ctx.translate(-c0[0], -c0[1]); if (bn) drawBarn({ x: 0, y: 0 }, WT); else drawHouse({ x: 0, y: 0 }, WT, false); }
+      else if (k === 'nariz') { ctx.scale(1.05, 1.05); drawAnimalAt('rena', 32, 64, WT, false, 1, 1); }
       else if (k === 'neve') { var g = ctx.createLinearGradient(0, 0, 0, 76); g.addColorStop(0, '#9ad0f0'); g.addColorStop(1, '#e8f6ff'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(38, 38, 34, 0, TAU); ctx.fill(); ctx.fillStyle = '#fff'; for (var i = 0; i < 18; i++) { ctx.beginPath(); ctx.arc(10 + (i * 37) % 56, 10 + (i * 23) % 56, 1.5 + (i % 3), 0, TAU); ctx.fill(); } }
-      else { ctx.scale(1.05, 1.05); drawAnimalAt(k === 'sininhos' ? 'vaca' : k === 'cachecois' ? 'ovelha' : 'porco', 28, 50, 0, false, 1, 1); }
+      else { ctx.scale(1.05, 1.05); drawAnimalAt(k === 'sininhos' ? 'vaca' : k === 'cachecois' ? 'ovelha' : 'porco', 28, 50, WT, false, 1, 1); }
       PREVX = null;
     });
   }
@@ -1460,12 +1558,12 @@
     shopHeader(gEl, '🎄 Temporada de Natal — na loja até ' + SEASONS.natal.ate + '. O que você comprar fica no seu inventário para sempre.');
     shopHeader(gEl, 'Enfeites para o mapa');
     Object.keys(DECO).forEach(function (id) { var Dd = DECO[id]; if (Dd.season !== 'natal') return;
-      card(mini(function () { var d = def(id), c0 = iso(d.w / 2, d.h / 2); ctx.translate(38, id === 'arvore_natal' ? 70 : 60); var sc = id === 'arvore_natal' ? 0.48 : id === 'treno' ? 0.55 : 0.8; ctx.scale(sc, sc); ctx.translate(-c0[0], -c0[1]); drawThing(id, 0, 0, 0); }), Dd.n, Dd.cost + ' 🪙', S.bag[id] ? '🎒 ' + S.bag[id] + ' guardado(s)' : (id === 'arvore_natal' ? 'Luzes piscando e estrela no topo' : id === 'treno' ? 'Trenó com saco de presentes (2 × 1)' : 'Enfeite de Natal'), S.lvl < Dd.lv ? Dd.lv : 0, 'Comprar', function () { buyItem(id); }); });
+      card(vitrine(function () { var d = def(id), c0 = iso(d.w / 2, d.h / 2); ctx.translate(38, id === 'arvore_natal' ? 70 : 60); var sc = id === 'arvore_natal' ? 0.48 : id === 'treno' ? 0.55 : 0.8; ctx.scale(sc, sc); ctx.translate(-c0[0], -c0[1]); drawThing(id, 0, 0, WT); }), Dd.n, Dd.cost + ' 🪙', S.bag[id] ? '🎒 ' + S.bag[id] + ' guardado(s)' : (id === 'arvore_natal' ? 'Luzes piscando e estrela no topo' : id === 'treno' ? 'Trenó com saco de presentes (2 × 1)' : 'Enfeite de Natal'), S.lvl < Dd.lv ? Dd.lv : 0, 'Comprar', function () { buyItem(id); }); });
     var st = xmasState();
     [['casa', 'Para a casa e o celeiro'], ['bichos', 'Para os animais'], ['efeito', 'Clima']].forEach(function (grp) {
       shopHeader(gEl, grp[1]);
       if (grp[0] === 'bichos') { var A = ANIMALS.rena, homes = S.objs.filter(function (o) { return o.t === 'curral'; });
-        card(mini(function () { ctx.scale(1.05, 1.05); drawAnimalAt('rena', 32, 64, 0, false, 1, 1); }), 'Rena', A.cost + ' 🪙', homes.length ? 'Mora no curral · dá sininho dourado (' + PRODUCTS.sino.sell + ' 🪙) a cada ' + fmt(A.t) : 'Precisa de um curral', S.lvl < A.lv ? A.lv : 0, 'Comprar', function () {
+        card(vitrine(function () { ctx.scale(1.05, 1.05); drawAnimalAt('rena', 32, 64, WT, false, 1, 1); }), 'Rena', A.cost + ' 🪙', homes.length ? 'Mora no curral · dá sininho dourado (' + PRODUCTS.sino.sell + ' 🪙) a cada ' + fmt(A.t) : 'Precisa de um curral', S.lvl < A.lv ? A.lv : 0, 'Comprar', function () {
           if (!buyAnimal('rena')) return; toast('🦌 A rena chegou! Dê ração para ela'); drawShop(); }); }
       Object.keys(XMAS).forEach(function (k) { var X = XMAS[k]; if (X.g !== grp[0]) return; var own = st.owned[k];
         card(xmasPic(k), X.n, own ? 'Já é seu' : X.cost + ' 🪙', X.d, 0, own ? (st.on[k] ? 'Tirar' : 'Usar') : 'Comprar', function () { if (own) xmasToggle(k); else xmasBuy(k); drawShop(); }); });
@@ -1479,7 +1577,7 @@
     h += '<h3>Enfeites especiais</h3>' + (cos.length ? '<div class="grid" id="bagCos"></div>' : '<p class="mut">Você ainda não tem enfeites especiais.' + (seasonActive('natal') ? ' Veja a aba 🎄 Natal na loja.' : '') + '</p>');
     el.innerHTML = h;
     var mk = function (box, pic, name, sub, label, fn) { var d = document.createElement('div'); d.className = 'item'; d.appendChild(pic); var b = document.createElement('b'); b.textContent = name; d.appendChild(b); var s = document.createElement('div'); s.className = 'd'; s.textContent = sub; d.appendChild(s); var bt = document.createElement('button'); bt.textContent = label; bt.onclick = fn; d.appendChild(bt); box.appendChild(d); };
-    keys.forEach(function (id) { var it = BUILD[id] || DECO[id]; if (!it) return; mk($('bagGrid'), mini(function () { var d = def(id), c0 = iso(d.w / 2, d.h / 2), big = d.w > 1 || d.h > 1; ctx.translate(38, big ? 52 : 60); var sc = big ? 0.42 : id === 'arvore_natal' ? 0.48 : 0.8; ctx.scale(sc, sc); ctx.translate(-c0[0], -c0[1] + (big ? 30 : 0)); drawThing(id, 0, 0, 0); }), it.n, '🎒 ' + S.bag[id] + ' guardado(s)' + (it.season ? ' · ' + SEASONS[it.season].e + ' ' + SEASONS[it.season].n : ''), 'Colocar no mapa', function () { if (visiting) return toast('Volte para a sua fazenda'); startPlacing(id); }); });
+    keys.forEach(function (id) { var it = BUILD[id] || DECO[id]; if (!it) return; mk($('bagGrid'), vitrine(function () { var d = def(id), c0 = iso(d.w / 2, d.h / 2), big = d.w > 1 || d.h > 1; ctx.translate(38, big ? 52 : 60); var sc = big ? 0.42 : id === 'arvore_natal' ? 0.48 : 0.8; ctx.scale(sc, sc); ctx.translate(-c0[0], -c0[1] + (big ? 30 : 0)); drawThing(id, 0, 0, WT); }), it.n, '🎒 ' + S.bag[id] + ' guardado(s)' + (it.season ? ' · ' + SEASONS[it.season].e + ' ' + SEASONS[it.season].n : ''), 'Colocar no mapa', function () { if (visiting) return toast('Volte para a sua fazenda'); startPlacing(id); }); });
     cos.forEach(function (k) { mk($('bagCos'), xmasPic(k), XMAS[k].n, '🎄 Natal · ' + (st.on[k] ? 'em uso' : 'guardado'), st.on[k] ? 'Tirar' : 'Usar', function () { xmasToggle(k); drawBag(); }); });
   }
   $('bBag').onclick = function () { if (visiting) return toast('Volte para a sua fazenda para ver o inventário'); openBag(); };
@@ -1496,8 +1594,26 @@
     [].forEach.call(el.querySelectorAll('[data-sell]'), function (b) { b.onclick = function () { sell(b.dataset.sell, S.inv[b.dataset.sell]); }; });
     [].forEach.call(el.querySelectorAll('[data-sell1]'), function (b) { b.onclick = function () { sell(b.dataset.sell1, 1); }; });
     if ($('sellAll')) $('sellAll').onclick = function () { if (visiting || S.ban || !podeAgir()) return; keys.forEach(function (k) { sell(k, S.inv[k], true); }); save({ t: 'venderTudo' }); coinSound(); drawBarnPanel(); };
-    [].forEach.call(el.querySelectorAll('[data-asell]'), function (b) { b.onclick = function () { var id = +b.dataset.asell, a = S.animals.filter(function (q) { return q.id === id; })[0]; if (!a || !ask('Vender ' + ANIMALS[a.t].n.toLowerCase() + ' por ' + Math.floor(ANIMALS[a.t].cost / 2) + ' moedas?')) return; if (!podeAgir()) return; S.animals.splice(S.animals.indexOf(a), 1); delete live[id]; earn(Math.floor(ANIMALS[a.t].cost / 2), 'animal'); coinSound(); save({ t: 'venderAnimal', id: id }); drawBarnPanel(); }; });
+    [].forEach.call(el.querySelectorAll('[data-asell]'), function (b) { b.onclick = function () { pedirVenda(+b.dataset.asell); }; });
   }
+  /* venda de animal: janela própria, e o "Sim" só vale um instante depois (toque repetido não confirma) */
+  var aVenda = null;
+  function bichoPorId(id) { return S.animals.filter(function (q) { return q.id === id; })[0]; }
+  function pedirVenda(id) {
+    var a = bichoPorId(id); if (visiting || !a) return;
+    var A = ANIMALS[a.t], nome = A.n.toLowerCase(), art = /a$/.test(nome) ? 'a' : 'o';
+    aVenda = { id: id, em: performance.now() };
+    $('sellTxt').textContent = 'Deseja realmente vender ' + art + ' ' + nome + ' por ' + Math.floor(A.cost / 2) + ' 🪙?';
+    $('sellNo').textContent = 'Não, ficar com ' + (art === 'a' ? 'ela' : 'ele');
+    $('mSell').classList.add('open');
+  }
+  function fecharVenda() { aVenda = null; $('mSell').classList.remove('open'); }
+  function venderBicho() {
+    if (!aVenda || performance.now() - aVenda.em < 600) return;
+    var id = aVenda.id, a = bichoPorId(id); fecharVenda(); if (!a || visiting || !podeAgir()) return;
+    S.animals.splice(S.animals.indexOf(a), 1); delete live[id]; earn(Math.floor(ANIMALS[a.t].cost / 2), 'animal'); coinSound(); save({ t: 'venderAnimal', id: id }); drawBarnPanel();
+  }
+  $('sellNo').onclick = fecharVenda; $('sellYes').onclick = venderBicho;
   function animalsTable() { if (!S.animals.length) return ''; var now = agora(); return '<h3>Seus animais</h3><table class="inv">' + S.animals.map(function (a) { var A = ANIMALS[a.t], st = animalState(a, now); return '<tr><td><b>' + A.n + '</b></td><td>' + (st === 'fome' ? '🌾 com fome' : st === 'pronto' ? PRODUCTS[A.prod].e + ' pronto' : 'produzindo, ' + fmt(A.t - (now - a.fed))) + '</td><td><button data-asell="' + a.id + '">Vender (' + Math.floor(A.cost / 2) + ' 🪙)</button></td></tr>'; }).join('') + '</table>'; }
   function coinSound() { for (var i2 = 0; i2 < 5; i2++) tone(1400 + Math.random() * 700, 0.07, 0.03, 'triangle', i2 * 0.05); }
   function sell(k, n, quiet) { if (visiting || S.ban || !bemConhecido(k)) return; n = Math.min(Math.floor(n), S.inv[k] || 0); if (!(n > 0) || !quiet && !podeAgir()) return; S.inv[k] -= n; if (!S.inv[k]) delete S.inv[k]; ledger().sold += n; earn(n * priceOf(k), 'venda'); if (!quiet) { coinSound(); drawBarnPanel(); save({ t: 'vender', i: k, q: n }); } }
@@ -1788,7 +1904,7 @@
   $('recCopy').onclick = function () { var cod = codigoNovo || codigoAntigo(); if (!cod) { toast('Gere um código primeiro'); return; } var c = prettyCode(cod), done = function () { toast('📋 Código copiado'); }; try { navigator.clipboard.writeText(c).then(done, function () { prompt('Copie o código:', c); }); } catch (e) { prompt('Copie o código:', c); } };
   $('recGo').onclick = function () { entrarPorCodigo(cleanCode($('recIn').value), this, '📥 Abrir esta fazenda'); };
   /* ================== versão, bichos do pátio, maçãs e colheita por amigos ================== */
-  var VERSION = '2026.12.30.22';
+  var VERSION = '2027.01.02.23';
   (function () { var v = $('ver'); if (v) v.textContent = 'v' + VERSION; })();
   /* --- nomes e carinho no cachorro e no burrinho --- */
   var PETDEF = { cachorro: { n: 'Cachorro', def: 'Totó' }, burro: { n: 'Burrinho', def: 'Pipoca' } };
