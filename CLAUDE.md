@@ -17,7 +17,7 @@
 ## Publicar
 - **Minificar:** `npx -y terser@5 domino.js -c -m -o domino.min.js`.
 - **Commit e push:** `git -c user.name="ToinDoJegue" -c user.email="ToinDoJegue@users.noreply.github.com" commit -m "..."` e depois `git -c push.negotiate=true push`.
-- **Versão da Fazendinha:** a cada versão, troque `VERSION` em `fazenda.js` e o `?v=` do `<script src="fazenda.js?v=...">` em `fazenda.html`. Acrescente também uma entrada em **📝 Notas de atualização**, no modal ❓ do `fazenda.html`. Versão atual: **2027.01.02.23**. Ao mudar `admin.js`, troque também o `?v=` em `admin.html`.
+- **Versão da Fazendinha:** a cada versão, troque `VERSION` em `fazenda.js` e o `?v=` do `<script src="fazenda.js?v=...">` em `fazenda.html`. Acrescente também uma entrada no topo de **📝 Notas de atualização**, na janela `mNews` do `fazenda.html` (botão da folha com pena). Os ícones do jogo são desenhos em `icones.js`, que troca os emojis escritos no texto e no mapa: emoji novo precisa de desenho lá, e o `?v=` dele segue a versão. Versão atual: **2027.01.02.24**. Ao mudar `admin.js`, troque também o `?v=` em `admin.html`.
 - **Cache:** o hub abre a fazenda com `?v=<tempo>`, então as atualizações chegam sem precisar limpar o cache.
 
 ## Fazendinha com servidor (desde a v2026.12.30.22)

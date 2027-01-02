@@ -1378,7 +1378,7 @@
   function lotPrice() { return Math.round(250 * Math.pow(1.55, S.nextLot) / 10) * 10; }
   function lotBuyable(li) { if (S.lots[li]) return false; var lx = li % LN, ly = Math.floor(li / LN); return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(function (d) { var nx = lx + d[0], ny = ly + d[1]; return nx >= 0 && ny >= 0 && nx < LN && ny < LN && S.lots[ny * LN + nx]; }); }
   function fxAt(x, y, s, c) { fx.push({ k: 'txt', x: x + 0.5, y: y + 0.5, t0: performance.now(), s: s, c: c, d: 1200 }); }
-  function ask(msg) { return confirm(msg); }
+  function ask(msg) { return confirm(window.FazendaIcones ? window.FazendaIcones.limpar(msg) : msg); }
   function tap(x, y) {
     if ((MINE || S).ban) { showBan((MINE || S).ban); return; }
     if (visiting) { if (x >= 0 && y >= 0 && x < N && y < N) helpTap(x, y); return; }
@@ -1622,6 +1622,13 @@
   function closeAll() { [].forEach.call(document.querySelectorAll('.modal'), function (m) { if (m.id !== 'banScr' && !(m.id === 'mName' && semNome())) m.classList.remove('open'); }); }
   [].forEach.call(document.querySelectorAll('.modal'), function (m) { m.addEventListener('click', function (e) { if (m.id === 'banScr' || (m.id === 'mName' && semNome())) return; if (e.target === m || e.target.hasAttribute('data-close')) m.classList.remove('open'); }); });
   $('bShop').onclick = function () { if (visiting) return toast('Volte para a sua fazenda para comprar'); openShop(); }; $('bBarn').onclick = function () { if (visiting) return toast('Volte para a sua fazenda para vender'); openBarn(); }; $('bHelp').onclick = function () { $('mHelp').classList.add('open'); };
+  /* baú, presente e avisos ficam logo abaixo dos botões de cima, mesmo quando eles quebram em várias linhas */
+  if (window.ResizeObserver) { var topo = document.querySelector('.top'); new ResizeObserver(function () { document.documentElement.style.setProperty('--topo', (topo.offsetTop + topo.offsetHeight) + 'px'); }).observe(topo); }
+  /* notas de atualização: abre mostrando só a última; o ponto vermelho some depois de ler */
+  function notasLidas() { try { return localStorage.getItem('fazendinha.notas') === VERSION; } catch (e) { return false; } }
+  $('bNews').classList.toggle('nova', !notasLidas());
+  $('bNews').onclick = function () { $('notas').classList.remove('todas'); $('bOlder').textContent = 'Ver atualizações anteriores'; $('mNews').classList.add('open'); $('bNews').classList.remove('nova'); try { localStorage.setItem('fazendinha.notas', VERSION); } catch (e) { } };
+  $('bOlder').onclick = function () { var t = $('notas').classList.toggle('todas'); $('bOlder').textContent = t ? 'Esconder as anteriores' : 'Ver atualizações anteriores'; };
   $('bSave').onclick = function () { if (visiting) goHome(); codigoNovo = ''; $('recCode').textContent = codigoAntigo() ? prettyCode(codigoAntigo()) : '…'; $('mSave').classList.add('open'); };
   /* ================== controles ================== */
   var drag = null, tip = $('tip');
@@ -1904,7 +1911,7 @@
   $('recCopy').onclick = function () { var cod = codigoNovo || codigoAntigo(); if (!cod) { toast('Gere um código primeiro'); return; } var c = prettyCode(cod), done = function () { toast('📋 Código copiado'); }; try { navigator.clipboard.writeText(c).then(done, function () { prompt('Copie o código:', c); }); } catch (e) { prompt('Copie o código:', c); } };
   $('recGo').onclick = function () { entrarPorCodigo(cleanCode($('recIn').value), this, '📥 Abrir esta fazenda'); };
   /* ================== versão, bichos do pátio, maçãs e colheita por amigos ================== */
-  var VERSION = '2027.01.02.23';
+  var VERSION = '2027.01.02.24';
   (function () { var v = $('ver'); if (v) v.textContent = 'v' + VERSION; })();
   /* --- nomes e carinho no cachorro e no burrinho --- */
   var PETDEF = { cachorro: { n: 'Cachorro', def: 'Totó' }, burro: { n: 'Burrinho', def: 'Pipoca' } };
